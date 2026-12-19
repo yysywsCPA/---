@@ -326,11 +326,6 @@ export function PricePage() {
                                         </span>
                                       )}
                                     </div>
-                                    {(item.description || item.note) && (
-                                      <div className="price-item-desc">
-                                        {[item.description, item.note].filter(Boolean).join(' · ')}
-                                      </div>
-                                    )}
                                   </div>
                                   <div className="price-item-price mono-num">
                                     {priceLabelWithItems(item, items)}
@@ -347,11 +342,14 @@ export function PricePage() {
                                     >
                                       {addChildLabel}
                                     </Button>
-                                    <IconButton
+                                    <Button
+                                      size="sm"
                                       icon="note"
-                                      label={`编辑提示 ${item.name}`}
+                                      aria-label={`编辑提示 ${item.name}`}
                                       onClick={() => setHintModal({ open: true, target: { kind: 'item', item } })}
-                                    />
+                                    >
+                                      编辑提示
+                                    </Button>
                                     <IconButton
                                       icon="edit"
                                       label="编辑项目"
@@ -384,11 +382,6 @@ export function PricePage() {
                                               )}
                                               {!child.enabled && <Badge tone="amber">已停用</Badge>}
                                             </div>
-                                            {(child.description || child.note) && (
-                                              <div className="price-item-desc">
-                                                {[child.description, child.note].filter(Boolean).join(' · ')}
-                                              </div>
-                                            )}
                                           </div>
                                           <div className="price-item-price mono-num">
                                             {priceLabelWithItems(child, items)}
@@ -407,11 +400,14 @@ export function PricePage() {
                                               disabled={ci === children.length - 1}
                                               onClick={() => moveItem(child.id, 1)}
                                             />
-                                            <IconButton
+                                            <Button
+                                              size="sm"
                                               icon="note"
-                                              label={`编辑提示 ${child.name}`}
+                                              aria-label={`编辑提示 ${child.name}`}
                                               onClick={() => setHintModal({ open: true, target: { kind: 'item', item: child } })}
-                                            />
+                                            >
+                                              编辑提示
+                                            </Button>
                                             <IconButton
                                               icon="edit"
                                               label="编辑项目"

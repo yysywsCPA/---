@@ -18,7 +18,13 @@ test('price list: 终末地 seed structure is visible', async ({ page }) => {
   await expect(page.locator('.price-item-row', { hasText: '支线任务' })).toContainText('组合项 · 子项合计');
   await expect(page.locator('.price-item-row', { hasText: '角色任务' })).toContainText('组合项 · 子项合计');
   await expect(page.locator('.price-item-row', { hasText: '基建毕业蓝图' })).toContainText('免费');
-  await expect(page.locator('.price-item-row', { hasText: '基建毕业蓝图' })).toContainText('需据点升满');
+  // item / sub-item hint text is not rendered inline; only an edit button is kept
+  await expect(page.locator('.price-item-desc')).toHaveCount(0);
+  const seedRowTexts = (await page.locator('.price-item-row').allTextContents()).join('\n');
+  expect(seedRowTexts).not.toContain('待按报价图片');
+  expect(seedRowTexts).not.toContain('需据点升满');
+  await expect(page.locator('.price-item-row', { hasText: '普托' }).getByRole('button', { name: '编辑提示 普托' })).toBeVisible();
+  await expect(page.locator('.price-item-row', { hasText: '基建毕业蓝图' }).getByRole('button', { name: '编辑提示 基建毕业蓝图' })).toBeVisible();
   await expect(page.locator('.price-item-row', { hasText: '蚀像寻遗' })).toBeVisible();
   await expect(page.locator('.price-item-row', { hasText: '烟火生缘' })).toBeVisible();
 });
@@ -68,7 +74,13 @@ test('price list: game/group/item CRUD, reorder, disable, delete confirmations',
   let fixedRow = page.locator('.price-item-row', { hasText: '固定项目' });
   await expect(fixedRow).toContainText('¥12.50');
   await expect(fixedRow).toContainText('/ 次');
-  await expect(fixedRow).toContainText('固定价说明');
+  // description stored in data but not rendered inline; editable via the hint editor
+  await expect(fixedRow).not.toContainText('固定价说明');
+  await fixedRow.getByRole('button', { name: '编辑提示 固定项目' }).click();
+  modal = page.locator('.modal-card');
+  await expect(modal.locator('#hint-primary')).toHaveValue('固定价说明');
+  await modal.getByRole('button', { name: '取消' }).click();
+  await expect(modal).toBeHidden();
 
   // edit fixed item
   await fixedRow.getByRole('button', { name: '编辑项目' }).click();

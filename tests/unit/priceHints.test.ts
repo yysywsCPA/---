@@ -20,12 +20,16 @@ function refs() {
 describe('editable price-list hints (game / group / item notes)', () => {
   beforeEach(reset);
 
-  it('seeds the documented hints for game, group and item', () => {
+  it('seeds game / group hints but leaves item and sub-item hints empty (edit button only)', () => {
     const { game, group, item } = refs();
     expect(game.note).toContain('终末地');
     expect(group.note).toContain('按月计价');
-    expect(item.description).toContain('包含内容');
-    expect(item.note).toContain('待按报价图片录入');
+    expect(item).toMatchObject({ description: '', note: '' });
+    for (const it of useAppStore.getState().items) {
+      expect(it.description).toBe('');
+      expect(it.note).toBe('');
+      expect(`${it.description}${it.note}`).not.toContain('待按报价图片');
+    }
   });
 
   it('edits game, group and item hints, persists them and includes them in backups', () => {

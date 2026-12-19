@@ -50,7 +50,11 @@ describe('seed · 终末地', () => {
     expect(find('矿点')).toMatchObject({ unit: '图' });
     expect(find('拉线')).toMatchObject({ unit: '图' });
     expect(find('基建毕业蓝图')).toMatchObject({ priceType: 'free', unit: '份' });
-    expect(find('基建毕业蓝图').note).toContain('需据点升满');
+    expect(find('基建毕业蓝图')).toMatchObject({ description: '', note: '' });
+    for (const it of s.items) {
+      expect(it.description).toBe('');
+      expect(it.note).toBe('');
+    }
     expect(s.items.some((i) => i.name.includes('四号谷地'))).toBe(true);
     expect(s.items.some((i) => i.name.includes('武陵'))).toBe(true);
     expect(s.items.length).toBe(36);
