@@ -943,15 +943,11 @@
   }
 
   .order-game-list {
-    flex-direction: row;
-    overflow-x: auto;
     gap: 6px;
-    padding-bottom: 2px;
   }
 
   .order-game-select {
-    flex: 0 0 auto;
-    min-width: 130px;
+    min-width: 0;
   }
 
   .order-game-hint {
@@ -1535,39 +1531,41 @@
 
 /* ============ Orders ============ */
 .orders-layout {
-  display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: stretch;
 }
 
 .order-game-nav {
-  position: sticky;
-  top: 92px;
-  padding: 16px 12px 12px;
+  position: static;
+  width: 100%;
+  padding: 14px 16px 12px;
 }
 
 .order-game-nav .section-head {
-  padding: 0 6px;
+  padding: 0;
   margin-bottom: 8px;
 }
 
 .order-game-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
 }
 
 .order-game-select {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   width: 100%;
-  border: 1px solid transparent;
-  background: transparent;
-  border-radius: 13px;
-  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.36);
+  border-radius: 14px;
+  padding: 9px 12px;
   text-align: left;
   cursor: pointer;
   color: var(--text-2);
@@ -1610,12 +1608,11 @@
 }
 
 .order-game-hint {
-  margin-top: 10px;
-  padding: 0 6px;
-  line-height: 1.5;
+  display: none;
 }
 
 .orders-main {
+  width: 100%;
   min-width: 0;
   gap: 14px;
 }
@@ -3358,7 +3355,7 @@
   }
 
   .order-game-select {
-    min-width: 126px;
+    min-width: 0;
     min-height: 48px;
     padding: 8px 10px;
   }
@@ -3474,5 +3471,34 @@
 
   .backup-notes {
     padding-left: 16px;
+  }
+}
+
+/* Orders — game categories above the list (same pattern as price management) */
+@media (max-width: 820px) {
+  .orders-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .order-game-nav {
+    position: static;
+    width: 100%;
+    padding: 12px;
+  }
+
+  .order-game-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+    gap: 6px;
+  }
+
+  .order-game-select {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 9px 10px;
   }
 }
