@@ -124,6 +124,37 @@ describe('Android mini app (小程序 7 屏 WebView 包)', () => {
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'settings.html'), 'utf8')).toBe(html);
   });
 
+  it('ships common settings: custom background color / image and an about section', () => {
+    const html = fs.readFileSync(path.join(WWW, 'settings.html'), 'utf8');
+    expect(html).toContain('外观设置');
+    expect(html).toContain('背景颜色');
+    expect(html).toContain('id="bg-color"');
+    expect(html).toContain('id="bg-color-reset"');
+    expect(html).toContain('data-preset="#0D0F13"');
+    expect(html).toContain('id="bg-image-file"');
+    expect(html).toContain('accept="image/*"');
+    expect(html).toContain('id="bg-image-remove"');
+    expect(html).toContain('id="bg-preview"');
+    expect(html).toContain('关于');
+    expect(html).toContain('1.0.0');
+
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('applyAppearance');
+    expect(js).toContain('store.bgColor');
+    expect(js).toContain('store.bgImage');
+
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.color-picker');
+    expect(css).toContain('.swatch');
+    expect(css).toContain('.bg-preview');
+
+    // 安卓 WebView 支持 <input type="file"> 选择背景图片
+    const activity = fs.readFileSync(path.join(ANDROID_MAIN, 'java', 'com', 'gamebackend', 'daigan', 'MainActivity.java'), 'utf8');
+    expect(activity).toContain('onShowFileChooser');
+    expect(activity).toContain('onActivityResult');
+    expect(activity).toContain('image/*');
+  });
+
   it('ships an Android shell that loads www/home.html and is configured for 代肝台 in portrait', () => {
     const manifest = fs.readFileSync(path.join(ANDROID_MAIN, 'AndroidManifest.xml'), 'utf8');
     expect(manifest).toContain('package="com.gamebackend.daigan"');

@@ -25,6 +25,44 @@
         <div class="set-intro-sub">数据只保存在本机，可自行管理</div>
       </div>
 
+      <section aria-label="外观设置">
+        <div class="set-sec-title">外观设置</div>
+        <div class="card set-card">
+          <div class="set-row set-row--column">
+            <div class="set-row-head">
+              <div class="set-row-main">
+                <div class="set-row-title">背景颜色</div>
+                <div class="set-row-desc">为所有页面设置统一的背景底色；当前：<span class="set-state" id="bg-color-state">默认</span></div>
+              </div>
+              <input class="color-picker" id="bg-color" type="color" value="#0D0F13" aria-label="选择背景颜色">
+            </div>
+            <div class="swatch-row" aria-label="预设背景颜色">
+              <button class="swatch" type="button" data-preset="#0D0F13" style="background:#0D0F13" aria-label="深墨"></button>
+              <button class="swatch" type="button" data-preset="#1B2430" style="background:#1B2430" aria-label="藏蓝"></button>
+              <button class="swatch" type="button" data-preset="#2A1F3D" style="background:#2A1F3D" aria-label="紫夜"></button>
+              <button class="swatch" type="button" data-preset="#123028" style="background:#123028" aria-label="墨绿"></button>
+              <button class="swatch" type="button" data-preset="#3A2A20" style="background:#3A2A20" aria-label="咖啡"></button>
+              <button class="set-link" type="button" id="bg-color-reset">恢复默认</button>
+            </div>
+          </div>
+          <div class="set-row set-row--column">
+            <div class="set-row-head">
+              <div class="set-row-main">
+                <div class="set-row-title">背景图片</div>
+                <div class="set-row-desc">选择一张图片作为所有页面的背景；当前：<span class="set-state" id="bg-image-state">未设置</span></div>
+              </div>
+            </div>
+            <div class="bg-image-tools">
+              <button class="set-btn set-btn--soft" type="button" id="bg-image-pick">选择图片</button>
+              <button class="set-btn set-btn--ghost" type="button" id="bg-image-remove">移除背景图</button>
+              <input class="file-hidden" id="bg-image-file" type="file" accept="image/*" aria-label="选择背景图片文件">
+            </div>
+            <div class="bg-preview" id="bg-preview" hidden></div>
+          </div>
+        </div>
+        <p class="set-tip">背景图片会压缩后保存在本机；设置背景图片后优先显示图片背景。</p>
+      </section>
+
       <section aria-label="数据管理">
         <div class="set-sec-title">数据管理</div>
         <div class="card set-card">
@@ -51,6 +89,33 @@
         </div>
         <button class="set-btn set-btn--block set-btn--danger-soft" type="button" data-action="reset-all">重置全部数据</button>
         <p class="set-tip">「删除」会清空对应数据并在页面显示为空；「重置」恢复软件默认数据。</p>
+      </section>
+
+      <section aria-label="关于">
+        <div class="set-sec-title">关于</div>
+        <div class="card set-card">
+          <div class="set-row">
+            <div class="set-row-main">
+              <div class="set-row-title">应用名称</div>
+              <div class="set-row-desc">代肝台 · 安卓版</div>
+            </div>
+            <span class="set-value">代肝台</span>
+          </div>
+          <div class="set-row">
+            <div class="set-row-main">
+              <div class="set-row-title">版本</div>
+              <div class="set-row-desc">当前安装版本</div>
+            </div>
+            <span class="set-value">1.0.0</span>
+          </div>
+          <div class="set-row">
+            <div class="set-row-main">
+              <div class="set-row-title">数据存储</div>
+              <div class="set-row-desc">设置、订单与价目表只保存在本机</div>
+            </div>
+            <span class="set-value">本机</span>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -157,6 +222,95 @@
         }
       });
 
+      /* ==================== 外观：背景颜色 / 背景图片 ==================== */
+      var colorInput = document.getElementById('bg-color');
+      var colorState = document.getElementById('bg-color-state');
+      var colorReset = document.getElementById('bg-color-reset');
+      var imageState = document.getElementById('bg-image-state');
+      var imagePick = document.getElementById('bg-image-pick');
+      var imageRemove = document.getElementById('bg-image-remove');
+      var imageFile = document.getElementById('bg-image-file');
+      var preview = document.getElementById('bg-preview');
+
+      function renderAppearance() {
+        var s = api.loadStore();
+        var color = s.bgColor || '';
+        colorInput.value = color || '#0D0F13';
+        colorState.textContent = color ? color.toUpperCase() : '默认';
+        var hasImage = !!s.bgImage;
+        imageState.textContent = hasImage ? '已设置' : '未设置';
+        preview.hidden = !hasImage;
+        preview.style.backgroundImage = hasImage ? 'url("' + s.bgImage + '")' : 'none';
+        imageRemove.disabled = !hasImage;
+        if (api.applyAppearance) api.applyAppearance();
+      }
+
+      function setColor(color) {
+        api.updateStore(function (s) {
+          if (color) s.bgColor = color; else delete s.bgColor;
+        });
+        renderAppearance();
+      }
+
+      colorInput.addEventListener('input', function () { setColor(colorInput.value); });
+      colorInput.addEventListener('change', function () {
+        setColor(colorInput.value);
+        api.showToast('背景颜色已更新');
+      });
+      colorReset.addEventListener('click', function () {
+        setColor('');
+        api.showToast('已恢复默认背景颜色');
+      });
+      Array.prototype.slice.call(document.querySelectorAll('[data-preset]')).forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setColor(btn.getAttribute('data-preset'));
+          api.showToast('背景颜色已更新');
+        });
+      });
+
+      function readAndSaveImage(file) {
+        if (!file) return;
+        if (!/^image\//.test(file.type)) {
+          api.showToast('请选择图片文件');
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var img = new Image();
+          img.onload = function () {
+            var maxW = 1080;
+            var maxH = 1920;
+            var scale = Math.min(1, maxW / img.width, maxH / img.height);
+            var w = Math.max(1, Math.round(img.width * scale));
+            var h = Math.max(1, Math.round(img.height * scale));
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            api.updateStore(function (s) { s.bgImage = dataUrl; });
+            renderAppearance();
+            api.showToast('背景图片已更新');
+          };
+          img.onerror = function () { api.showToast('图片读取失败'); };
+          img.src = String(reader.result);
+        };
+        reader.readAsDataURL(file);
+      }
+
+      imagePick.addEventListener('click', function () { imageFile.click(); });
+      imageFile.addEventListener('change', function () {
+        var file = imageFile.files && imageFile.files[0];
+        readAndSaveImage(file);
+        imageFile.value = '';
+      });
+      imageRemove.addEventListener('click', function () {
+        api.updateStore(function (s) { delete s.bgImage; });
+        renderAppearance();
+        api.showToast('已移除背景图片');
+      });
+
+      renderAppearance();
       renderState();
     })();
   </script>

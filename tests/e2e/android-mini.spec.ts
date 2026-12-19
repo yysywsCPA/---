@@ -242,6 +242,87 @@ test('android mini: settings can delete and reset orders, price groups and all d
   await expect(page.locator('.group')).toHaveCount(4);
 });
 
+test('android mini: settings change background color or image across all pages', async ({ page }) => {
+  await open(page, 'settings.html');
+  await expect(page.locator('.set-sec-title', { hasText: '外观设置' })).toBeVisible();
+  await expect(page.locator('.set-card', { hasText: '应用名称' })).toContainText('1.0.0');
+
+  // 选择背景颜色 -> 所有页面生效并持久化
+  const setColor = async (hex: string) => {
+    await page.locator('#bg-color').evaluate((el, value) => {
+      const input = el as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, hex);
+  };
+  await setColor('#123456');
+  await expect(page.locator('.toast')).toHaveText('背景颜色已更新');
+  await expect(page.locator('#bg-color-state')).toHaveText('#123456');
+
+  await page.goto(base + 'home.html');
+  let bg = await page.evaluate(() => {
+    const cs = getComputedStyle(document.body);
+    return { color: cs.backgroundColor, image: cs.backgroundImage };
+  });
+  expect(bg.color).toBe('rgb(18, 52, 86)');
+  expect(bg.image).toBe('none');
+
+  await page.goto(base + 'price.html');
+  bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe('rgb(18, 52, 86)');
+
+  // 预设色块与恢复默认
+  await page.goto(base + 'settings.html');
+  await expect(page.locator('#bg-color-state')).toHaveText('#123456');
+  await page.locator('[data-preset="#2A1F3D"]').click();
+  await expect(page.locator('.toast')).toHaveText('背景颜色已更新');
+  await expect(page.locator('#bg-color-state')).toHaveText('#2A1F3D');
+  await page.goto(base + 'orders.html');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(42, 31, 61)');
+
+  await page.goto(base + 'settings.html');
+  await page.locator('#bg-color-reset').click();
+  await expect(page.locator('.toast')).toHaveText('已恢复默认背景颜色');
+  await expect(page.locator('#bg-color-state')).toHaveText('默认');
+  await page.goto(base + 'home.html');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(13, 15, 19)');
+
+  // 选择图片作为背景（经 canvas 压缩后以 data URL 保存）
+  await page.goto(base + 'settings.html');
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC',
+    'base64',
+  );
+  await page.locator('#bg-image-file').setInputFiles({ name: 'bg.png', mimeType: 'image/png', buffer: png });
+  await expect(page.locator('.toast')).toHaveText('背景图片已更新');
+  await expect(page.locator('#bg-image-state')).toHaveText('已设置');
+  await expect(page.locator('#bg-preview')).toBeVisible();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('daigan.android.v1') || '{}').bgImage || '');
+  expect(stored.startsWith('data:image/')).toBe(true);
+
+  await page.goto(base + 'home.html');
+  const bgInfo = await page.evaluate(() => ({
+    attr: document.documentElement.getAttribute('data-bg-image'),
+    image: getComputedStyle(document.body).backgroundImage,
+  }));
+  expect(bgInfo.attr).toBe('1');
+  expect(bgInfo.image).toContain('data:image/');
+
+  // 移除背景图
+  await page.goto(base + 'settings.html');
+  await page.locator('#bg-image-remove').click();
+  await expect(page.locator('.toast')).toHaveText('已移除背景图片');
+  await expect(page.locator('#bg-image-state')).toHaveText('未设置');
+  await page.goto(base + 'home.html');
+  const after = await page.evaluate(() => ({
+    attr: document.documentElement.getAttribute('data-bg-image'),
+    image: getComputedStyle(document.body).backgroundImage,
+  }));
+  expect(after.attr).toBeNull();
+  expect(after.image).not.toContain('data:image/');
+});
+
 test('android mini: price sub-items auto-sum, messages filters, me switch and order-new picker work', async ({ page }) => {
   // price: edit / add / delete sub-items -> parent sum and group meta update
   await open(page, 'price.html');

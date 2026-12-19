@@ -49,8 +49,42 @@
     loadStore: loadStore,
     saveStore: saveStore,
     updateStore: updateStore,
-    showToast: showToast
+    showToast: showToast,
+    applyAppearance: applyAppearance
   };
+
+  /* ==================== 外观：自定义背景颜色 / 背景图片 ==================== */
+  function applyAppearance() {
+    var body = document.body;
+    if (!body) return;
+    var store = loadStore();
+    if (store.bgImage) {
+      var overlay = 'rgba(0, 0, 0, 0.42)';
+      body.style.backgroundImage = 'linear-gradient(' + overlay + ', ' + overlay + '), url("' + store.bgImage + '")';
+      body.style.backgroundSize = 'cover';
+      body.style.backgroundPosition = 'center';
+      body.style.backgroundAttachment = 'fixed';
+      body.style.backgroundRepeat = 'no-repeat';
+      body.style.backgroundColor = '';
+      document.documentElement.setAttribute('data-bg-image', '1');
+    } else if (store.bgColor) {
+      body.style.backgroundImage = 'none';
+      body.style.backgroundColor = store.bgColor;
+      body.style.backgroundSize = '';
+      body.style.backgroundPosition = '';
+      body.style.backgroundAttachment = '';
+      body.style.backgroundRepeat = '';
+      document.documentElement.removeAttribute('data-bg-image');
+    } else {
+      body.style.backgroundImage = '';
+      body.style.backgroundColor = '';
+      body.style.backgroundSize = '';
+      body.style.backgroundPosition = '';
+      body.style.backgroundAttachment = '';
+      body.style.backgroundRepeat = '';
+      document.documentElement.removeAttribute('data-bg-image');
+    }
+  }
 
   // 返回按钮：有历史记录时返回上一页，否则走链接目标
   document.addEventListener('click', function (e) {
@@ -280,6 +314,7 @@
 
   applyDataState();
   wireSettingsEntry();
+  applyAppearance();
   upgradePriceUnits();
 
   if (document.querySelector('.price-head') && !clearedState().price) {
