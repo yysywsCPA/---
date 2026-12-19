@@ -107,6 +107,17 @@ export function OrdersPage() {
     toast.success('订单已删除');
   };
 
+  const unclassifiedCount = orders.filter((o) => o.gameId === null).length;
+  const selectedGame = sortedGames.find((g) => g.id === gameParam) ?? null;
+  const onlyGameFilter = gameParam !== 'all' && !keyword.trim() && status === 'all' && !fromParam && !toParam;
+  const emptyTitle = onlyGameFilter
+    ? selectedGame
+      ? `「${selectedGame.name}」下暂无订单`
+      : gameParam === '__none__'
+        ? '暂无未分类订单'
+        : '该分类下暂无订单'
+    : '筛选无结果';
+
   return (
     <>
       <div className="page-head">
@@ -121,7 +132,60 @@ export function OrdersPage() {
         </div>
       </div>
 
-      <GlassCard className="filters-card">
+      <div className="orders-layout">
+        <GlassCard className="order-game-nav" data-testid="order-game-nav">
+          <div className="section-head">
+            <h3 className="section-title">游戏分类</h3>
+            <span className="muted">{sortedGames.length} 个</span>
+          </div>
+          <div className="order-game-list">
+            <button
+              type="button"
+              className={`order-game-select ${gameParam === 'all' ? 'active' : ''}`}
+              aria-current={gameParam === 'all'}
+              onClick={() => setFilter('game', 'all')}
+            >
+              <span className="order-game-name">全部订单</span>
+              <span className="order-game-count">{orders.length} 单</span>
+            </button>
+            {sortedGames.map((g) => {
+              const gameOrders = orders.filter((o) => o.gameId === g.id);
+              const pendingCount = gameOrders.filter((o) => o.status === 'pending').length;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={`order-game-select ${gameParam === g.id ? 'active' : ''}`}
+                  aria-current={gameParam === g.id}
+                  onClick={() => setFilter('game', g.id)}
+                >
+                  <span className="order-game-name">
+                    {g.name}
+                    {!g.enabled && <Badge tone="amber">已停用</Badge>}
+                  </span>
+                  <span className="order-game-meta">
+                    {gameOrders.length} 单{pendingCount > 0 ? ` · ${pendingCount} 待完成` : ''}
+                  </span>
+                </button>
+              );
+            })}
+            {unclassifiedCount > 0 && (
+              <button
+                type="button"
+                className={`order-game-select ${gameParam === '__none__' ? 'active' : ''}`}
+                aria-current={gameParam === '__none__'}
+                onClick={() => setFilter('game', '__none__')}
+              >
+                <span className="order-game-name">未分类订单</span>
+                <span className="order-game-meta">{unclassifiedCount} 单（游戏分类已删除）</span>
+              </button>
+            )}
+          </div>
+          <div className="field-hint order-game-hint">点击游戏分类可快速查看该分类下的订单，便于按游戏检索。</div>
+        </GlassCard>
+
+        <div className="orders-main stack">
+          <GlassCard className="filters-card">
         <div className="filters-grid">
           <div className="filter-field filter-search">
             <span className="filter-label">客户名称</span>
@@ -144,6 +208,7 @@ export function OrdersPage() {
                   {g.name}
                 </option>
               ))}
+              {unclassifiedCount > 0 && <option value="__none__">未分类订单</option>}
             </Select>
           </label>
           <label className="filter-field">
@@ -165,6 +230,7 @@ export function OrdersPage() {
       <div className="list-summary">
         <span>
           共 {filtered.length} 条{hasFilter ? '（已筛选）' : ''}
+          {selectedGame ? ` · 当前分类：${selectedGame.name}` : gameParam === '__none__' ? ' · 当前分类：未分类' : ''}
         </span>
       </div>
 
@@ -184,10 +250,25 @@ export function OrdersPage() {
       ) : filtered.length === 0 ? (
         <GlassCard>
           <EmptyState
-            icon="search"
-            title="筛选无结果"
-            description="当前筛选条件下没有订单，可以清空筛选查看全部订单。"
-            actions={<Button onClick={resetFilters}>清空筛选</Button>}
+            icon={onlyGameFilter ? 'orders' : 'search'}
+            title={emptyTitle}
+            description={
+              onlyGameFilter
+                ? '该分类下还没有符合条件的订单，可以新建订单或查看全部订单。'
+                : '当前筛选条件下没有订单，可以清空筛选查看全部订单。'
+            }
+            actions={
+              onlyGameFilter ? (
+                <>
+                  <Button variant="primary" icon="plus" onClick={() => navigate('/orders/new')}>
+                    新建订单
+                  </Button>
+                  <Button onClick={() => setFilter('game', 'all')}>查看全部订单</Button>
+                </>
+              ) : (
+                <Button onClick={resetFilters}>清空筛选</Button>
+              )
+            }
           />
         </GlassCard>
       ) : (
@@ -232,6 +313,8 @@ export function OrdersPage() {
           ))}
         </div>
       )}
+        </div>
+      </div>
     </>
   );
 }

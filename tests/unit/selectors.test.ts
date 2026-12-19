@@ -101,6 +101,7 @@ describe('order selectors', () => {
     expect(filterOrders(orders, { q: '张' }).map((o) => o.id)).toEqual(['o1', 'o3']);
     expect(filterOrders(orders, { status: 'done' }).map((o) => o.id)).toEqual(['o2']);
     expect(filterOrders(orders, { gameId: 'g2' }).map((o) => o.id)).toEqual(['o2', 'o3']);
+    expect(filterOrders([...orders, order({ id: 'o4', gameId: null, gameName: '已删除游戏', orderedAt: local(16) })], { gameId: '__none__' }).map((o) => o.id)).toEqual(['o4']);
     expect(filterOrders(orders, { from: '2026-12-18', to: '2026-12-19' }).map((o) => o.id)).toEqual(['o2', 'o1']);
     expect(filterOrders(orders, { from: '2026-12-19', to: '2026-12-19' }).map((o) => o.id)).toEqual(['o2']);
     expect(filterOrders(orders, { to: '2026-12-15' }).map((o) => o.id)).toEqual(['o3']);

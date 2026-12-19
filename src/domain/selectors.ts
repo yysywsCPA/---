@@ -75,7 +75,11 @@ export function filterOrders(orders: Order[], filter: OrderFilter): Order[] {
     .filter((o) => {
       if (q && !o.customerName.toLowerCase().includes(q)) return false;
       if (status !== 'all' && o.status !== status) return false;
-      if (gameId !== 'all' && o.gameId !== gameId) return false;
+      if (gameId === '__none__') {
+        if (o.gameId !== null) return false;
+      } else if (gameId !== 'all' && o.gameId !== gameId) {
+        return false;
+      }
       const t = new Date(o.orderedAt).getTime();
       if (from !== null && t < from) return false;
       if (to !== null && t > to) return false;

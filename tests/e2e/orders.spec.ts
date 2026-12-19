@@ -246,3 +246,102 @@ test('orders: form validation, range item unfilled warning, edit preserves statu
   await expect(page.locator('.detail-side .summary-total')).toContainText('¥50.00');
   await expect(page.locator('.page-head')).toContainText('待完成');
 });
+
+test('orders: game category navigation filters orders like the price list, and keeps deleted-category orders under 未分类', async ({ page }) => {
+  // prepare a second game category with one free item
+  await page.goto('/#/price');
+  await page.getByRole('button', { name: '新建游戏分类' }).first().click();
+  let modal = page.locator('.modal-card');
+  await modal.locator('#game-name').fill('第二游戏');
+  await modal.getByRole('button', { name: '保存' }).click();
+  await expect(modal).toBeHidden();
+  await page.locator('.game-item', { hasText: '第二游戏' }).locator('.game-item-select').click();
+  await page.getByRole('button', { name: '新建分组' }).first().click();
+  modal = page.locator('.modal-card');
+  await modal.locator('#group-name').fill('默认分组');
+  await modal.getByRole('button', { name: '保存' }).click();
+  await expect(modal).toBeHidden();
+  await page.locator('.group-card', { hasText: '默认分组' }).getByRole('button', { name: '添加项目' }).click();
+  modal = page.locator('.modal-card');
+  await modal.locator('#item-name').fill('第二游戏免费项');
+  await modal.getByRole('button', { name: '免费', exact: true }).click();
+  await modal.getByRole('button', { name: '保存' }).click();
+  await expect(modal).toBeHidden();
+  await expect(page.locator('.price-item-row', { hasText: '第二游戏免费项' })).toContainText('免费');
+
+  // create an order in 第二游戏
+  await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
+  await expect(page.locator('#order-game')).not.toHaveValue('');
+  await page.locator('#order-game').selectOption({ label: '第二游戏' });
+  await page.locator('#order-customer').fill('分类客户B');
+  await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
+  const picker = page.locator('.modal-card');
+  await picker.locator('.picker-item', { hasText: '第二游戏免费项' }).locator('input[type=checkbox]').check();
+  await picker.getByRole('button', { name: '添加所选项目' }).click();
+  await expect(picker).toBeHidden();
+  await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
+  await expect(page.locator('.topbar-title')).toHaveText('订单详情');
+  await expect(page.locator('.page-title')).toHaveText('分类客户B');
+
+  // create an order in 终末地 (default first enabled game)
+  await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
+  await expect(page.locator('#order-game')).not.toHaveValue('');
+  await page.locator('#order-customer').fill('分类客户A');
+  await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
+  const picker2 = page.locator('.modal-card');
+  await picker2.locator('.picker-item', { hasText: '基建毕业蓝图' }).locator('input[type=checkbox]').check();
+  await picker2.getByRole('button', { name: '添加所选项目' }).click();
+  await expect(picker2).toBeHidden();
+  await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
+  await expect(page.locator('.topbar-title')).toHaveText('订单详情');
+
+  // game category navigation on the orders page
+  await navTo(page, '代肝订单');
+  const nav = page.getByTestId('order-game-nav');
+  await expect(nav).toBeVisible();
+  const allBtn = nav.locator('.order-game-select', { hasText: '全部订单' });
+  const game2Btn = nav.locator('.order-game-select', { hasText: '第二游戏' });
+  const endfieldBtn = nav.locator('.order-game-select', { hasText: '终末地' });
+  await expect(allBtn).toContainText('2 单');
+  await expect(game2Btn).toContainText('1 单');
+  await expect(endfieldBtn).toContainText('1 单');
+  await expect(allBtn).toHaveClass(/active/);
+  await expect(page.locator('.order-row')).toHaveCount(2);
+
+  await game2Btn.click();
+  await expect(game2Btn).toHaveClass(/active/);
+  await expect(allBtn).not.toHaveClass(/active/);
+  await expect(page.locator('.order-row')).toHaveCount(1);
+  await expect(page.locator('.order-row')).toContainText('分类客户B');
+  await expect(page.locator('.order-row')).not.toContainText('分类客户A');
+  await expect(page).toHaveURL(/game=/);
+  await expect(page.getByLabel('按游戏分类筛选')).not.toHaveValue('all');
+  await expect(page.locator('.list-summary')).toContainText('当前分类：第二游戏');
+
+  await endfieldBtn.click();
+  await expect(page.locator('.order-row')).toHaveCount(1);
+  await expect(page.locator('.order-row')).toContainText('分类客户A');
+  await expect(page.locator('.order-row')).not.toContainText('分类客户B');
+
+  await allBtn.click();
+  await expect(page.locator('.order-row')).toHaveCount(2);
+  await expect(page.getByLabel('按游戏分类筛选')).toHaveValue('all');
+
+  // delete the second game category: its historical order stays as 未分类 with snapshot
+  await navTo(page, '价目表管理');
+  await page.locator('.game-item', { hasText: '第二游戏' }).getByRole('button', { name: '删除游戏分类' }).click();
+  await confirmDialogAction(page, '确认删除');
+  await expect(page.locator('.game-item', { hasText: '第二游戏' })).toHaveCount(0);
+
+  await navTo(page, '代肝订单');
+  const navAfter = page.getByTestId('order-game-nav');
+  const uncategorized = navAfter.locator('.order-game-select', { hasText: '未分类订单' });
+  await expect(uncategorized).toBeVisible();
+  await expect(uncategorized).toContainText('1 单');
+  await expect(navAfter.locator('.order-game-select', { hasText: '全部订单' })).toContainText('2 单');
+  await uncategorized.click();
+  await expect(page.locator('.order-row')).toHaveCount(1);
+  await expect(page.locator('.order-row')).toContainText('分类客户B');
+  await expect(page.locator('.order-row')).toContainText('第二游戏');
+  await expect(page.locator('.order-row')).not.toContainText('分类客户A');
+});
