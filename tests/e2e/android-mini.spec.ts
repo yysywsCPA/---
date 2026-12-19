@@ -163,6 +163,85 @@ test('android mini: price list item and sub-item units are editable and persiste
   await expect(addedUnit).toHaveValue('张');
 });
 
+test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
+  // 我的页齿轮进入设置页
+  await open(page, 'me.html');
+  await page.locator('.profile .icon-btn[aria-label="设置"]').click();
+  await expect(page).toHaveURL(/settings\.html$/);
+  await expect(page).toHaveTitle('设置 · 代肝台');
+  await expect(page.locator('.mp-nav-title')).toHaveText('设置');
+
+  // 取消删除：不影响数据
+  await page.locator('[data-action="delete-orders"]').click();
+  await expect(page.locator('#confirm-sheet')).toBeVisible();
+  await page.locator('#confirm-cancel').click();
+  await expect(page.locator('#confirm-sheet')).toBeHidden();
+  await expect(page.locator('[data-state-for="orders"]')).toHaveText('正常');
+
+  // 删除订单（需确认）
+  await page.locator('[data-action="delete-orders"]').click();
+  await page.locator('#confirm-ok').click();
+  await expect(page.locator('.toast')).toHaveText('已删除订单数据');
+  await expect(page.locator('[data-state-for="orders"]')).toHaveText('已清空');
+
+  // 订单页变为空态，首页待完成订单也清空
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('.order-list')).toBeHidden();
+  await expect(page.locator('.order-empty')).toBeVisible();
+  await expect(page.locator('.order-empty')).toHaveText('订单数据已清空，可在设置中重置恢复。');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('[aria-label="待完成订单"]')).toContainText('订单数据已清空');
+  await expect(page.locator('.quick[href="orders.html"] .quick-num')).toHaveText('0单');
+
+  // 设置页重置订单：恢复默认订单
+  await page.goto(base + 'settings.html');
+  await expect(page.locator('[data-state-for="orders"]')).toHaveText('已清空');
+  await page.locator('[data-action="reset-orders"]').click();
+  await expect(page.locator('.toast')).toHaveText('已重置订单数据');
+  await expect(page.locator('[data-state-for="orders"]')).toHaveText('正常');
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('.order-list')).toBeVisible();
+  await expect(page.locator('.order-list .order-card')).toHaveCount(4);
+
+  // 删除价目表与分组数据
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.sub-list .sub-item .sub-unit-input').first()).toHaveValue('张');
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-price"]').click();
+  await page.locator('#confirm-ok').click();
+  await expect(page.locator('.toast')).toHaveText('已删除价目表与分组数据');
+  await expect(page.locator('[data-state-for="price"]')).toHaveText('已清空');
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.group')).toHaveCount(0);
+  await expect(page.locator('.android-empty-card')).toContainText('价目表数据已清空');
+  await page.goto(base + 'order-new.html');
+  await expect(page.locator('#pk-body')).toContainText('价目表数据已清空');
+
+  // 重置价目表：恢复默认分组、子项与单位
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="reset-price"]').click();
+  await expect(page.locator('.toast')).toHaveText('已重置价目表与分组数据');
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.group')).toHaveCount(4);
+  await expect(page.locator('.sub-list .sub-item .sub-unit-input').first()).toHaveValue('张');
+
+  // 重置全部数据（确认后生效）
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-orders"]').click();
+  await page.locator('#confirm-ok').click();
+  await page.locator('[data-action="delete-price"]').click();
+  await page.locator('#confirm-ok').click();
+  await expect(page.locator('[data-state-for="orders"]')).toHaveText('已清空');
+  await expect(page.locator('[data-state-for="price"]')).toHaveText('已清空');
+  await page.locator('[data-action="reset-all"]').click();
+  await page.locator('#confirm-ok').click();
+  await expect(page.locator('.toast')).toHaveText('已重置全部数据');
+  await expect(page.locator('[data-state-for="orders"]')).toHaveText('正常');
+  await expect(page.locator('[data-state-for="price"]')).toHaveText('正常');
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.group')).toHaveCount(4);
+});
+
 test('android mini: price sub-items auto-sum, messages filters, me switch and order-new picker work', async ({ page }) => {
   // price: edit / add / delete sub-items -> parent sum and group meta update
   await open(page, 'price.html');

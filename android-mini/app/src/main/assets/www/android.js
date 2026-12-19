@@ -66,7 +66,7 @@
   var orderCards = Array.prototype.slice.call(document.querySelectorAll('.order-list .order-card'));
   var gameCards = Array.prototype.slice.call(document.querySelectorAll('.hscroll .game-card'));
   var emptyEl = document.querySelector('.order-empty');
-  if (orderCards.length && gameCards.length) {
+  if (orderCards.length && gameCards.length && !clearedState().orders) {
     var applyFilters = function () {
       var activeGame = document.querySelector('.hscroll .game-card.is-active');
       var gameName = activeGame && activeGame.querySelector('.gc-name')
@@ -97,6 +97,66 @@
     Array.prototype.slice.call(document.querySelectorAll('.seg button')).forEach(function (btn) {
       btn.addEventListener('click', function () { applyFilters(); });
     });
+  }
+
+  /* ==================== 设置入口 & 数据删除/重置状态 ==================== */
+  function wireSettingsEntry() {
+    var gear = document.querySelector('.profile .icon-btn[aria-label="设置"]');
+    if (!gear) return;
+    var link = document.createElement('a');
+    link.className = gear.className;
+    link.setAttribute('href', 'settings.html');
+    link.setAttribute('aria-label', '设置');
+    link.innerHTML = gear.innerHTML;
+    gear.parentNode.replaceChild(link, gear);
+  }
+
+  function clearedState() {
+    var store = loadStore();
+    var c = store.dataCleared || {};
+    return { orders: !!c.orders, price: !!c.price };
+  }
+
+  function applyDataState() {
+    var c = clearedState();
+    var page = location.pathname.split('/').pop() || 'home.html';
+
+    if (c.orders) {
+      if (page === 'orders.html') {
+        var list = document.querySelector('.order-list');
+        if (list) list.hidden = true;
+        var empty = document.querySelector('.order-empty');
+        if (empty) {
+          empty.textContent = '订单数据已清空，可在设置中重置恢复。';
+          empty.classList.add('is-show');
+        }
+      } else if (page === 'home.html') {
+        var orderCard = document.querySelector('[aria-label="待完成订单"]');
+        if (orderCard) orderCard.innerHTML = '<div class="android-empty">暂无待完成订单（订单数据已清空）</div>';
+        var quickOrders = document.querySelector('.quick[href="orders.html"] .quick-num');
+        if (quickOrders) quickOrders.innerHTML = '0<small>单</small>';
+      }
+    }
+
+    if (c.price) {
+      if (page === 'price.html') {
+        Array.prototype.slice.call(document.querySelectorAll('.group')).forEach(function (g) { g.remove(); });
+        var add = document.querySelector('.add-group');
+        if (add) add.hidden = true;
+        var sub = document.querySelector('.price-head .sub');
+        if (sub) sub.textContent = '0 个分组 · 0 个项目';
+        var head = document.querySelector('.price-head');
+        if (head && head.parentNode) {
+          var card = document.createElement('div');
+          card.className = 'android-empty-card';
+          card.textContent = '价目表数据已清空，可在设置中重置恢复。';
+          head.parentNode.insertBefore(card, head.nextSibling);
+        }
+      } else if (page === 'order-new.html') {
+        var pkBody = document.getElementById('pk-body');
+        if (pkBody) pkBody.innerHTML = '<div class="pk-empty">价目表数据已清空，可在设置中重置恢复。</div>';
+      }
+    }
   }
 
   /* ==================== 价目表：单位可编辑 ==================== */
@@ -218,9 +278,11 @@
     upgradeSubUnits();
   }
 
+  applyDataState();
+  wireSettingsEntry();
   upgradePriceUnits();
 
-  if (document.querySelector('.price-head')) {
+  if (document.querySelector('.price-head') && !clearedState().price) {
     // 新增子项后，设计稿脚本会插入带 /张、/个 的 span，这里自动升级为单位输入框
     var observer = new MutationObserver(function (mutations) {
       var need = false;

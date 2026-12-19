@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>设置 · 代肝台</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="android-extra.css">
+</head>
+<body>
+  <div class="mp-page mp-page--sub">
+    <header class="mp-top">
+      <div class="mp-nav">
+        <a class="mp-back" href="me.html" data-back aria-label="返回我的">
+          <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-left-outline"></use></svg>
+        </a>
+        <span class="mp-nav-title">设置</span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="set-intro">
+        <div class="set-intro-title">设置</div>
+        <div class="set-intro-sub">数据只保存在本机，可自行管理</div>
+      </div>
+
+      <section aria-label="数据管理">
+        <div class="set-sec-title">数据管理</div>
+        <div class="card set-card">
+          <div class="set-row" data-key="orders">
+            <div class="set-row-main">
+              <div class="set-row-title">订单数据</div>
+              <div class="set-row-desc">订单、状态与明细；当前：<span class="set-state" data-state-for="orders">正常</span></div>
+            </div>
+            <div class="set-row-actions">
+              <button class="set-btn set-btn--danger" type="button" data-action="delete-orders">删除</button>
+              <button class="set-btn set-btn--soft" type="button" data-action="reset-orders">重置</button>
+            </div>
+          </div>
+          <div class="set-row" data-key="price">
+            <div class="set-row-main">
+              <div class="set-row-title">价目表与分组</div>
+              <div class="set-row-desc">分组、项目、子项与单位；当前：<span class="set-state" data-state-for="price">正常</span></div>
+            </div>
+            <div class="set-row-actions">
+              <button class="set-btn set-btn--danger" type="button" data-action="delete-price">删除</button>
+              <button class="set-btn set-btn--soft" type="button" data-action="reset-price">重置</button>
+            </div>
+          </div>
+        </div>
+        <button class="set-btn set-btn--block set-btn--danger-soft" type="button" data-action="reset-all">重置全部数据</button>
+        <p class="set-tip">「删除」会清空对应数据并在页面显示为空；「重置」恢复软件默认数据。</p>
+      </section>
+    </main>
+
+    <div class="sheet-mask" id="confirm-sheet" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <div class="sheet-title" id="confirm-title">确认操作</div>
+        <p class="sheet-desc" id="confirm-desc"></p>
+        <div class="sheet-actions">
+          <button class="set-btn set-btn--ghost" type="button" id="confirm-cancel">取消</button>
+          <button class="set-btn set-btn--danger" type="button" id="confirm-ok">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="android.js"></script>
+  <script>
+    (function () {
+      var api = window.DaiganAndroid;
+      var sheet = document.getElementById('confirm-sheet');
+      var titleEl = document.getElementById('confirm-title');
+      var descEl = document.getElementById('confirm-desc');
+      var okBtn = document.getElementById('confirm-ok');
+      var cancelBtn = document.getElementById('confirm-cancel');
+      var pending = null;
+
+      function clearedOf(store) {
+        var c = store.dataCleared || {};
+        return { orders: !!c.orders, price: !!c.price };
+      }
+
+      function renderState() {
+        var c = clearedOf(api.loadStore());
+        Array.prototype.slice.call(document.querySelectorAll('[data-state-for]')).forEach(function (el) {
+          var key = el.getAttribute('data-state-for');
+          el.textContent = c[key] ? '已清空' : '正常';
+          el.classList.toggle('is-cleared', !!c[key]);
+        });
+      }
+
+      function ask(title, desc, onOk) {
+        titleEl.textContent = title;
+        descEl.textContent = desc;
+        pending = onOk;
+        sheet.hidden = false;
+      }
+
+      function close() {
+        sheet.hidden = true;
+        pending = null;
+      }
+
+      okBtn.addEventListener('click', function () {
+        var fn = pending;
+        close();
+        if (fn) fn();
+      });
+      cancelBtn.addEventListener('click', close);
+      sheet.addEventListener('click', function (e) { if (e.target === sheet) close(); });
+
+      function doDelete(key) {
+        api.updateStore(function (store) {
+          if (!store.dataCleared) store.dataCleared = {};
+          store.dataCleared[key] = true;
+          if (key === 'price') delete store.priceUnits;
+        });
+        renderState();
+        api.showToast(key === 'orders' ? '已删除订单数据' : '已删除价目表与分组数据');
+      }
+
+      function doReset(key) {
+        api.updateStore(function (store) {
+          if (!store.dataCleared) store.dataCleared = {};
+          store.dataCleared[key] = false;
+          if (key === 'price') delete store.priceUnits;
+        });
+        renderState();
+        api.showToast(key === 'orders' ? '已重置订单数据' : '已重置价目表与分组数据');
+      }
+
+      document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+        if (!btn) return;
+        var action = btn.getAttribute('data-action');
+        if (action === 'delete-orders') {
+          ask('删除订单数据？', '将清空软件内的订单信息，之后可在设置中点击「重置」恢复默认订单。', function () { doDelete('orders'); });
+        } else if (action === 'reset-orders') {
+          doReset('orders');
+        } else if (action === 'delete-price') {
+          ask('删除价目表与分组？', '将清空价目表分组、项目、子项及自定义单位，之后可在设置中点击「重置」恢复默认价目表。', function () { doDelete('price'); });
+        } else if (action === 'reset-price') {
+          doReset('price');
+        } else if (action === 'reset-all') {
+          ask('重置全部数据？', '将恢复默认的订单、价目表与分组数据，并清除自定义单位。', function () {
+            api.updateStore(function (store) {
+              store.dataCleared = { orders: false, price: false };
+              delete store.priceUnits;
+            });
+            renderState();
+            api.showToast('已重置全部数据');
+          });
+        }
+      });
+
+      renderState();
+    })();
+  </script>
+</body>
+</html>

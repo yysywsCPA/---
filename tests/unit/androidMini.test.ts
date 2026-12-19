@@ -102,6 +102,28 @@ describe('Android mini app (小程序 7 屏 WebView 包)', () => {
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
   });
 
+  it('ships an Android settings page that can delete / reset orders and price-list data', () => {
+    const settingsPath = path.join(WWW, 'settings.html');
+    expect(fs.existsSync(settingsPath)).toBe(true);
+    const html = fs.readFileSync(settingsPath, 'utf8');
+    expect(html).toContain('设置 · 代肝台');
+    expect(html).toContain('data-action="delete-orders"');
+    expect(html).toContain('data-action="reset-orders"');
+    expect(html).toContain('data-action="delete-price"');
+    expect(html).toContain('data-action="reset-price"');
+    expect(html).toContain('data-action="reset-all"');
+    expect(html).toContain('id="confirm-sheet"');
+    expect(html).toContain('src="android.js"');
+    expect(html).not.toMatch(/<c-mp-/);
+    // 我的页设置入口在 android.js 中改为跳转 settings.html
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('settings.html');
+    expect(js).toContain('dataCleared');
+    expect(js).toContain('applyDataState');
+    // 源文件位于 android-mini/web，构建时原样复制
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'settings.html'), 'utf8')).toBe(html);
+  });
+
   it('ships an Android shell that loads www/home.html and is configured for 代肝台 in portrait', () => {
     const manifest = fs.readFileSync(path.join(ANDROID_MAIN, 'AndroidManifest.xml'), 'utf8');
     expect(manifest).toContain('package="com.gamebackend.daigan"');

@@ -147,6 +147,12 @@ function buildWww(destDir) {
   fs.copyFileSync(path.join(DESIGN, 'icons.svg'), path.join(destDir, 'icons.svg'));
   fs.copyFileSync(path.join(ANDROID_WEB, 'android-extra.css'), path.join(destDir, 'android-extra.css'));
   fs.copyFileSync(path.join(ANDROID_WEB, 'android.js'), path.join(destDir, 'android.js'));
+  // 安卓端特有页面（设置等）原样复制
+  for (const entry of fs.readdirSync(ANDROID_WEB)) {
+    if (entry.endsWith('.html')) {
+      fs.copyFileSync(path.join(ANDROID_WEB, entry), path.join(destDir, entry));
+    }
+  }
 }
 
 const sdk = findSdk();
