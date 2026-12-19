@@ -89,7 +89,7 @@ test('map collection: big regions expand to subregions, subregion prices sum int
   await newRow.getByRole('button', { name: '展开子项 新大区' }).click();
   await expect(page.locator('.price-item-row.child-row', { hasText: '新子区' }).locator('.price-item-price')).toContainText('¥25.00');
 
-  // item picker shows the big region with its summed price and nested subregions; order uses the sum snapshot
+  // item picker: big region can be expanded to choose subregions, with live selected total
   await navTo(page, '代肝订单');
   await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
   await expect(page.locator('#order-game')).not.toHaveValue('');
@@ -99,16 +99,28 @@ test('map collection: big regions expand to subregions, subregion prices sum int
   const parentPicker = picker.locator('.picker-item-parent', { hasText: '四号谷地' });
   await expect(parentPicker).toContainText('组合项 · 子项合计');
   await expect(parentPicker.locator('.picker-item-price')).toContainText('¥170.00');
+  // children are collapsed by default
+  await expect(picker.locator('.picker-child')).toHaveCount(0);
+  await parentPicker.getByRole('button', { name: '展开子项 四号谷地' }).click();
   await expect(picker.locator('.picker-child', { hasText: '枢纽区' }).locator('.picker-item-price')).toContainText('¥50.00');
-  await expect(picker.locator('.picker-child')).toHaveCount(19);
-  await parentPicker.locator('input[type=checkbox]').check();
+  await expect(picker.locator('.picker-children')).toContainText('阿伯莉采石场');
+  // choose two specific subregions: 50 + 20 = 70, calculated live
+  await picker.locator('.picker-child', { hasText: '枢纽区' }).locator('input[type=checkbox]').check();
+  await picker.locator('.picker-child', { hasText: '供能高地' }).locator('input[type=checkbox]').check();
+  await expect(page.getByTestId('picker-foot-info')).toContainText('已选 2 项 · 合计 ¥70.00');
+  await expect(parentPicker.locator('.picker-item-price')).toContainText('已选 ¥70.00');
+  await expect(parentPicker).toContainText('已选 2/6 项');
   await picker.getByRole('button', { name: '添加所选项目' }).click();
   await expect(picker).toBeHidden();
-  const itemRow = page.locator('.order-item-row', { hasText: '四号谷地' });
-  await expect(itemRow).toContainText('参考价 ¥170.00');
+  await expect(page.locator('.order-item-row')).toHaveCount(2);
+  const itemRow = page.locator('.order-item-row', { hasText: '枢纽区' });
+  await expect(itemRow).toContainText('参考价 ¥50.00');
   await expect(itemRow.locator('.oi-ref')).toContainText('地图收集');
+  await expect(page.locator('.order-item-row', { hasText: '供能高地' })).toContainText('参考价 ¥20.00');
+  await expect(page.getByTestId('summary-items-total')).toHaveText('¥70.00');
   await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
   await expect(page.locator('.topbar-title')).toHaveText('订单详情');
-  await expect(page.locator('.detail-side .summary-total')).toContainText('¥170.00');
-  await expect(page.locator('.detail-table')).toContainText('四号谷地');
+  await expect(page.locator('.detail-side .summary-total')).toContainText('¥70.00');
+  await expect(page.locator('.detail-table')).toContainText('枢纽区');
+  await expect(page.locator('.detail-table')).toContainText('供能高地');
 });

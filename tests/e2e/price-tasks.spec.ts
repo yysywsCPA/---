@@ -99,7 +99,7 @@ test('tasks: 主线 / 支线 / 角色任务 expand to specific task lists whose 
   await expect(modal).toBeHidden();
   await expect(roleRow.locator('.price-item-price')).toContainText('¥6.00');
 
-  // order picker: task bundles show summed total + nested specific tasks; order snapshots the summed price
+  // order picker: task bundles can expand to specific tasks; selecting the bundle checkbox selects all specific tasks with live total
   await navTo(page, '代肝订单');
   await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
   await expect(page.locator('#order-game')).not.toHaveValue('');
@@ -109,18 +109,27 @@ test('tasks: 主线 / 支线 / 角色任务 expand to specific task lists whose 
   const mainPicker = picker.locator('.picker-item-parent', { hasText: '主线任务' });
   await expect(mainPicker).toContainText('组合项 · 子项合计');
   await expect(mainPicker.locator('.picker-item-price')).toContainText('¥35.00');
+  await expect(picker.locator('.picker-child')).toHaveCount(0);
+  await mainPicker.getByRole('button', { name: '展开子项 主线任务' }).click();
   await expect(picker.locator('.picker-child', { hasText: '主线A' }).locator('.picker-item-price')).toContainText('¥20.00');
   await expect(picker.locator('.picker-child', { hasText: '主线B' }).locator('.picker-item-price')).toContainText('¥15.00');
   await expect(picker.locator('.picker-item-parent', { hasText: '支线任务' }).locator('.picker-item-price')).toContainText('¥13.00');
   await expect(picker.locator('.picker-item-parent', { hasText: '角色任务' }).locator('.picker-item-price')).toContainText('¥6.00');
   await mainPicker.locator('input[type=checkbox]').check();
+  await expect(page.getByTestId('picker-foot-info')).toContainText('已选 2 项 · 合计 ¥35.00');
+  await expect(mainPicker.locator('.picker-item-price')).toContainText('已选 ¥35.00');
+  await expect(mainPicker).toContainText('已选 2/2 项');
   await picker.getByRole('button', { name: '添加所选项目' }).click();
   await expect(picker).toBeHidden();
-  const itemRow = page.locator('.order-item-row', { hasText: '主线任务' });
-  await expect(itemRow).toContainText('参考价 ¥35.00');
+  await expect(page.locator('.order-item-row')).toHaveCount(2);
+  await expect(page.locator('.order-item-row', { hasText: '主线A' })).toContainText('参考价 ¥20.00');
+  await expect(page.locator('.order-item-row', { hasText: '主线B' })).toContainText('参考价 ¥15.00');
+  await expect(page.getByTestId('summary-items-total')).toHaveText('¥35.00');
   await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
   await expect(page.locator('.topbar-title')).toHaveText('订单详情');
   await expect(page.locator('.detail-side .summary-total')).toContainText('¥35.00');
-  await expect(page.locator('.detail-table')).toContainText('主线任务');
-  await expect(page.locator('.detail-table')).toContainText('¥35.00');
+  await expect(page.locator('.detail-table')).toContainText('主线A');
+  await expect(page.locator('.detail-table')).toContainText('主线B');
+  await expect(page.locator('.detail-table')).toContainText('¥20.00');
+  await expect(page.locator('.detail-table')).toContainText('¥15.00');
 });

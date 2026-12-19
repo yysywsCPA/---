@@ -71,6 +71,8 @@ test('task map classification: specific tasks can be assigned to maps, searched 
   await page.locator('#order-customer').fill('地图任务客户');
   await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
   const picker = page.locator('.modal-card');
+  const mainPicker = picker.locator('.picker-item-parent', { hasText: '主线任务' });
+  await mainPicker.getByRole('button', { name: '展开子项 主线任务' }).click();
   await expect(picker.locator('.picker-child', { hasText: '四号谷地主线' })).toContainText('地图：四号谷地');
   await expect(picker.locator('.picker-child', { hasText: '武陵主线' })).toContainText('地图：武陵');
   await picker.getByLabel('搜索价目项目名称').fill('四号谷地');
@@ -78,9 +80,9 @@ test('task map classification: specific tasks can be assigned to maps, searched 
   await expect(picker.locator('.picker-child', { hasText: '四号谷地支线' })).toBeVisible();
   await expect(picker.locator('.picker-child', { hasText: '武陵主线' })).toHaveCount(0);
   await picker.getByLabel('搜索价目项目名称').fill('');
-  const mainPicker = picker.locator('.picker-item-parent', { hasText: '主线任务' });
   await expect(mainPicker.locator('.picker-item-price')).toContainText('¥30.00');
   await mainPicker.locator('input[type=checkbox]').check();
+  await expect(page.getByTestId('picker-foot-info')).toContainText('已选 2 项 · 合计 ¥30.00');
   await picker.getByRole('button', { name: '添加所选项目' }).click();
   await expect(picker).toBeHidden();
   await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
