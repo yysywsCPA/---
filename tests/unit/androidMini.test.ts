@@ -88,6 +88,20 @@ describe('Android mini app (小程序 7 屏 WebView 包)', () => {
     expect(orders).toContain('data-status="pending"');
   });
 
+  it('makes price-list units editable and persists them (web source copied into assets/www)', () => {
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(css).toContain('.unit-input');
+    expect(css).toContain('.sub-unit-input');
+    expect(js).toContain('upgradePriceUnits');
+    expect(js).toContain('priceUnits');
+    expect(js).toContain('单位已更新');
+    expect(js).toContain('sub-unit-input');
+    // 源文件位于 android-mini/web，构建时原样复制
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android.js'), 'utf8')).toBe(js);
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
+  });
+
   it('ships an Android shell that loads www/home.html and is configured for 代肝台 in portrait', () => {
     const manifest = fs.readFileSync(path.join(ANDROID_MAIN, 'AndroidManifest.xml'), 'utf8');
     expect(manifest).toContain('package="com.gamebackend.daigan"');

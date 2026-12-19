@@ -122,6 +122,47 @@ test('android mini: home completion toast, tab navigation and order flows work',
   await expect(page).toHaveURL(/orders\.html$/);
 });
 
+test('android mini: price list item and sub-item units are editable and persisted', async ({ page }) => {
+  await open(page, 'price.html');
+
+  // sub-item unit (地图收集默认展开): 四号谷地·主矿区 /张 -> 可编辑并保存
+  const subUnit = page.locator('.sub-list .sub-item .sub-unit-input').first();
+  await expect(subUnit).toHaveValue('张');
+  await subUnit.fill('周');
+  await subUnit.blur();
+  await expect(page.locator('.toast')).toHaveText('单位已更新：/周');
+  // 单位编辑不影响子项合计
+  await expect(page.locator('.price-item--parent').first().locator('[data-sum]')).toHaveText('90');
+
+  // 普通项目单位：展开「托管养护」，普托 /月 -> 可编辑
+  await page.locator('.group-head', { hasText: '托管养护' }).click();
+  const itemUnit = page.locator('.price-item:not(.price-item--parent) .unit-input').first();
+  await expect(itemUnit).toHaveValue('月');
+  await itemUnit.fill('季');
+  await itemUnit.blur();
+  await expect(page.locator('.toast')).toHaveText('单位已更新：/季');
+
+  // 刷新后已保存的单位仍然保留
+  await page.reload();
+  await expect(page.locator('.sub-list .sub-item .sub-unit-input').first()).toHaveValue('周');
+  await page.locator('.group-head', { hasText: '托管养护' }).click();
+  await expect(page.locator('.price-item:not(.price-item--parent) .unit-input').first()).toHaveValue('季');
+
+  // 新增子项同样带可编辑单位输入框
+  await page.locator('.sub-list').first().locator('.add-sub').click();
+  const added = page.locator('.sub-list').first().locator('.sub-item').last();
+  const addedUnit = added.locator('.sub-unit-input');
+  await expect(addedUnit).toHaveValue('张');
+  await addedUnit.fill('次');
+  await addedUnit.blur();
+  await expect(page.locator('.toast')).toHaveText('单位已更新：/次');
+
+  // 清空单位时回退到默认值
+  await addedUnit.fill('');
+  await addedUnit.blur();
+  await expect(addedUnit).toHaveValue('张');
+});
+
 test('android mini: price sub-items auto-sum, messages filters, me switch and order-new picker work', async ({ page }) => {
   // price: edit / add / delete sub-items -> parent sum and group meta update
   await open(page, 'price.html');
