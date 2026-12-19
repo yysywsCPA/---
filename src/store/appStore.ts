@@ -17,7 +17,7 @@ import { STORAGE_KEY, loadData, saveData, estimateBytes, SIZE_WARN_BYTES } from 
 import { buildSeed, makeDefaultReader } from '@/data/seed';
 import { nextSort, reorderList, isNameTaken, syncDerivedPrices } from '@/domain/priceTree';
 import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
-import { buildBackup, backupFilename, parseBackupText, serializeBackup, type BackupFile } from '@/domain/backup';
+import { buildBackup, backupFilename, parseBackupText, serializeBackup, validateAppData, type BackupFile } from '@/domain/backup';
 import { uid } from '@/lib/id';
 import { nowIso } from '@/lib/date';
 import { parseReaderTime, type ReaderNotification } from '@/domain/localReader';
@@ -224,6 +224,7 @@ export interface AppStore extends AppData {
 
   exportBackup: () => { ok: true; filename: string; text: string; file: BackupFile } | { ok: false; error: string };
   importBackupText: (text: string) => { ok: true } | { ok: false; error: string };
+  applySyncedData: (data: AppData, savedAt: string) => { ok: true } | { ok: false; error: string };
 }
 
 export const useAppStore = create<AppStore>()((set, get) => {
@@ -231,6 +232,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
     const state = get();
     const next: AppData = { ...pickData(state), ...patch };
     if (patch.items) next.items = syncDerivedPrices(next.items);
+    next.meta = { ...(patch.meta ?? next.meta), pristine: false };
     const res = saveData(next);
     set({
       ...next,
@@ -991,9 +993,30 @@ export const useAppStore = create<AppStore>()((set, get) => {
       }
       set({
         ...parsed.data,
+        meta: { ...parsed.data.meta, pristine: false },
         loadIssue: null,
         saveState: 'saved',
         lastSavedAt: res.savedAt ?? nowIso(),
+        saveError: null,
+        quotaWarning: !!res.quotaWarning,
+      });
+      return { ok: true };
+    },
+
+    applySyncedData: (data, savedAt) => {
+      const validated = validateAppData(data);
+      if (!validated.ok) return { ok: false, error: `云端数据校验失败：${validated.error}` };
+      const clean: AppData = { ...validated.data, meta: { ...validated.data.meta, pristine: false } };
+      const res = saveData(clean, savedAt);
+      if (!res.ok) {
+        set({ saveState: 'error', saveError: res.error ?? '保存失败' });
+        return { ok: false, error: `${res.error ?? '写入本地存储失败'}；当前数据未改变` };
+      }
+      set({
+        ...clean,
+        loadIssue: null,
+        saveState: 'saved',
+        lastSavedAt: res.savedAt ?? savedAt,
         saveError: null,
         quotaWarning: !!res.quotaWarning,
       });

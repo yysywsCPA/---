@@ -246,7 +246,7 @@ export function buildSeed(now = nowIso()): AppData {
     groups,
     items,
     orders,
-    meta: { schemaVersion: 1, lastBackupAt: null },
+    meta: { schemaVersion: 1, lastBackupAt: null, pristine: true },
     settings: { appTitle: DEFAULT_APP_TITLE },
   };
 }

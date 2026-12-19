@@ -1,0 +1,246 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppData, Message } from '@/data/types';
+import { buildSeed } from '@/data/seed';
+import { STORAGE_KEY } from '@/data/storage';
+import {
+  SYNC_CONFIG_KEY,
+  SYNC_FORMAT,
+  buildSyncFile,
+  decideSyncAction,
+  defaultSyncConfig,
+  parseSyncFile,
+  readLocalSnapshot,
+  readSyncConfig,
+  saveSyncConfig,
+  syncNow,
+  validateSyncConfig,
+  type SyncConfig,
+  type SyncFile,
+} from '@/domain/sync';
+import { useAppStore } from '@/store/appStore';
+
+function makeMessage(overrides: Partial<Message> = {}): Message {
+  return {
+    id: 'sync-msg-1',
+    platformId: null,
+    platformNameSnapshot: 'B站',
+    title: '云端消息',
+    content: '来自另一台设备的消息',
+    sourceUrl: '',
+    receivedAt: '2026-12-19T06:00:00.000Z',
+    read: false,
+    handled: false,
+    pinned: false,
+    sourceType: 'manual',
+    note: '',
+    createdAt: '2026-12-19T06:00:00.000Z',
+    updatedAt: '2026-12-19T06:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function resetStore() {
+  localStorage.clear();
+  useAppStore.setState({ initialized: false, loadIssue: null });
+  useAppStore.getState().init();
+}
+
+function enabledConfig(): SyncConfig {
+  return {
+    ...defaultSyncConfig(),
+    enabled: true,
+    autoSync: false,
+    url: 'https://dav.example.com/dav/',
+    username: 'user@example.com',
+    password: 'app-password',
+    remotePath: 'game-sync.json',
+  };
+}
+
+function localSavedAt(): string {
+  const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  return raw.savedAt;
+}
+
+function mockDav(initial: SyncFile | null) {
+  const state: { remote: SyncFile | null; calls: Array<{ url: string; method: string }> } = {
+    remote: initial,
+    calls: [],
+  };
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method || 'GET';
+    state.calls.push({ url: String(url), method });
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (String(url) === '/api/sync/pull') {
+      return new Response(JSON.stringify(state.remote ? { ok: true, exists: true, file: state.remote } : { ok: true, exists: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (String(url) === '/api/sync/push') {
+      state.remote = body.file as SyncFile;
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response('not found', { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return { state, fetchMock };
+}
+
+describe('sync config', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('stores sync config separately from business data and defaults sensibly', () => {
+    resetStore();
+    const def = readSyncConfig();
+    expect(def).toMatchObject({ enabled: false, autoSync: true, url: 'https://dav.jianguoyun.com/dav/', remotePath: 'game-boosting-sync.json' });
+    saveSyncConfig({ ...enabledConfig(), password: 'secret', lastSyncAt: '2026-12-19T06:00:00.000Z', lastSyncAction: 'upload', lastSyncMessage: 'ok' });
+    expect(readSyncConfig()).toMatchObject({
+      enabled: true,
+      username: 'user@example.com',
+      password: 'secret',
+      lastSyncAction: 'upload',
+      lastSyncMessage: 'ok',
+    });
+    // business backup/storage does not contain the sync credentials
+    const business = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    expect(business.data).not.toHaveProperty('sync');
+    expect(JSON.stringify(business)).not.toContain('secret');
+    expect(localStorage.getItem(SYNC_CONFIG_KEY)).toContain('secret');
+  });
+
+  it('validates required sync settings', () => {
+    const base = enabledConfig();
+    expect(validateSyncConfig(base)).toBeNull();
+    expect(validateSyncConfig({ ...base, enabled: false })).toContain('启用');
+    expect(validateSyncConfig({ ...base, url: 'ftp://x' })).toContain('WebDAV 地址');
+    expect(validateSyncConfig({ ...base, username: ' ' })).toContain('账号');
+    expect(validateSyncConfig({ ...base, password: '' })).toContain('应用密码');
+    expect(validateSyncConfig({ ...base, remotePath: '../evil.json' })).toContain('路径');
+  });
+});
+
+describe('sync decisions and file validation', () => {
+  it('latest timestamp wins; fresh pristine installs prefer cloud data', () => {
+    const base = { hasRemote: true, localSavedAt: '2026-12-19T10:00:00.000Z', localPristine: false, remoteSavedAt: '2026-12-19T09:00:00.000Z' };
+    expect(decideSyncAction({ ...base, hasRemote: false })).toBe('upload');
+    expect(decideSyncAction(base)).toBe('upload');
+    expect(decideSyncAction({ ...base, remoteSavedAt: '2026-12-19T11:00:00.000Z' })).toBe('download');
+    expect(decideSyncAction({ ...base, remoteSavedAt: '2026-12-19T10:00:00.000Z' })).toBe('same');
+    // fresh install has a newer local timestamp but must not overwrite existing cloud data
+    expect(decideSyncAction({ ...base, localPristine: true, remoteSavedAt: '2020-01-01T00:00:00.000Z' })).toBe('download');
+    expect(decideSyncAction({ ...base, localSavedAt: 'bad', remoteSavedAt: '2020-01-01T00:00:00.000Z' })).toBe('download');
+    expect(decideSyncAction({ ...base, remoteSavedAt: 'bad' })).toBe('download');
+  });
+
+  it('validates sync files and rejects wrong format / version / invalid data', () => {
+    const data = buildSeed();
+    const file = buildSyncFile(data, '2026-12-19T10:00:00.000Z', '手机端');
+    expect(file.format).toBe(SYNC_FORMAT);
+    expect(file.deviceName).toBe('手机端');
+    const parsed = parseSyncFile(file);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.file.data.games[0].name).toBe('终末地');
+    expect(parseSyncFile(null).ok).toBe(false);
+    expect(parseSyncFile({ ...file, format: 'other' }).ok).toBe(false);
+    expect(parseSyncFile({ ...file, schemaVersion: 2 }).ok).toBe(false);
+    expect(parseSyncFile({ ...file, savedAt: 'not-a-date' }).ok).toBe(false);
+    expect(parseSyncFile({ ...file, data: { ...data, games: [] } }).ok).toBe(false);
+  });
+});
+
+describe('syncNow (latest wins)', () => {
+  beforeEach(() => {
+    resetStore();
+    saveSyncConfig(enabledConfig());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uploads local data when there is no remote file', async () => {
+    const { state, fetchMock } = mockDav(null);
+    const res = await syncNow();
+    expect(res).toMatchObject({ ok: true, action: 'upload' });
+    expect(state.calls.map((c) => c.url)).toEqual(['/api/sync/pull', '/api/sync/push']);
+    expect(state.remote).toMatchObject({ format: SYNC_FORMAT, schemaVersion: 1, deviceName: '电脑端' });
+    expect(state.remote?.savedAt).toBe(localSavedAt());
+    expect(state.remote?.data.games[0].name).toBe('终末地');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(readSyncConfig()).toMatchObject({ lastSyncAction: 'upload' });
+  });
+
+  it('downloads remote data when remote is newer and applies it locally', async () => {
+    const localMsg = makeMessage({ id: 'local-old', title: '本机旧消息', content: '旧内容' });
+    expect(useAppStore.getState().addMessage({ platformId: useAppStore.getState().platforms[0].id, title: localMsg.title, content: localMsg.content }).ok).toBe(true);
+    const remoteData: AppData = buildSeed();
+    remoteData.messages.push(makeMessage({ id: 'remote-new', title: '云端新消息', content: '来自手机端的最新内容' }));
+    const remoteFile = buildSyncFile(remoteData, new Date(Date.now() + 60_000).toISOString(), '手机端');
+    mockDav(remoteFile);
+    const res = await syncNow();
+    expect(res).toMatchObject({ ok: true, action: 'download' });
+    if (res.ok) expect(res.message).toContain('手机端');
+    expect(useAppStore.getState().messages.map((m) => m.title)).toEqual(['云端新消息']);
+    expect(localStorage.getItem(STORAGE_KEY)).toContain('云端新消息');
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').savedAt).toBe(remoteFile.savedAt);
+    expect(useAppStore.getState().messages[0].sourceType).toBe('manual');
+  });
+
+  it('downloads even when local timestamp is newer if the local data is still pristine seed', async () => {
+    // pristine seed from reset; give remote an older timestamp
+    const remoteData: AppData = buildSeed();
+    remoteData.messages.push(makeMessage({ id: 'remote-old', title: '旧云端数据', content: '比本机种子更旧但更真实' }));
+    const remoteFile = buildSyncFile(remoteData, '2020-01-01T00:00:00.000Z', '手机端');
+    const { state } = mockDav(remoteFile);
+    const res = await syncNow();
+    expect(res).toMatchObject({ ok: true, action: 'download' });
+    expect(useAppStore.getState().messages[0].title).toBe('旧云端数据');
+    expect(state.remote?.savedAt).toBe('2020-01-01T00:00:00.000Z');
+  });
+
+  it('uploads local data when local is newer and keeps local data intact', async () => {
+    expect(useAppStore.getState().addMessage({ platformId: useAppStore.getState().platforms[0].id, title: '本机新消息', content: '最新内容' }).ok).toBe(true);
+    const remoteData: AppData = buildSeed();
+    remoteData.messages.push(makeMessage({ id: 'remote-old', title: '云端旧消息', content: '旧' }));
+    const { state, fetchMock } = mockDav(buildSyncFile(remoteData, '2020-01-01T00:00:00.000Z', '手机端'));
+    const res = await syncNow();
+    expect(res).toMatchObject({ ok: true, action: 'upload' });
+    expect(state.remote?.data.messages[0].title).toBe('本机新消息');
+    expect(state.remote?.deviceName).toBe('电脑端');
+    expect(useAppStore.getState().messages.map((m) => m.title)).toEqual(['本机新消息']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does nothing when both sides have the same timestamp', async () => {
+    expect(useAppStore.getState().addMessage({ platformId: useAppStore.getState().platforms[0].id, title: '一致消息', content: 'x' }).ok).toBe(true);
+    const snap = readLocalSnapshot();
+    expect(snap.ok).toBe(true);
+    if (!snap.ok) return;
+    const file = buildSyncFile(snap.data, snap.savedAt, '手机端');
+    const { fetchMock } = mockDav(file);
+    const res = await syncNow();
+    expect(res).toMatchObject({ ok: true, action: 'same' });
+    expect(fetchMock).toHaveBeenCalledTimes(1); // pull only, no push
+  });
+
+  it('reports remote errors and invalid remote files without touching local data', async () => {
+    expect(useAppStore.getState().addMessage({ platformId: useAppStore.getState().platforms[0].id, title: '保留消息', content: 'x' }).ok).toBe(true);
+    const before = useAppStore.getState().messages;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ ok: false, error: '坚果云账号或应用密码错误（HTTP 401）' }), { status: 200 })),
+    );
+    const r1 = await syncNow();
+    expect(r1.ok).toBe(false);
+    if (!r1.ok) expect(r1.error).toContain('401');
+    expect(useAppStore.getState().messages).toEqual(before);
+
+    mockDav({ format: 'wrong', schemaVersion: 1, savedAt: '2026-01-01T00:00:00.000Z', deviceName: 'x', data: {} } as unknown as SyncFile);
+    const r2 = await syncNow();
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) expect(r2.error).toContain('不是本应用');
+    expect(useAppStore.getState().messages).toEqual(before);
+  });
+});

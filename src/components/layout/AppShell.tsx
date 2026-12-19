@@ -10,6 +10,7 @@ import { getPendingOrders } from '@/domain/selectors';
 import { cx } from '@/lib/cls';
 import { GlobalManualMessageModal } from '@/features/messages/MessageFormModal';
 import { APP_TITLE_MAX_LENGTH } from '@/data/appInfo';
+import { readSyncConfig, syncNow } from '@/domain/sync';
 
 const NAV: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/home', label: '首页', icon: 'home' },
@@ -199,6 +200,36 @@ export function AppShell() {
   useEffect(() => {
     document.title = `${meta.title} · ${appTitle}`;
   }, [meta.title, appTitle]);
+
+  // 开启自动同步后：应用启动、重新可见/联网、每 60 秒静默同步一次（最新数据为准）
+  useEffect(() => {
+    const cfg = readSyncConfig();
+    if (!cfg.enabled || !cfg.autoSync) return;
+    let disposed = false;
+    const run = () => {
+      if (disposed) return;
+      void syncNow()
+        .then((res) => {
+          if (disposed) return;
+          if (res.ok && res.action !== 'same') toast.info(`自动同步：${res.message}`);
+        })
+        .catch(() => {});
+    };
+    const timer = setTimeout(run, 800);
+    const interval = setInterval(run, 60000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', run);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', run);
+    };
+  }, []);
 
   if (loadIssue) {
     return (

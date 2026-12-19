@@ -74,6 +74,55 @@ function readJsonBody(req) {
   });
 }
 
+const mockDavFiles = new Map();
+
+function readRawBody(req, limit = 30 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(Object.assign(new Error('请求内容过大'), { statusCode: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function handleMockDav(req, res, url) {
+  const key = decodeURIComponent(url.pathname.replace(/^\/__dav\//, '')).replace(/^\/+/, '');
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (!mockDavFiles.has(key)) {
+      res.writeHead(404).end('Not Found');
+      return;
+    }
+    const body = mockDavFiles.get(key);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : body);
+    return;
+  }
+  if (req.method === 'PUT') {
+    try {
+      const body = await readRawBody(req);
+      mockDavFiles.set(key, body);
+      res.writeHead(201).end('Created');
+    } catch (e) {
+      res.writeHead(e.statusCode || 400).end(String(e.message || e));
+    }
+    return;
+  }
+  if (req.method === 'MKCOL') {
+    res.writeHead(201).end('Created');
+    return;
+  }
+  res.writeHead(405).end('Method Not Allowed');
+}
+
 async function handleApi(req, res, url) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', error: '仅支持 POST' });
@@ -84,6 +133,15 @@ async function handleApi(req, res, url) {
     body = await readJsonBody(req);
   } catch (e) {
     sendJson(res, e.statusCode || 400, { ok: false, code: 'BAD_REQUEST', error: e.message });
+    return;
+  }
+  if (url.pathname === '/api/sync/pull' || url.pathname === '/api/sync/push') {
+    const sync = await import('./sync.mjs');
+    if (url.pathname === '/api/sync/pull') {
+      sendJson(res, 200, await sync.pullRemoteSync(body));
+    } else {
+      sendJson(res, 200, await sync.pushRemoteSync(body));
+    }
     return;
   }
   const reader = await import('./reader.mjs');
@@ -117,6 +175,10 @@ export function startServer({ port = Number(process.env.PORT) || 5178 } = {}) {
       if (process.env.ENABLE_TEST_FIXTURES === '1' && url.pathname === '/__fixture/notifications') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(FIXTURE_HTML);
+        return;
+      }
+      if (process.env.ENABLE_TEST_FIXTURES === '1' && url.pathname.startsWith('/__dav/')) {
+        await handleMockDav(req, res, url);
         return;
       }
       let pathname = decodeURIComponent(url.pathname);

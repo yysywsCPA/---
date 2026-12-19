@@ -138,6 +138,8 @@ export interface Order {
 export interface AppMeta {
   schemaVersion: 1;
   lastBackupAt: ISODate | null;
+  /** 全新安装 / 重置后尚未被用户修改过的种子数据标记，用于首次同步时优先拉取云端数据 */
+  pristine?: boolean;
 }
 
 export interface AppSettings {

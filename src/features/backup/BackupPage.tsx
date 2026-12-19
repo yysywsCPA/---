@@ -9,6 +9,7 @@ import { MAX_BACKUP_BYTES, parseBackupText } from '@/domain/backup';
 import { downloadText } from '@/lib/download';
 import { formatDateTime } from '@/lib/date';
 import { formatBytes } from '@/lib/format';
+import { SyncPanel } from './SyncPanel';
 
 export function BackupPage() {
   const platforms = useAppStore((s) => s.platforms);
@@ -184,6 +185,7 @@ export function BackupPage() {
           </ul>
         </GlassCard>
       </div>
+      <SyncPanel />
     </>
   );
 }

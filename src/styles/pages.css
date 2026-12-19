@@ -2264,11 +2264,75 @@
   line-height: 1.6;
 }
 
+.sync-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sync-panel .section-head {
+  margin-bottom: 0;
+  align-items: flex-start;
+}
+
+.sync-toggles {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sync-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.sync-status-ok {
+  color: var(--success-text);
+  background: var(--green-soft);
+}
+
+.sync-status-error {
+  color: var(--danger-text);
+  background: var(--red-soft);
+}
+
+.sync-help {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+
 @media (max-width: 1100px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .backup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sync-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .form-grid-2,

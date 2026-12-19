@@ -67,10 +67,10 @@ export function loadData(): LoadResult {
   }
 }
 
-export function saveData(data: AppData): SaveResult {
+export function saveData(data: AppData, savedAtOverride?: string): SaveResult {
   const storage = getStorage();
   if (!storage) return { ok: false, error: '浏览器本地存储不可用' };
-  const savedAt = new Date().toISOString();
+  const savedAt = savedAtOverride && !Number.isNaN(new Date(savedAtOverride).getTime()) ? savedAtOverride : new Date().toISOString();
   const envelope: StorageEnvelope = { schemaVersion: 1, savedAt, data };
   const sizeBytes = estimateBytes(data);
   try {

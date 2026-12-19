@@ -58,6 +58,7 @@ npm run dev
 - 存储位置：当前浏览器的 localStorage，键名 `gongzuo-shenghuo-app:v1`，刷新 / 关闭浏览器 / 重启后仍在。
 - 清理浏览器数据、更换浏览器或重装系统会丢失数据，请先在「数据备份」页导出。
 - 备份文件格式：`{ app: 'work-life-app', schemaVersion: 1, exportedAt, data: { platforms, messages, games, groups, items, orders, meta } }`。
+- **云端同步（坚果云 WebDAV）**：在「数据备份」页的「云端同步」面板填写坚果云账号（登录邮箱）与「第三方应用管理」生成的应用密码，启用后即可在电脑端与安卓端之间同步同一份 `game-boosting-sync.json`。同步以保存时间较新的一方为准；全新设备首次同步优先拉取云端数据。同步密码仅保存在当前设备本地，不进入业务数据与导出的备份文件。
 
 ## 测试
 

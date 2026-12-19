@@ -128,6 +128,7 @@ export const orderSchema = z.object({
 export const metaSchema = z.object({
   schemaVersion: z.literal(1),
   lastBackupAt: iso.nullable(),
+  pristine: z.boolean().optional(),
 });
 
 export const settingsSchema = z.object({
