@@ -50,8 +50,26 @@
     saveStore: saveStore,
     updateStore: updateStore,
     showToast: showToast,
-    applyAppearance: applyAppearance
+    applyAppearance: applyAppearance,
+    applyUsername: applyUsername
   };
+
+  /* ==================== 个人设置：用户名 ==================== */
+  function currentUsername() {
+    var store = loadStore();
+    var name = typeof store.username === 'string' ? store.username.trim() : '';
+    return name || '阿澈';
+  }
+
+  function applyUsername() {
+    var name = currentUsername();
+    var title = document.querySelector('.home-title') || document.querySelector('.home-hello h1');
+    if (title) title.textContent = '晚上好，' + name;
+    var pName = document.querySelector('.p-name');
+    if (pName) pName.textContent = name;
+    var avatar = document.querySelector('.p-avatar');
+    if (avatar) avatar.textContent = name.slice(-1);
+  }
 
   /* ==================== 外观：自定义背景颜色 / 背景图片 ==================== */
   function applyAppearance() {
@@ -317,6 +335,7 @@
   applyDataState();
   wireSettingsEntry();
   applyAppearance();
+  applyUsername();
   upgradePriceUnits();
 
   if (document.querySelector('.price-head') && !clearedState().price) {

@@ -25,6 +25,24 @@
         <div class="set-intro-sub">数据只保存在本机，可自行管理</div>
       </div>
 
+      <section aria-label="个人设置">
+        <div class="set-sec-title">个人设置</div>
+        <div class="card set-card">
+          <div class="set-row set-row--column">
+            <div class="set-row-head">
+              <div class="set-row-main">
+                <div class="set-row-title">用户名</div>
+                <div class="set-row-desc">显示在首页问候和「我的」页，最多 12 个字</div>
+              </div>
+            </div>
+            <div class="name-edit">
+              <input class="name-input" id="username-input" type="text" maxlength="12" placeholder="输入用户名" aria-label="用户名" autocomplete="off">
+              <button class="set-btn set-btn--soft" type="button" id="username-save">保存</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section aria-label="外观设置">
         <div class="set-sec-title">外观设置</div>
         <div class="card set-card">
@@ -343,6 +361,36 @@
         api.showToast('已移除背景图片');
       });
 
+      /* ==================== 个人设置：用户名 ==================== */
+      var nameInput = document.getElementById('username-input');
+      var nameSave = document.getElementById('username-save');
+
+      function renderUsername() {
+        var n = api.loadStore().username || '阿澈';
+        nameInput.value = n;
+      }
+
+      function saveUsername() {
+        var val = (nameInput.value || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+        if (!val) {
+          api.showToast('用户名不能为空');
+          return;
+        }
+        api.updateStore(function (s) { s.username = val; });
+        if (api.applyUsername) api.applyUsername();
+        nameInput.value = val;
+        api.showToast('用户名已更新');
+      }
+
+      nameSave.addEventListener('click', saveUsername);
+      nameInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveUsername();
+        }
+      });
+
+      renderUsername();
       renderAppearance();
       renderState();
     })();

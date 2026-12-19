@@ -358,3 +358,25 @@ html[data-theme="eye"] .game-card.is-active .gc-meta { color: rgba(255, 255, 255
   color: var(--color-primary-ink);
   font-weight: 650;
 }
+
+/* 设置页：用户名编辑 */
+.name-edit { display: flex; align-items: center; gap: 8px; }
+.name-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  outline: none;
+}
+.name-input::placeholder { color: var(--color-muted); }
+.name-input:focus {
+  border-color: rgba(215, 246, 92, 0.55);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+.name-edit .set-btn { min-height: 44px; padding: 0 16px; }

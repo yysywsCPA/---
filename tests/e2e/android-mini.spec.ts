@@ -406,6 +406,43 @@ test('android mini: night, day and eye-care display modes apply to every page an
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(13, 15, 19)');
 });
 
+test('android mini: users can change their own username shown on the home greeting and me profile', async ({ page }) => {
+  await open(page, 'settings.html');
+  const input = page.locator('#username-input');
+  await expect(input).toHaveValue('阿澈');
+  await input.fill('小满');
+  await page.locator('#username-save').click();
+  await expect(page.locator('.toast')).toHaveText('用户名已更新');
+
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.home-hello h1')).toHaveText('晚上好，小满');
+  await page.goto(base + 'me.html');
+  await expect(page.locator('.p-name')).toHaveText('小满');
+  await expect(page.locator('.p-avatar')).toHaveText('满');
+
+  // 刷新后保留
+  await page.reload();
+  await expect(page.locator('.p-name')).toHaveText('小满');
+  await expect(page.locator('.p-avatar')).toHaveText('满');
+
+  // 空用户名不允许保存
+  await page.goto(base + 'settings.html');
+  await expect(page.locator('#username-input')).toHaveValue('小满');
+  await page.locator('#username-input').fill('   ');
+  await page.locator('#username-save').click();
+  await expect(page.locator('.toast')).toHaveText('用户名不能为空');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.home-hello h1')).toHaveText('晚上好，小满');
+
+  // 改回默认用户名
+  await page.goto(base + 'settings.html');
+  await page.locator('#username-input').fill('阿澈');
+  await page.locator('#username-save').click();
+  await expect(page.locator('.toast')).toHaveText('用户名已更新');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.home-hello h1')).toHaveText('晚上好，阿澈');
+});
+
 test('android mini: price sub-items auto-sum, me switch and order-new picker work', async ({ page }) => {
   // price: edit / add / delete sub-items -> parent sum and group meta update
   await open(page, 'price.html');

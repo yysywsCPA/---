@@ -190,6 +190,25 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.theme-opt');
   });
 
+  it('lets users change their own username shown on the home greeting and me profile', () => {
+    const html = fs.readFileSync(path.join(WWW, 'settings.html'), 'utf8');
+    expect(html).toContain('个人设置');
+    expect(html).toContain('id="username-input"');
+    expect(html).toContain('maxlength="12"');
+    expect(html).toContain('id="username-save"');
+    expect(html).toContain('用户名已更新');
+    expect(html).toContain('用户名不能为空');
+
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('applyUsername');
+    expect(js).toContain('store.username');
+    expect(js).toContain('晚上好，');
+
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.name-input');
+    expect(css).toContain('.name-edit');
+  });
+
   it('ships an Android shell that loads www/home.html and is configured for 代肝台 in portrait', () => {
     const manifest = fs.readFileSync(path.join(ANDROID_MAIN, 'AndroidManifest.xml'), 'utf8');
     expect(manifest).toContain('package="com.gamebackend.daigan"');
