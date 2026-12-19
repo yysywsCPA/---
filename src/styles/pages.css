@@ -1203,28 +1203,31 @@
 
 /* ============ Price list ============ */
 .price-layout {
-  display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: stretch;
 }
 
 .game-list-card {
-  position: sticky;
-  top: 92px;
+  position: static;
+  width: 100%;
 }
 
 .game-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 8px;
 }
 
 .game-item {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.36);
   border: 1px solid rgba(255, 255, 255, 0.55);
@@ -1250,7 +1253,9 @@
   text-align: left;
   cursor: pointer;
   color: inherit;
-  width: 100%;
+  flex: 1 1 150px;
+  width: auto;
+  min-width: 0;
 }
 
 .game-item-name {
@@ -1275,6 +1280,7 @@
   align-items: center;
   gap: 1px;
   flex-wrap: wrap;
+  flex: 0 0 auto;
 }
 
 .game-item-controls .toggle {
