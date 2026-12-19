@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { getChildItems, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
+import { getChildItems, getItemMapName, getMapOptions, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
 import { GameFormModal, GroupFormModal, ItemFormModal } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -72,6 +72,7 @@ export function PricePage() {
 
   const current = games.find((g) => g.id === selectedId) ?? null;
   const currentGroups = useMemo(() => (current ? sortBySort(groups.filter((g) => g.gameId === current.id)) : []), [groups, current]);
+  const mapOptions = useMemo(() => getMapOptions(items, groups), [items, groups]);
 
   const [gameModal, setGameModal] = useState<{ open: boolean; game: GameCategory | null }>({ open: false, game: null });
   const [groupModal, setGroupModal] = useState<{ open: boolean; group: PriceGroup | null }>({ open: false, group: null });
@@ -352,6 +353,9 @@ export function PricePage() {
                                             <div className="row row-wrap">
                                               <span className="price-item-name">{child.name}</span>
                                               <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{PRICE_TYPE_LABEL[child.priceType]}</Badge>
+                                              {getItemMapName(child, items) && (
+                                                <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
+                                              )}
                                               {!child.enabled && <Badge tone="amber">已停用</Badge>}
                                             </div>
                                             {(child.description || child.note) && (
@@ -419,6 +423,7 @@ export function PricePage() {
             defaultGroupId={itemModal.groupId}
             gameId={current.id}
             groups={groups}
+            mapOptions={mapOptions}
             onClose={() => setItemModal({ open: false, groupId: null, item: null, parent: null })}
           />
         </>

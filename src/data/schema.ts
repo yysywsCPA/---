@@ -71,6 +71,7 @@ export const priceItemSchema = z.object({
   groupId: z.string().min(1),
   parentId: z.string().min(1).nullable().optional(),
   autoPrice: z.literal('sum-children').nullable().optional(),
+  mapId: z.string().min(1).nullable().optional(),
   name: z.string().min(1),
   priceType: z.enum(['fixed', 'range', 'free']),
   price: centsSchema.nullable(),
@@ -187,6 +188,8 @@ export function checkIntegrity(data: AppData): string | null {
     const group = groupById.get(it.groupId);
     if (!group) return `价目项目「${it.name}」引用了不存在的分组`;
     if (group.gameId !== it.gameId) return `价目项目「${it.name}」的游戏分类与分组不一致`;
+    if (it.parentId && !itemIds.has(it.parentId)) return `价目项目「${it.name}」引用了不存在的组合项`;
+    if (it.mapId && !itemIds.has(it.mapId)) return `价目项目「${it.name}」引用了不存在的地图`;
   }
   for (const o of data.orders) {
     if (o.gameId !== null && !gameIds.has(o.gameId)) return `订单「${o.customerName}」引用了不存在的游戏分类`;

@@ -172,6 +172,7 @@ export function ItemFormModal({
   item,
   groups,
   parent = null,
+  mapOptions = [],
 }: {
   open: boolean;
   onClose: () => void;
@@ -180,10 +181,13 @@ export function ItemFormModal({
   item: PriceItem | null;
   groups: PriceGroup[];
   parent?: PriceItem | null;
+  mapOptions?: PriceItem[];
 }) {
   const addItem = useAppStore((s) => s.addItem);
   const updateItem = useAppStore((s) => s.updateItem);
   const gameGroups = groups.filter((g) => g.gameId === gameId);
+  const parentGroup = parent ? gameGroups.find((g) => g.id === parent.groupId) : null;
+  const showMapField = !!parent && !!parentGroup && parentGroup.name.includes('任务');
 
   const [groupId, setGroupId] = useState('');
   const [name, setName] = useState('');
@@ -193,6 +197,7 @@ export function ItemFormModal({
   const [maxPrice, setMaxPrice] = useState<Cents | null>(null);
   const [unit, setUnit] = useState('');
   const [bundle, setBundle] = useState(false);
+  const [mapId, setMapId] = useState('');
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [enabled, setEnabled] = useState(true);
@@ -208,6 +213,7 @@ export function ItemFormModal({
     setMaxPrice(item?.maxPrice ?? null);
     setUnit(item?.unit ?? parent?.unit ?? '');
     setBundle(!parent && item?.autoPrice === 'sum-children');
+    setMapId(item?.mapId ?? '');
     setDescription(item?.description ?? '');
     setNote(item?.note ?? '');
     setEnabled(item?.enabled ?? true);
@@ -223,6 +229,7 @@ export function ItemFormModal({
       groupId: parent ? parent.groupId : groupId,
       parentId: parent ? parent.id : null,
       autoPrice: isBundle ? ('sum-children' as const) : null,
+      mapId: mapId || null,
       name,
       priceType: isBundle ? ('fixed' as const) : priceType,
       price: isBundle ? 0 : priceType === 'fixed' ? price : null,
@@ -342,8 +349,28 @@ export function ItemFormModal({
                 </Field>
               </div>
             )}
-            {priceType === 'free' && <div className="hint-box">免费项目金额固定为 ¥0.00，但仍会保留在订单明细中作为记录。</div>}
+        {priceType === 'free' && <div className="hint-box">免费项目金额固定为 ¥0.00，但仍会保留在订单明细中作为记录。</div>}
           </>
+        )}
+        {showMapField && (
+          <Field
+            label="所属地图"
+            htmlFor="item-map"
+            hint={
+              mapOptions.length > 0
+                ? '把该具体任务归类到不同地图，便于在价目表与订单选择器中检索；删除地图后此归类会自动清除。'
+                : '暂无可选地图，请先在「地图收集」分组中创建大区项目。'
+            }
+          >
+            <Select id="item-map" value={mapId} onChange={(e) => setMapId(e.target.value)}>
+              <option value="">未指定地图</option>
+              {mapOptions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
         )}
         <div className="form-grid-2">
           <Field label="单位" htmlFor="item-unit" hint="如：月、个、进程、图、次">

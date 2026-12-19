@@ -79,6 +79,8 @@ export interface PriceItem {
   parentId?: ID | null;
   /** 组合项计价方式：sum-children = 价格由启用子项合计而来 */
   autoPrice?: 'sum-children' | null;
+  /** 所属地图（引用地图收集分组中的大区项目 id），用于把具体任务归类到不同地图 */
+  mapId?: ID | null;
   name: string;
   priceType: PriceType;
   price: Cents | null;

@@ -1,4 +1,4 @@
-import type { PriceItem } from '@/data/types';
+import type { PriceGroup, PriceItem } from '@/data/types';
 import { formatCents } from './money';
 
 type Sortable = { id: string; sort: number; name: string };
@@ -86,6 +86,17 @@ export function priceLabelWithItems(item: PriceItem, allItems: PriceItem[] = [])
     return formatCents(getEffectivePrice(item, allItems));
   }
   return priceLabel(item);
+}
+
+/** Map options = top-level items inside groups whose name contains 地图 (e.g. 地图收集 → 四号谷地 / 武陵). */
+export function getMapOptions(items: PriceItem[], groups: PriceGroup[]): PriceItem[] {
+  const mapGroupIds = new Set(groups.filter((g) => g.name.includes('地图')).map((g) => g.id));
+  return sortBySort(items.filter((i) => !i.parentId && mapGroupIds.has(i.groupId)));
+}
+
+export function getItemMapName(item: Pick<PriceItem, 'mapId'>, allItems: PriceItem[]): string | null {
+  if (!item.mapId) return null;
+  return allItems.find((i) => i.id === item.mapId)?.name ?? null;
 }
 
 export function countItemsInGame(items: PriceItem[], gameId: string): number {

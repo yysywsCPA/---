@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { GameCategory, OrderItem, PriceGroup, PriceItem } from '@/data/types';
 import { Badge, Button, EmptyState, Modal, SearchInput } from '@/components/ui';
-import { getChildItems, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
+import { getChildItems, getItemMapName, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
 import { createOrderItemSnapshot } from '@/domain/orderSnapshot';
 
 const TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -62,7 +62,12 @@ export function ItemPicker({
     onClose();
   };
 
-  const matches = (it: PriceItem) => !kw || it.name.toLowerCase().includes(kw);
+  const matches = (it: PriceItem) => {
+    if (!kw) return true;
+    if (it.name.toLowerCase().includes(kw)) return true;
+    const mapName = getItemMapName(it, items);
+    return !!mapName && mapName.toLowerCase().includes(kw);
+  };
   const visibleForGroup = (group: PriceGroup) => {
     const groupItems = sortBySort(items.filter((it) => it.groupId === group.id));
     const topItems = groupItems.filter((it) => !it.parentId);
@@ -173,6 +178,9 @@ export function ItemPicker({
                                       <span className="picker-child-branch">↳</span>
                                       {child.name}
                                       <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{TYPE_LABEL[child.priceType]}</Badge>
+                                      {getItemMapName(child, items) && (
+                                        <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
+                                      )}
                                     </span>
                                     {(child.description || child.note) && (
                                       <span className="picker-item-desc">{[child.description, child.note].filter(Boolean).join(' · ')}</span>

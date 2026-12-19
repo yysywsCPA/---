@@ -63,6 +63,7 @@ export interface ItemInput {
   groupId: string;
   parentId?: ID | null;
   autoPrice?: 'sum-children' | null;
+  mapId?: ID | null;
   name: string;
   priceType: PriceType;
   price: Cents | null;
@@ -125,6 +126,20 @@ function normalizeReaderInput(input: PlatformReaderConfig | undefined, fallbackU
 function validateReaderConfig(reader: PlatformReaderConfig): string | null {
   if (!reader.enabled) return null;
   if (!reader.listUrl || !isValidHttpUrl(reader.listUrl)) return '自动读取的通知页地址需以 http:// 或 https:// 开头';
+  return null;
+}
+
+function validateMapId(
+  items: PriceItem[],
+  groups: PriceGroup[],
+  mapId: ID | null | undefined,
+  gameId: string,
+): string | null {
+  if (!mapId) return null;
+  const map = items.find((i) => i.id === mapId);
+  if (!map || map.parentId || map.gameId !== gameId) return '所属地图不存在或不属于当前游戏分类';
+  const group = groups.find((g) => g.id === map.groupId);
+  if (!group || !group.name.includes('地图')) return '所属地图必须来自「地图收集」分组中的大区项目';
   return null;
 }
 
@@ -679,7 +694,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const now = nowIso();
       commit({
         groups: state.groups.filter((g) => g.id !== id),
-        items: state.items.filter((i) => i.groupId !== id),
+        items: state.items
+          .filter((i) => i.groupId !== id)
+          .map((i) => (i.mapId && removedItemIds.has(i.mapId) ? { ...i, mapId: null, updatedAt: now } : i)),
         orders: state.orders.map((o) => {
           let changed = false;
           const items = o.items.map((it) => {
@@ -723,6 +740,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       }
       const siblings = state.items.filter((i) => i.groupId === input.groupId && (i.parentId ?? null) === parentId);
       if (isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
+      const mapId = input.mapId ?? null;
+      const mapErr = validateMapId(state.items, state.groups, mapId, input.gameId);
+      if (mapErr) return { ok: false, error: mapErr };
       const autoPrice = !parentId && input.autoPrice === 'sum-children' ? ('sum-children' as const) : null;
       let priceCheck: { ok: true; price: number | null; minPrice: number | null; maxPrice: number | null } | { ok: false; error: string };
       if (autoPrice === 'sum-children') {
@@ -739,6 +759,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         groupId: input.groupId,
         parentId,
         autoPrice,
+        mapId,
         name,
         priceType: autoPrice === 'sum-children' ? 'fixed' : input.priceType,
         price: priceCheck.price,
@@ -789,6 +810,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       }
       const siblings = state.items.filter((i) => i.groupId === groupId && (i.parentId ?? null) === parentId && i.id !== id);
       if (patch.name !== undefined && isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
+      const mapId = patch.mapId !== undefined ? patch.mapId : (current.mapId ?? null);
+      const mapErr = validateMapId(state.items, state.groups, mapId, gameId);
+      if (mapErr) return { ok: false, error: mapErr };
       let autoPrice: 'sum-children' | null =
         patch.autoPrice !== undefined ? patch.autoPrice : hasChildren || current.autoPrice === 'sum-children' ? 'sum-children' : null;
       if (hasChildren && autoPrice !== 'sum-children') {
@@ -816,6 +840,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         groupId,
         parentId,
         autoPrice,
+        mapId,
         name,
         priceType: autoPrice === 'sum-children' ? 'fixed' : merged.priceType,
         price: priceCheck.price,
@@ -847,7 +872,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const removedIds = new Set([id, ...state.items.filter((i) => i.parentId === id).map((i) => i.id)]);
       const now = nowIso();
       commit({
-        items: state.items.filter((i) => !removedIds.has(i.id)),
+        items: state.items
+          .filter((i) => !removedIds.has(i.id))
+          .map((i) => (i.mapId && removedIds.has(i.mapId) ? { ...i, mapId: null, updatedAt: now } : i)),
         orders: state.orders.map((o) => {
           let changed = false;
           const items = o.items.map((it) => {
