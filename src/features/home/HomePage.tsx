@@ -120,7 +120,7 @@ function HomeMessages() {
         />
       ) : (
         <>
-          <div className="home-msg-list">
+          <div className="home-msg-list home-list-scroll" data-testid="home-messages-scroll">
             {shown.map((m) => (
               <div key={m.id} className={`home-msg-row ${!m.read ? 'unread' : ''}`}>
                 <button type="button" className="home-row-main" onClick={() => navigate(`/messages?focus=${m.id}`)}>
@@ -224,7 +224,7 @@ function HomeTasks() {
         />
       ) : (
         <>
-          <div className="home-task-list">
+          <div className="home-task-list home-list-scroll" data-testid="home-tasks-scroll">
             {shown.map((o) => (
               <div key={o.id} className="home-task-row">
                 <button type="button" className="home-row-main" onClick={() => navigate(`/orders/${o.id}`)}>
@@ -264,7 +264,7 @@ function HomeTasks() {
 
 export function HomePage() {
   return (
-    <>
+    <div className="home-page" data-testid="home-page">
       <div className="page-head">
         <div>
           <h2 className="page-title">工作台</h2>
@@ -276,6 +276,6 @@ export function HomePage() {
         <HomeTasks />
       </div>
       <HomeRevenue />
-    </>
+    </div>
   );
 }
