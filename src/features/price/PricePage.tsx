@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { getChildItems, getItemMapName, getMapOptions, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
+import { getChildItems, getItemMapName, getMapOptions, priceLabelWithItems, showsInlineHint, sortBySort } from '@/domain/priceTree';
 import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -245,6 +245,7 @@ export function PricePage() {
                   const groupItems = sortBySort(items.filter((i) => i.groupId === group.id));
                   const topItems = groupItems.filter((i) => !i.parentId);
                   const addChildLabel = childActionLabel(group);
+                  const showHint = showsInlineHint(group.name);
                   return (
                     <GlassCard key={group.id} className={`group-card ${group.enabled ? '' : 'is-disabled'}`}>
                       <div className="group-head">
@@ -312,6 +313,11 @@ export function PricePage() {
                                   <div className="price-item-main">
                                     <div className="row row-wrap">
                                       <span className="price-item-name">{item.name}</span>
+                                      {showHint && (item.description || item.note) && (
+                                        <span className="price-item-hint" data-testid={`price-item-hint-${item.id}`}>
+                                          {[item.description, item.note].filter(Boolean).join(' · ')}
+                                        </span>
+                                      )}
                                       {isBundle ? (
                                         <Badge tone="violet">组合项 · 子项合计</Badge>
                                       ) : (
@@ -376,6 +382,11 @@ export function PricePage() {
                                           <div className="price-item-main">
                                             <div className="row row-wrap">
                                               <span className="price-item-name">{child.name}</span>
+                                              {showHint && (child.description || child.note) && (
+                                                <span className="price-item-hint" data-testid={`price-item-hint-${child.id}`}>
+                                                  {[child.description, child.note].filter(Boolean).join(' · ')}
+                                                </span>
+                                              )}
                                               <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{PRICE_TYPE_LABEL[child.priceType]}</Badge>
                                               {getItemMapName(child, items) && (
                                                 <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>

@@ -70,7 +70,7 @@ test('price list: item / sub-item hints are hidden inline with only edit buttons
   await expect(modal.locator('#hint-primary')).toHaveValue('日常+物资调度+信用商店+帝江号收菜');
   await modal.getByRole('button', { name: '取消' }).click();
 
-  // sub-item hint can also be edited and is also hidden inline
+  // sub-item hint in a map group is edited and shown inline next to its name
   await childRow.getByRole('button', { name: '编辑提示 枢纽区' }).click();
   modal = page.locator('.modal-card');
   await expect(modal.locator('#hint-primary')).toHaveValue('');
@@ -78,7 +78,8 @@ test('price list: item / sub-item hints are hidden inline with only edit buttons
   await modal.locator('#hint-secondary').fill('子区域备注');
   await modal.getByRole('button', { name: '保存提示' }).click();
   await expect(modal).toBeHidden();
-  await expect(childRow).not.toContainText('子区域包含内容说明');
+  await expect(childRow.locator('.price-item-hint')).toBeVisible();
+  await expect(childRow.locator('.price-item-hint')).toHaveText('子区域包含内容说明 · 子区域备注');
   await expect(page.locator('.price-item-desc')).toHaveCount(0);
   await childRow.getByRole('button', { name: '编辑提示 枢纽区' }).click();
   modal = page.locator('.modal-card');
@@ -101,6 +102,9 @@ test('price list: item / sub-item hints are hidden inline with only edit buttons
   await expect(page.locator('.group-card', { hasText: '托管' }).locator('.group-note')).toHaveText('按月计价；包含内容与加急规则见各项目说明');
   await expect(page.locator('.price-item-desc')).toHaveCount(0);
   expect((await page.locator('.price-item-row').allTextContents()).join('\n')).not.toContain('日常+物资调度+信用商店+帝江号收菜');
+  // map sub-item hint stays visible inline after reload
+  await page.locator('.group-card', { hasText: '地图收集' }).locator('.price-item-row', { hasText: '四号谷地' }).getByRole('button', { name: '展开子项 四号谷地' }).click();
+  await expect(page.locator('.price-item-row.child-row', { hasText: '枢纽区' }).locator('.price-item-hint')).toHaveText('子区域包含内容说明 · 子区域备注');
   await page.getByRole('button', { name: '编辑提示 普托' }).click();
   modal = page.locator('.modal-card');
   await expect(modal.locator('#hint-primary')).toHaveValue('日常+物资调度+信用商店+帝江号收菜');
@@ -112,4 +116,84 @@ test('price list: item / sub-item hints are hidden inline with only edit buttons
   expect(stored.data.groups.find((g: { name: string }) => g.name === '托管').note).toBe('按月计价；包含内容与加急规则见各项目说明');
   expect(stored.data.items.find((i: { name: string }) => i.name === '普托').description).toBe('日常+物资调度+信用商店+帝江号收菜');
   expect(stored.data.items.find((i: { name: string }) => i.name === '枢纽区').description).toBe('子区域包含内容说明');
+});
+
+test('price list: edited hints appear next to map / task item names inline, while other groups stay hidden', async ({ page }) => {
+  await page.goto('/#/price');
+  const groupCard = (title: string) =>
+    page.locator('.group-card').filter({ has: page.locator('.group-title', { hasText: new RegExp(`^${title}$`) }) });
+
+  // 地图收集：大地图项目 + 子区域
+  const mapCard = groupCard('地图收集');
+  const sihaoRow = mapCard.locator('.price-item-row', { hasText: '四号谷地' });
+  await expect(sihaoRow.locator('.price-item-hint')).toHaveCount(0);
+  await sihaoRow.getByRole('button', { name: '编辑提示 四号谷地' }).click();
+  let modal = page.locator('.modal-card');
+  await modal.locator('#hint-primary').fill('含全部小地图收集');
+  await modal.locator('#hint-secondary').fill('约 40 分钟');
+  await modal.getByRole('button', { name: '保存提示' }).click();
+  await expect(modal).toBeHidden();
+  await expect(sihaoRow.locator('.price-item-hint')).toHaveText('含全部小地图收集 · 约 40 分钟');
+  // 提示位于名称同一行旁边，而不是单独另一块
+  const hintCheck = await sihaoRow.evaluate((row) => {
+    const name = row.querySelector('.price-item-name') as HTMLElement;
+    const hint = row.querySelector('.price-item-hint') as HTMLElement;
+    return {
+      inRow: row.contains(hint),
+      nextToName: name.nextElementSibling === hint,
+      visible: getComputedStyle(hint).display !== 'none',
+    };
+  });
+  expect(hintCheck).toEqual({ inRow: true, nextToName: true, visible: true });
+
+  await sihaoRow.getByRole('button', { name: '展开子项 四号谷地' }).click();
+  const childRow = page.locator('.price-item-row.child-row', { hasText: '枢纽区' });
+  await childRow.getByRole('button', { name: '编辑提示 枢纽区' }).click();
+  modal = page.locator('.modal-card');
+  await modal.locator('#hint-primary').fill('枢纽区包含内容');
+  await modal.locator('#hint-secondary').fill('需解锁传送点');
+  await modal.getByRole('button', { name: '保存提示' }).click();
+  await expect(modal).toBeHidden();
+  await expect(childRow.locator('.price-item-hint')).toHaveText('枢纽区包含内容 · 需解锁传送点');
+
+  // 任务：任务类型项目
+  const taskCard = groupCard('任务');
+  const mainRow = taskCard.locator('.price-item-row', { hasText: '主线任务' });
+  await expect(mainRow.locator('.price-item-hint')).toHaveCount(0);
+  await mainRow.getByRole('button', { name: '编辑提示 主线任务' }).click();
+  modal = page.locator('.modal-card');
+  await modal.locator('#hint-primary').fill('主线全章节可拆');
+  await modal.locator('#hint-secondary').fill('按具体任务合计');
+  await modal.getByRole('button', { name: '保存提示' }).click();
+  await expect(modal).toBeHidden();
+  await expect(mainRow.locator('.price-item-hint')).toHaveText('主线全章节可拆 · 按具体任务合计');
+
+  // 其他分组（托管）编辑后仍不内联显示
+  const hostCard = groupCard('托管');
+  const putuoRow = hostCard.locator('.price-item-row', { hasText: '普托' });
+  await putuoRow.getByRole('button', { name: '编辑提示 普托' }).click();
+  modal = page.locator('.modal-card');
+  await modal.locator('#hint-primary').fill('托管说明不应内联');
+  await modal.locator('#hint-secondary').fill('仅弹窗可见');
+  await modal.getByRole('button', { name: '保存提示' }).click();
+  await expect(modal).toBeHidden();
+  await expect(putuoRow.locator('.price-item-hint')).toHaveCount(0);
+  await expect(putuoRow).not.toContainText('托管说明不应内联');
+  await expect(putuoRow).not.toContainText('仅弹窗可见');
+
+  // 刷新后地图 / 任务提示仍然显示在名称旁边
+  await page.reload();
+  await expect(groupCard('地图收集').locator('.price-item-row', { hasText: '四号谷地' }).locator('.price-item-hint')).toHaveText('含全部小地图收集 · 约 40 分钟');
+  await expect(groupCard('任务').locator('.price-item-row', { hasText: '主线任务' }).locator('.price-item-hint')).toHaveText('主线全章节可拆 · 按具体任务合计');
+  await expect(groupCard('托管').locator('.price-item-row', { hasText: '普托' }).locator('.price-item-hint')).toHaveCount(0);
+
+  // 清空提示后名称旁边的提示消失
+  const mapRowAfter = groupCard('地图收集').locator('.price-item-row', { hasText: '四号谷地' });
+  await mapRowAfter.getByRole('button', { name: '编辑提示 四号谷地' }).click();
+  modal = page.locator('.modal-card');
+  await modal.locator('#hint-primary').fill('');
+  await modal.locator('#hint-secondary').fill('');
+  await modal.getByRole('button', { name: '保存提示' }).click();
+  await expect(modal).toBeHidden();
+  await expect(mapRowAfter.locator('.price-item-hint')).toHaveCount(0);
 });

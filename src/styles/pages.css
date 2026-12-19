@@ -1417,6 +1417,14 @@
   overflow-wrap: anywhere;
 }
 
+.price-item-hint {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .price-item-price {
   flex-shrink: 0;
   font-size: 14px;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNameTaken, nextSort, priceLabel, reorderList, sortBySort } from '@/domain/priceTree';
+import { isNameTaken, nextSort, priceLabel, reorderList, showsInlineHint, sortBySort } from '@/domain/priceTree';
 import {
   childPriceCents,
   getChildItems,
@@ -17,6 +17,16 @@ const list = [
 ];
 
 describe('priceTree', () => {
+  it('shows edited hints inline only for map / task groups', () => {
+    expect(showsInlineHint('地图收集')).toBe(true);
+    expect(showsInlineHint('任务')).toBe(true);
+    expect(showsInlineHint('主线任务')).toBe(true);
+    expect(showsInlineHint('托管')).toBe(false);
+    expect(showsInlineHint('常驻活动')).toBe(false);
+    expect(showsInlineHint('基建')).toBe(false);
+    expect(showsInlineHint('')).toBe(false);
+  });
+
   it('sorts by sort ascending', () => {
     expect(sortBySort(list).map((x) => x.id)).toEqual(['b', 'a', 'c']);
   });

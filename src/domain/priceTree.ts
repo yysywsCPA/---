@@ -99,6 +99,14 @@ export function getItemMapName(item: Pick<PriceItem, 'mapId'>, allItems: PriceIt
   return allItems.find((i) => i.id === item.mapId)?.name ?? null;
 }
 
+/**
+ * 地图 / 任务分组里的项目与子项：编辑后的提示（包含内容说明 / 备注）直接显示在名称旁边；
+ * 其他分组（如托管）仍只在「编辑提示」弹窗中查看，不内联展示。
+ */
+export function showsInlineHint(groupName: string): boolean {
+  return groupName.includes('地图') || groupName.includes('任务');
+}
+
 export function countItemsInGame(items: PriceItem[], gameId: string): number {
   return items.filter((i) => i.gameId === gameId).length;
 }
