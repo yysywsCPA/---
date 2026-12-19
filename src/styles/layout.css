@@ -4,38 +4,12 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(135deg, #e9f0fb 0%, #f2f4fb 45%, #e8eef8 100%);
-}
-
-.bg-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  opacity: 0.62;
-}
-
-.bg-blob-1 {
-  width: 560px;
-  height: 560px;
-  left: -140px;
-  top: -160px;
-  background: #b8d4ff;
-}
-
-.bg-blob-2 {
-  width: 520px;
-  height: 520px;
-  right: -120px;
-  top: 80px;
-  background: #d8c8ff;
-}
-
-.bg-blob-3 {
-  width: 480px;
-  height: 480px;
-  left: 38%;
-  bottom: -220px;
-  background: #bfeee0;
+  /* 用静态径向渐变直接绘制三处柔光，避免大面积 blur 滤镜层反复栅格化 */
+  background:
+    radial-gradient(560px circle at 6% 10%, rgba(184, 212, 255, 0.62) 0%, rgba(184, 212, 255, 0) 70%),
+    radial-gradient(520px circle at 94% 24%, rgba(216, 200, 255, 0.62) 0%, rgba(216, 200, 255, 0) 70%),
+    radial-gradient(480px circle at 56% 96%, rgba(191, 238, 224, 0.62) 0%, rgba(191, 238, 224, 0) 70%),
+    linear-gradient(135deg, #e9f0fb 0%, #f2f4fb 45%, #e8eef8 100%);
 }
 
 .app-shell {
@@ -427,4 +401,12 @@
   .topbar {
     flex-wrap: wrap;
   }
+}
+
+/* 路由懒加载占位 */
+.route-loading {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
 }

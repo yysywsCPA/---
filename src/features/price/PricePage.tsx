@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { getChildItems, getItemMapName, getMapOptions, priceLabelWithItems, showsInlineHint, sortBySort } from '@/domain/priceTree';
+import { buildPriceIndex, getItemMapName, getMapOptions, showsInlineHint, sortBySort } from '@/domain/priceTree';
 import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -73,6 +73,22 @@ export function PricePage() {
   const current = games.find((g) => g.id === selectedId) ?? null;
   const currentGroups = useMemo(() => (current ? sortBySort(groups.filter((g) => g.gameId === current.id)) : []), [groups, current]);
   const mapOptions = useMemo(() => getMapOptions(items, groups), [items, groups]);
+  // 预计算价目索引：分组项目、子项与展示价格，避免渲染时反复全量扫描
+  const priceIndex = useMemo(() => buildPriceIndex(items), [items]);
+  const gameCounts = useMemo(() => {
+    const counts = new Map<string, { groups: number; items: number }>();
+    for (const g of groups) {
+      const entry = counts.get(g.gameId) ?? { groups: 0, items: 0 };
+      entry.groups += 1;
+      counts.set(g.gameId, entry);
+    }
+    for (const it of items) {
+      const entry = counts.get(it.gameId) ?? { groups: 0, items: 0 };
+      entry.items += 1;
+      counts.set(it.gameId, entry);
+    }
+    return counts;
+  }, [groups, items]);
 
   const [gameModal, setGameModal] = useState<{ open: boolean; game: GameCategory | null }>({ open: false, game: null });
   const [groupModal, setGroupModal] = useState<{ open: boolean; group: PriceGroup | null }>({ open: false, group: null });
@@ -170,8 +186,9 @@ export function PricePage() {
           ) : (
             <div className="game-list">
               {sortedGames.map((g, idx) => {
-                const groupCount = groups.filter((x) => x.gameId === g.id).length;
-                const itemCount = items.filter((x) => x.gameId === g.id).length;
+                const stat = gameCounts.get(g.id) ?? { groups: 0, items: 0 };
+                const groupCount = stat.groups;
+                const itemCount = stat.items;
                 return (
                   <div key={g.id} className={`game-item ${selectedId === g.id ? 'active' : ''} ${g.enabled ? '' : 'is-disabled'}`}>
                     <button type="button" className="game-item-select" onClick={() => selectGame(g.id)} aria-current={selectedId === g.id}>
@@ -242,8 +259,8 @@ export function PricePage() {
                 </GlassCard>
               ) : (
                 currentGroups.map((group, gi) => {
-                  const groupItems = sortBySort(items.filter((i) => i.groupId === group.id));
-                  const topItems = groupItems.filter((i) => !i.parentId);
+                  const groupItems = priceIndex.byGroup.get(group.id) ?? [];
+                  const topItems = priceIndex.topByGroup.get(group.id) ?? [];
                   const addChildLabel = childActionLabel(group);
                   const showHint = showsInlineHint(group.name);
                   return (
@@ -288,7 +305,7 @@ export function PricePage() {
                       ) : (
                         <div className="price-items">
                           {topItems.map((item, ii) => {
-                            const children = getChildItems(groupItems, item.id);
+                            const children = priceIndex.childrenByParent.get(item.id) ?? [];
                             const isBundle = item.autoPrice === 'sum-children' || children.length > 0;
                             const isExpanded = !!expanded[item.id];
                             return (
@@ -334,7 +351,7 @@ export function PricePage() {
                                     </div>
                                   </div>
                                   <div className="price-item-price mono-num">
-                                    {priceLabelWithItems(item, items)}
+                                    {priceIndex.labels.get(item.id) ?? ''}
                                     {item.unit && <span className="price-unit"> / {item.unit}</span>}
                                   </div>
                                   <div className="price-item-controls">
@@ -395,7 +412,7 @@ export function PricePage() {
                                             </div>
                                           </div>
                                           <div className="price-item-price mono-num">
-                                            {priceLabelWithItems(child, items)}
+                                            {priceIndex.labels.get(child.id) ?? ''}
                                             {child.unit && <span className="price-unit"> / {child.unit}</span>}
                                           </div>
                                           <div className="price-item-controls">

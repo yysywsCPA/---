@@ -31,9 +31,29 @@ export function getStorage(): Storage | null {
   }
 }
 
+/** 计算字符串的 UTF-8 字节数（按码点直接计数，不额外分配编码缓冲区）。 */
+function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
 export function estimateBytes(data: AppData): number {
   try {
-    return new TextEncoder().encode(JSON.stringify(data)).length;
+    return utf8ByteLength(JSON.stringify(data));
   } catch {
     return 0;
   }
@@ -72,9 +92,19 @@ export function saveData(data: AppData, savedAtOverride?: string): SaveResult {
   if (!storage) return { ok: false, error: '浏览器本地存储不可用' };
   const savedAt = savedAtOverride && !Number.isNaN(new Date(savedAtOverride).getTime()) ? savedAtOverride : new Date().toISOString();
   const envelope: StorageEnvelope = { schemaVersion: 1, savedAt, data };
-  const sizeBytes = estimateBytes(data);
+  // 只序列化一次：数据 JSON 复用为体积统计与写入内容，避免每次保存重复 JSON.stringify + TextEncoder
+  let dataJson: string;
+  let json: string;
+  let sizeBytes: number;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+    dataJson = JSON.stringify(data);
+    sizeBytes = utf8ByteLength(dataJson);
+    json = `{"schemaVersion":${envelope.schemaVersion},"savedAt":${JSON.stringify(savedAt)},"data":${dataJson}}`;
+  } catch (e) {
+    return { ok: false, error: `保存失败：${(e as Error).message || '数据无法序列化'}`, sizeBytes: 0 };
+  }
+  try {
+    storage.setItem(STORAGE_KEY, json);
   } catch (e) {
     const err = e as Error;
     const isQuota = err && (err.name === 'QuotaExceededError' || /quota/i.test(err.message || ''));

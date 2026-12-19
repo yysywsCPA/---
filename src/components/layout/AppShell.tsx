@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '@/store/appStore';
 import { useUiStore, toast, confirmDialog } from '@/store/uiStore';
@@ -193,8 +193,14 @@ export function AppShell() {
   const openManualMessage = useUiStore((s) => s.openManualMessage);
   const meta = pageMeta(location.pathname);
   const isOrderForm = location.pathname === '/orders/new' || /^\/orders\/[^/]+\/edit$/.test(location.pathname);
-  const pendingOrders = getPendingOrders(orders).length;
-  const pendingMessages = messages.filter((m) => !m.read || !m.handled).length;
+  const pendingOrders = useMemo(() => getPendingOrders(orders).length, [orders]);
+  const pendingMessages = useMemo(() => {
+    let count = 0;
+    for (const m of messages) {
+      if (!m.read || !m.handled) count++;
+    }
+    return count;
+  }, [messages]);
   const appTitle = useAppStore((s) => s.settings.appTitle);
 
   useEffect(() => {
@@ -234,11 +240,7 @@ export function AppShell() {
   if (loadIssue) {
     return (
       <>
-        <div className="app-bg" aria-hidden="true">
-          <div className="bg-blob bg-blob-1" />
-          <div className="bg-blob bg-blob-2" />
-          <div className="bg-blob bg-blob-3" />
-        </div>
+        <div className="app-bg" aria-hidden="true" />
         <RecoveryScreen />
       </>
     );
@@ -246,11 +248,7 @@ export function AppShell() {
 
   return (
     <>
-      <div className="app-bg" aria-hidden="true">
-        <div className="bg-blob bg-blob-1" />
-        <div className="bg-blob bg-blob-2" />
-        <div className="bg-blob bg-blob-3" />
-      </div>
+      <div className="app-bg" aria-hidden="true" />
       <div className="app-shell">
         <aside className="sidebar" aria-label="主导航">
           <div className="brand">

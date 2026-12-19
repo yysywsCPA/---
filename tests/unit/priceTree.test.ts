@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNameTaken, nextSort, priceLabel, reorderList, showsInlineHint, sortBySort } from '@/domain/priceTree';
+import { buildPriceIndex, isNameTaken, nextSort, priceLabel, reorderList, showsInlineHint, sortBySort } from '@/domain/priceTree';
 import {
   childPriceCents,
   getChildItems,
@@ -99,5 +99,28 @@ describe('priceTree', () => {
     expect(synced.find((i) => i.id === 'x')).toMatchObject({ price: 1234, autoPrice: null });
     expect(getEffectivePrice(synced.find((i) => i.id === 'x')!, synced)).toBe(1234);
     expect(getEffectivePrice(synced.find((i) => i.id === 'c')!, synced)).toBe(3000);
+  });
+
+  it('buildPriceIndex precomputes groups / children / labels equivalent to per-item lookups', () => {
+    const parent = makePriceItem({ id: 'p', groupId: 'g2', name: '大区', autoPrice: 'sum-children', price: 0, unit: '图', sort: 1 });
+    const c1 = makePriceItem({ id: 'c1', groupId: 'g2', parentId: 'p', name: '子1', price: 4000, sort: 2 });
+    const c2 = makePriceItem({ id: 'c2', groupId: 'g2', parentId: 'p', name: '子2', price: 2000, sort: 1, enabled: false });
+    const c3 = makePriceItem({ id: 'c3', groupId: 'g2', parentId: 'p', name: '子3', priceType: 'free', price: null, sort: 3 });
+    const a = makePriceItem({ id: 'a', groupId: 'g1', name: '普托', price: 6800, sort: 2 });
+    const b = makePriceItem({ id: 'b', groupId: 'g1', name: '精托', price: 12800, sort: 1 });
+    const emptyBundle = makePriceItem({ id: 'e', groupId: 'g3', name: '空组合', autoPrice: 'sum-children', price: 0, sort: 1 });
+    const items = [parent, c1, c2, c3, a, b, emptyBundle];
+    const idx = buildPriceIndex(items);
+    expect(idx.byGroup.get('g1')!.map((i) => i.id)).toEqual(['b', 'a']);
+    expect(idx.topByGroup.get('g1')!.map((i) => i.id)).toEqual(['b', 'a']);
+    expect(idx.topByGroup.get('g2')!.map((i) => i.id)).toEqual(['p']);
+    expect(idx.childrenByParent.get('p')!.map((i) => i.id)).toEqual(['c2', 'c1', 'c3']);
+    expect(idx.childrenByParent.get('a')).toBeUndefined();
+    for (const it of items) {
+      expect(idx.labels.get(it.id), it.id).toBe(priceLabelWithItems(it, items));
+    }
+    expect(idx.labels.get('p')).toBe('¥40.00');
+    expect(idx.labels.get('e')).toBe('¥0.00');
+    expect(idx.labels.get('b')).toBe('¥128.00');
   });
 });

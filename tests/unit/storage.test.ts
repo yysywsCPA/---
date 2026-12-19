@@ -58,4 +58,20 @@ describe('storage', () => {
     clearStoredData();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
+
+  it('counts UTF-8 bytes and serializes the envelope once with identical content', () => {
+    const data = buildSeed();
+    data.games[0] = { ...data.games[0], note: '中文备注🙂emoji' };
+    const dataJson = JSON.stringify(data);
+    expect(estimateBytes(data)).toBe(new TextEncoder().encode(dataJson).length);
+
+    const res = saveData(data, '2026-12-19T10:00:00.000Z');
+    expect(res.ok).toBe(true);
+    expect(res.sizeBytes).toBe(estimateBytes(data));
+    const raw = localStorage.getItem(STORAGE_KEY)!;
+    expect(raw).toBe(`{"schemaVersion":1,"savedAt":"2026-12-19T10:00:00.000Z","data":${dataJson}}`);
+    const loaded = loadData();
+    expect(loaded.kind).toBe('ok');
+    if (loaded.kind === 'ok') expect(loaded.data.games[0].note).toBe('中文备注🙂emoji');
+  });
 });

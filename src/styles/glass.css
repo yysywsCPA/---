@@ -1,8 +1,6 @@
 /* ---------- Glass surfaces ---------- */
 .glass-card {
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--glass-shadow);

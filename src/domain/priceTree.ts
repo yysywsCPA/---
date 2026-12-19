@@ -88,6 +88,55 @@ export function priceLabelWithItems(item: PriceItem, allItems: PriceItem[] = [])
   return priceLabel(item);
 }
 
+export interface PriceIndex {
+  /** 每个分组下的全部项目（已排序） */
+  byGroup: Map<string, PriceItem[]>;
+  /** 每个分组下的顶层项目（已排序） */
+  topByGroup: Map<string, PriceItem[]>;
+  /** 每个组合项下的子项（已排序） */
+  childrenByParent: Map<string, PriceItem[]>;
+  /** 每个项目的展示价格（组合项为启用子项合计） */
+  labels: Map<string, string>;
+}
+
+/**
+ * 一次性建立价目表索引：分组项目、子项与展示价格。
+ * 避免价目表页面在渲染时对每个项目反复全量 filter / some（数据量大时为 O(n²)）。
+ */
+export function buildPriceIndex(allItems: PriceItem[]): PriceIndex {
+  const byGroup = new Map<string, PriceItem[]>();
+  const childrenByParent = new Map<string, PriceItem[]>();
+  for (const item of allItems) {
+    const groupList = byGroup.get(item.groupId);
+    if (groupList) groupList.push(item);
+    else byGroup.set(item.groupId, [item]);
+    if (item.parentId) {
+      const childList = childrenByParent.get(item.parentId);
+      if (childList) childList.push(item);
+      else childrenByParent.set(item.parentId, [item]);
+    }
+  }
+  const topByGroup = new Map<string, PriceItem[]>();
+  for (const [groupId, list] of byGroup) {
+    byGroup.set(groupId, sortBySort(list));
+    topByGroup.set(groupId, sortBySort(list.filter((i) => !i.parentId)));
+  }
+  for (const [parentId, list] of childrenByParent) {
+    childrenByParent.set(parentId, sortBySort(list));
+  }
+  const labels = new Map<string, string>();
+  for (const item of allItems) {
+    const children = childrenByParent.get(item.id);
+    if (item.autoPrice === 'sum-children' || (children && children.length > 0)) {
+      const sum = (children ?? []).filter((c) => c.enabled).reduce((s, c) => s + childPriceCents(c), 0);
+      labels.set(item.id, formatCents(sum));
+    } else {
+      labels.set(item.id, priceLabel(item));
+    }
+  }
+  return { byGroup, topByGroup, childrenByParent, labels };
+}
+
 /** Map options = top-level items inside groups whose name contains 地图 (e.g. 地图收集 → 四号谷地 / 武陵). */
 export function getMapOptions(items: PriceItem[], groups: PriceGroup[]): PriceItem[] {
   const mapGroupIds = new Set(groups.filter((g) => g.name.includes('地图')).map((g) => g.id));
