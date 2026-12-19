@@ -21,7 +21,8 @@ const APP_MAIN = path.join(ANDROID, 'app', 'src', 'main');
 const BUILD = path.join(os.tmpdir(), 'daigan-mini-android-build');
 const RELEASE = path.join(ROOT, 'release');
 const APK_NAME = 'daigan-mini-android-debug.apk';
-const SCREENS = ['home.html', 'messages.html', 'orders.html', 'price.html', 'me.html', 'order-detail.html', 'order-new.html'];
+// 安卓端已去掉消息功能：不再打包 messages.html
+const SCREENS = ['home.html', 'orders.html', 'price.html', 'me.html', 'order-detail.html', 'order-new.html'];
 
 function fail(message) {
   console.error(`\n[安卓构建失败] ${message}`);
@@ -120,7 +121,12 @@ function buildWww(destDir) {
   fs.mkdirSync(destDir, { recursive: true });
 
   const tabbarSrc = fs.readFileSync(path.join(DESIGN, 'components', 'mp-tabbar.html'), 'utf8');
-  const tabbarFor = (active) => tabbarSrc.replace(/\{\{\s*active\s*\|\s*home\s*\}\}/, active).trim();
+  const tabbarFor = (active) =>
+    tabbarSrc
+      .replace(/\{\{\s*active\s*\|\s*home\s*\}\}/, active)
+      // 安卓端去掉消息标签页
+      .replace(/\s*<a class="mp-tab mp-tab-messages"[\s\S]*?<\/a>/, '')
+      .trim();
 
   let homeHtml = '';
   for (const file of SCREENS) {
@@ -130,6 +136,20 @@ function buildWww(destDir) {
     html = html.replace(/^\s*<c-mp-status><\/c-mp-status>\s*$/m, '');
     // 2) 展开底栏组件
     html = html.replace(/<c-mp-tabbar active="([a-z]+)"><\/c-mp-tabbar>/g, (_, active) => tabbarFor(active));
+    // 2.1) 安卓端去掉消息功能：首页的待处理消息卡片与「最新消息」区块
+    if (file === 'home.html') {
+      html = html.replace(/\s*<a class="quick" href="messages\.html">[\s\S]*?<\/a>/, '');
+      html = html.replace(
+        /\s*<div class="sec">\s*<h2>最新消息<\/h2>[\s\S]*?<section class="card mini-list" aria-label="最新消息">[\s\S]*?<\/section>/,
+        '',
+      );
+    }
+    // 2.2) 安卓端去掉消息平台管理入口与本地数据里的消息统计
+    if (file === 'me.html') {
+      html = html.replace(/\s*<button class="menu-row"[\s\S]*?<\/button>/, '');
+      html = html.replace(/\s*<div class="data-cell">\s*<div class="lbl">消息<\/div>[\s\S]*?<\/div><\/div>/, '');
+    }
+    if (/messages\.html/.test(html)) fail(`${file} 仍引用了已移除的消息页面`);
     // 3) 追加安卓适配样式与脚本
     html = html.replace(
       /(<link rel="stylesheet" href="app\.css">)/,

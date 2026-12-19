@@ -2,6 +2,12 @@
 .mp-tabbar {
   height: calc(50px + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
+  /* 安卓端去掉消息标签页后为 4 项 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* 首页只剩「待完成订单」一个快捷入口时占满整行 */
+.quick-grid {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 .mp-actionbar {
   padding-bottom: calc(10px + env(safe-area-inset-bottom));

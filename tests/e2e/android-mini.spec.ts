@@ -51,10 +51,9 @@ async function open(page: Page, file: string) {
   return errors;
 }
 
-test('android mini: all 7 screens render from the APK web assets with native nav, tab bar and no overflow', async ({ page }) => {
+test('android mini: all 6 screens render from the APK web assets with native nav, tab bar and no overflow', async ({ page }) => {
   const tabScreens: Array<[string, string, string]> = [
     ['home.html', '首页 · 代肝台', 'home'],
-    ['messages.html', '消息聚合 · 代肝台', 'messages'],
     ['orders.html', '代肝订单 · 代肝台', 'orders'],
     ['price.html', '价目表 · 代肝台', 'price'],
     ['me.html', '我的 · 代肝台', 'me'],
@@ -65,7 +64,8 @@ test('android mini: all 7 screens render from the APK web assets with native nav
     await expect(page.locator('c-mp-status, c-mp-tabbar')).toHaveCount(0);
     const tabbar = page.locator('.mp-tabbar');
     await expect(tabbar).toHaveAttribute('data-active', active);
-    await expect(tabbar.locator('.mp-tab')).toHaveCount(5);
+    await expect(tabbar.locator('.mp-tab')).toHaveCount(4);
+    await expect(tabbar.locator('.mp-tab-messages')).toHaveCount(0);
     await expect(tabbar.locator('.mp-tab-home')).toHaveAttribute('href', 'home.html');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     expect(overflow, file).toBe(false);
@@ -84,6 +84,26 @@ test('android mini: all 7 screens render from the APK web assets with native nav
     expect(overflow, file).toBe(false);
     expect(errors, file).toEqual([]);
   }
+});
+
+test('android mini: messages feature is removed (no page, tab, home cards or platform manager)', async ({ page }) => {
+  expect(fs.existsSync(path.join(WWW, 'messages.html'))).toBe(false);
+
+  await open(page, 'home.html');
+  await expect(page.locator('.mp-tabbar .mp-tab')).toHaveCount(4);
+  await expect(page.locator('.mp-tabbar')).not.toContainText('消息');
+  await expect(page.locator('.quick')).toHaveCount(1);
+  await expect(page.locator('.quick')).toContainText('待完成订单');
+  await expect(page.locator('body')).not.toContainText('最新消息');
+  await expect(page.locator('body')).not.toContainText('待处理消息');
+  await expect(page.locator('a[href="messages.html"]')).toHaveCount(0);
+  const cols = await page.evaluate(() => getComputedStyle(document.querySelector('.mp-tabbar')!).gridTemplateColumns.split(' ').length);
+  expect(cols).toBe(4);
+
+  await open(page, 'me.html');
+  await expect(page.locator('body')).not.toContainText('平台管理');
+  await expect(page.locator('a[href="messages.html"]')).toHaveCount(0);
+  await expect(page.locator('.menu-card')).toContainText('每日收入');
 });
 
 test('android mini: home completion toast, tab navigation and order flows work', async ({ page }) => {
@@ -386,7 +406,7 @@ test('android mini: night, day and eye-care display modes apply to every page an
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(13, 15, 19)');
 });
 
-test('android mini: price sub-items auto-sum, messages filters, me switch and order-new picker work', async ({ page }) => {
+test('android mini: price sub-items auto-sum, me switch and order-new picker work', async ({ page }) => {
   // price: edit / add / delete sub-items -> parent sum and group meta update
   await open(page, 'price.html');
   const parent = page.locator('.price-item--parent').first();
@@ -402,15 +422,6 @@ test('android mini: price sub-items auto-sum, messages filters, me switch and or
   await added.locator('.sub-del').click();
   await expect(parent.locator('[data-sum]')).toHaveText('105');
   await expect(page.locator('[data-group-meta]').first()).toHaveText('2 张大地图 · 5 个小地图');
-
-  // messages: unread filter, mark read toast
-  await open(page, 'messages.html');
-  await page.locator('.chip[data-filter="unread"]').click();
-  await expect(page.locator('.msg-group:not([hidden])')).toHaveCount(1);
-  await page.locator('.chip[data-filter="all"]').click();
-  await page.locator('.msg .act[data-act="read"]').first().click();
-  await expect(page.locator('.toast')).toHaveText('已标为已读');
-  await expect(page.locator('.msg').first().locator('.tag--unread')).toHaveCount(0);
 
   // me: sync switch and backup toast
   await open(page, 'me.html');

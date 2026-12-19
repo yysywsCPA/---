@@ -8,23 +8,23 @@ const ANDROID_MAIN = path.join(ROOT, 'android-mini', 'app', 'src', 'main');
 
 const TAB_SCREENS: Array<[string, string]> = [
   ['home.html', 'home'],
-  ['messages.html', 'messages'],
   ['orders.html', 'orders'],
   ['price.html', 'price'],
   ['me.html', 'me'],
 ];
 const SUB_SCREENS = ['order-detail.html', 'order-new.html'];
-const ALL_SCREENS = ['home.html', 'messages.html', 'orders.html', 'price.html', 'me.html', 'order-detail.html', 'order-new.html'];
+const ALL_SCREENS = ['home.html', 'orders.html', 'price.html', 'me.html', 'order-detail.html', 'order-new.html'];
 
 function readScreen(name: string): string {
   return fs.readFileSync(path.join(WWW, name), 'utf8');
 }
 
-describe('Android mini app (小程序 7 屏 WebView 包)', () => {
-  it('packages all 7 screens plus shared assets into assets/www', () => {
+describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消息功能)', () => {
+  it('packages all 6 screens plus shared assets into assets/www (no messages page)', () => {
     for (const name of ALL_SCREENS) {
       expect(fs.existsSync(path.join(WWW, name)), name).toBe(true);
     }
+    expect(fs.existsSync(path.join(WWW, 'messages.html'))).toBe(false);
     expect(fs.existsSync(path.join(WWW, 'index.html'))).toBe(true);
     for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android.js']) {
       expect(fs.existsSync(path.join(WWW, asset)), asset).toBe(true);
@@ -46,18 +46,20 @@ describe('Android mini app (小程序 7 屏 WebView 包)', () => {
     }
   });
 
-  it('tab screens render the 5-item tab bar with the right active tab; sub screens keep back buttons without tab bar', () => {
+  it('tab screens render the 4-item tab bar (no messages) with the right active tab; sub screens keep back buttons without tab bar', () => {
     for (const [name, active] of TAB_SCREENS) {
       const html = readScreen(name);
       expect(html, name).toContain(`<nav class="mp-tabbar" data-active="${active}"`);
-      for (const cls of ['mp-tab-home', 'mp-tab-messages', 'mp-tab-orders', 'mp-tab-price', 'mp-tab-me']) {
+      for (const cls of ['mp-tab-home', 'mp-tab-orders', 'mp-tab-price', 'mp-tab-me']) {
         expect(html, `${name} ${cls}`).toContain(cls);
       }
+      expect(html, name).not.toContain('mp-tab-messages');
       expect(html, name).toContain('href="home.html"');
-      expect(html, name).toContain('href="messages.html"');
       expect(html, name).toContain('href="orders.html"');
       expect(html, name).toContain('href="price.html"');
       expect(html, name).toContain('href="me.html"');
+      expect(html, name).not.toContain('messages.html');
+      expect(html, name).not.toContain('消息');
     }
     for (const name of SUB_SCREENS) {
       const html = readScreen(name);
@@ -66,7 +68,7 @@ describe('Android mini app (小程序 7 屏 WebView 包)', () => {
     }
   });
 
-  it('keeps each screen’s interactive features (price sub-items, order picker, message groups, order filters)', () => {
+  it('keeps each screen’s interactive features (price sub-items, order picker, order filters)', () => {
     const price = readScreen('price.html');
     expect(price).toContain('class="sub-list"');
     expect(price).toContain('data-sum');
@@ -77,15 +79,26 @@ describe('Android mini app (小程序 7 屏 WebView 包)', () => {
     expect(orderNew).toContain('id="pk-total"');
     expect(orderNew).toContain('id="f-subtotal"');
 
-    const messages = readScreen('messages.html');
-    expect(messages).toContain('class="msg-group"');
-    expect(messages).toContain('data-filter="unread"');
-    expect(messages).toContain('data-act="read"');
-
     const orders = readScreen('orders.html');
     expect(orders).toContain('class="game-card');
     expect(orders).toContain('class="order-card');
     expect(orders).toContain('data-status="pending"');
+  });
+
+  it('removes the messages feature from the Android app (no messages page/tab, home cards, platform manager)', () => {
+    expect(fs.existsSync(path.join(WWW, 'messages.html'))).toBe(false);
+    const home = readScreen('home.html');
+    expect(home).not.toContain('最新消息');
+    expect(home).not.toContain('待处理消息');
+    expect(home).not.toContain('消息聚合');
+    expect(home).not.toContain('messages.html');
+    expect(home).toContain('待完成订单');
+    const me = readScreen('me.html');
+    expect(me).not.toContain('平台管理');
+    expect(me).not.toContain('小黑盒');
+    expect(me).toContain('每日收入');
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))');
   });
 
   it('makes price-list units editable and persists them (web source copied into assets/www)', () => {
