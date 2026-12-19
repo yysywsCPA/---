@@ -31,6 +31,19 @@
           <div class="set-row set-row--column">
             <div class="set-row-head">
               <div class="set-row-main">
+                <div class="set-row-title">显示模式</div>
+                <div class="set-row-desc">夜间模式、白天模式或护眼模式，全应用生效</div>
+              </div>
+            </div>
+            <div class="theme-seg" role="radiogroup" aria-label="显示模式">
+              <button class="theme-opt is-active" type="button" data-theme-option="dark" role="radio" aria-checked="true">夜间模式</button>
+              <button class="theme-opt" type="button" data-theme-option="light" role="radio" aria-checked="false">白天模式</button>
+              <button class="theme-opt" type="button" data-theme-option="eye" role="radio" aria-checked="false">护眼模式</button>
+            </div>
+          </div>
+          <div class="set-row set-row--column">
+            <div class="set-row-head">
+              <div class="set-row-main">
                 <div class="set-row-title">背景颜色</div>
                 <div class="set-row-desc">为所有页面设置统一的背景底色；当前：<span class="set-state" id="bg-color-state">默认</span></div>
               </div>
@@ -231,8 +244,28 @@
       var imageRemove = document.getElementById('bg-image-remove');
       var imageFile = document.getElementById('bg-image-file');
       var preview = document.getElementById('bg-preview');
+      var themeOpts = Array.prototype.slice.call(document.querySelectorAll('[data-theme-option]'));
+
+      function renderTheme() {
+        var t = api.loadStore().theme || 'dark';
+        themeOpts.forEach(function (btn) {
+          var on = btn.getAttribute('data-theme-option') === t;
+          btn.classList.toggle('is-active', on);
+          btn.setAttribute('aria-checked', String(on));
+        });
+      }
+
+      themeOpts.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          api.updateStore(function (s) { s.theme = btn.getAttribute('data-theme-option'); });
+          renderTheme();
+          if (api.applyAppearance) api.applyAppearance();
+          api.showToast('已切换为' + btn.textContent);
+        });
+      });
 
       function renderAppearance() {
+        renderTheme();
         var s = api.loadStore();
         var color = s.bgColor || '';
         colorInput.value = color || '#0D0F13';

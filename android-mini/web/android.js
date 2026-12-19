@@ -58,6 +58,8 @@
     var body = document.body;
     if (!body) return;
     var store = loadStore();
+    var theme = store.theme === 'light' || store.theme === 'eye' ? store.theme : 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
     if (store.bgImage) {
       var overlay = 'rgba(0, 0, 0, 0.42)';
       body.style.backgroundImage = 'linear-gradient(' + overlay + ', ' + overlay + '), url("' + store.bgImage + '")';

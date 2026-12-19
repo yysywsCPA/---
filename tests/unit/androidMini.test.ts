@@ -155,6 +155,28 @@ describe('Android mini app (小程序 7 屏 WebView 包)', () => {
     expect(activity).toContain('image/*');
   });
 
+  it('ships night / light / eye-care display modes applied via html[data-theme]', () => {
+    const html = fs.readFileSync(path.join(WWW, 'settings.html'), 'utf8');
+    expect(html).toContain('显示模式');
+    expect(html).toContain('data-theme-option="dark"');
+    expect(html).toContain('data-theme-option="light"');
+    expect(html).toContain('data-theme-option="eye"');
+    expect(html).toContain('夜间模式');
+    expect(html).toContain('白天模式');
+    expect(html).toContain('护眼模式');
+
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('data-theme');
+    expect(js).toContain("store.theme === 'light'");
+    expect(js).toContain("store.theme === 'eye'");
+
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('html[data-theme="light"]');
+    expect(css).toContain('html[data-theme="eye"]');
+    expect(css).toContain('.theme-seg');
+    expect(css).toContain('.theme-opt');
+  });
+
   it('ships an Android shell that loads www/home.html and is configured for 代肝台 in portrait', () => {
     const manifest = fs.readFileSync(path.join(ANDROID_MAIN, 'AndroidManifest.xml'), 'utf8');
     expect(manifest).toContain('package="com.gamebackend.daigan"');

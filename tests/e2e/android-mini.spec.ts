@@ -323,6 +323,69 @@ test('android mini: settings change background color or image across all pages',
   expect(after.image).not.toContain('data:image/');
 });
 
+test('android mini: night, day and eye-care display modes apply to every page and persist', async ({ page }) => {
+  await open(page, 'settings.html');
+
+  // 默认夜间模式
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('[data-theme-option="dark"]')).toHaveAttribute('aria-checked', 'true');
+
+  // 白天模式
+  await page.locator('[data-theme-option="light"]').click();
+  await expect(page.locator('.toast')).toHaveText('已切换为白天模式');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('[data-theme-option="light"]')).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(243, 245, 248)');
+
+  for (const file of ['home.html', 'orders.html', 'price.html', 'me.html', 'order-detail.html', 'order-new.html']) {
+    await page.goto(base + file);
+    await expect(page.locator('html'), file).toHaveAttribute('data-theme', 'light');
+    const colors = await page.evaluate(() => {
+      const body = getComputedStyle(document.body);
+      const tab = document.querySelector('.mp-tabbar');
+      const card = document.querySelector('.card');
+      return {
+        bodyBg: body.backgroundColor,
+        text: body.color,
+        tabbarBg: tab ? getComputedStyle(tab).backgroundColor : '',
+        cardBg: card ? getComputedStyle(card).backgroundColor : '',
+      };
+    });
+    expect(colors.bodyBg, file).toBe('rgb(243, 245, 248)');
+    expect(colors.text, file).toBe('rgb(21, 26, 34)');
+    if (colors.tabbarBg) expect(colors.tabbarBg, file).toBe('rgba(252, 253, 255, 0.9)');
+    if (colors.cardBg) expect(colors.cardBg, file).toBe('rgb(255, 255, 255)');
+  }
+
+  // 刷新后保持白天模式
+  await page.goto(base + 'home.html');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  // 护眼模式
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-theme-option="eye"]').click();
+  await expect(page.locator('.toast')).toHaveText('已切换为护眼模式');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'eye');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(232, 239, 221)');
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'eye');
+  const eye = await page.evaluate(() => ({
+    bg: getComputedStyle(document.body).backgroundColor,
+    text: getComputedStyle(document.body).color,
+  }));
+  expect(eye.bg).toBe('rgb(232, 239, 221)');
+  expect(eye.text).toBe('rgb(31, 42, 25)');
+
+  // 切回夜间模式
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-theme-option="dark"]').click();
+  await expect(page.locator('.toast')).toHaveText('已切换为夜间模式');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.goto(base + 'home.html');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(13, 15, 19)');
+});
+
 test('android mini: price sub-items auto-sum, messages filters, me switch and order-new picker work', async ({ page }) => {
   // price: edit / add / delete sub-items -> parent sum and group meta update
   await open(page, 'price.html');
