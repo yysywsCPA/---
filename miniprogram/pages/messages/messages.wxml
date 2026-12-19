@@ -1,0 +1,134 @@
+<view class="mp-page">
+  <app-nav title="消息聚合" />
+
+  <view class="wrap">
+    <view class="msg-toolbar">
+      <view class="search">
+        <app-icon name="search" size="{{36}}" tone="muted" />
+        <input
+          class="search-input"
+          type="text"
+          value="{{keyword}}"
+          placeholder="搜索客户或消息内容"
+          placeholder-class="search-ph"
+          confirm-type="search"
+          aria-label="搜索消息"
+          bindinput="onKeyword"
+        />
+      </view>
+      <view class="entry-btn" hover-class="is-pressed" hover-stay-time="80" bindtap="onEntry">
+        <app-icon name="plus" size="{{36}}" tone="ink" />
+        <text>录入</text>
+      </view>
+    </view>
+
+    <scroll-view class="chip-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="chip-row" role="tablist" aria-label="消息筛选">
+        <view
+          wx:for="{{chips}}"
+          wx:key="key"
+          class="chip {{filter === item.key ? 'is-active' : ''}}"
+          hover-class="is-pressed"
+          hover-stay-time="80"
+          data-filter="{{item.key}}"
+          bindtap="onChip"
+          role="tab"
+          aria-selected="{{filter === item.key}}"
+        >
+          <view wx:if="{{item.dot}}" class="chip-dot dot-{{item.dot}}"></view>
+          <text>{{item.label}}</text>
+          <text class="chip-count">{{item.count}}</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view
+      wx:for="{{groups}}"
+      wx:for-item="group"
+      wx:for-index="gi"
+      wx:key="key"
+      class="msg-group"
+      aria-label="{{group.title}}分组"
+    >
+      <view
+        class="mg-head"
+        hover-class="mg-head--hover"
+        hover-stay-time="80"
+        data-key="{{group.key}}"
+        bindtap="onToggleGroup"
+        aria-expanded="{{!group.collapsed}}"
+      >
+        <view class="plat-badge plat-badge--{{group.key}}">{{group.badge}}</view>
+        <view class="grow">
+          <view class="mg-title">{{group.title}}</view>
+          <view class="mg-meta">{{group.total}} 条 · {{group.unread}} 未读 · {{group.todo}} 待处理</view>
+        </view>
+        <view class="mg-chevron {{group.collapsed ? 'mg-chevron--collapsed' : ''}}">
+          <app-icon name="chevron-down" size="{{38}}" tone="muted" />
+        </view>
+      </view>
+      <view wx:if="{{!group.collapsed}}" class="mg-body">
+        <view
+          wx:for="{{group.items}}"
+          wx:for-item="msg"
+          wx:for-index="mi"
+          wx:key="id"
+          class="msg {{mi === 0 ? 'msg--first' : ''}} {{msg.unread ? 'is-unread' : ''}}"
+        >
+          <view class="msg-top">
+            <text class="msg-sender">{{msg.sender}}</text>
+            <view wx:if="{{msg.unread}}" class="tag tag--unread">未读</view>
+            <view wx:if="{{msg.tagTodo}}" class="tag tag--todo">待处理</view>
+            <view wx:if="{{msg.tagDone}}" class="tag tag--done">已处理</view>
+            <text class="msg-time">{{msg.time}}</text>
+          </view>
+          <view class="msg-text">{{msg.text}}</view>
+          <view class="msg-actions">
+            <view
+              wx:if="{{msg.showRead}}"
+              class="act {{msg.readDisabled ? 'act--disabled' : 'act--primary'}}"
+              hover-class="{{msg.readDisabled ? '' : 'act--hover'}}"
+              hover-stay-time="80"
+              data-group="{{group.key}}"
+              data-id="{{msg.id}}"
+              bindtap="onMarkRead"
+              aria-role="button"
+            >
+              <app-icon wx:if="{{!msg.readDisabled}}" name="check" size="{{30}}" tone="lime" />
+              <text>{{msg.readLabel}}</text>
+            </view>
+            <view
+              wx:if="{{msg.showTodo}}"
+              class="act {{msg.todoDisabled ? 'act--disabled' : ''}}"
+              hover-class="{{msg.todoDisabled ? '' : 'act--hover'}}"
+              hover-stay-time="80"
+              data-group="{{group.key}}"
+              data-id="{{msg.id}}"
+              bindtap="onMarkTodo"
+              aria-role="button"
+            >
+              <app-icon wx:if="{{!msg.todoDisabled}}" name="check" size="{{30}}" tone="text2" />
+              <text>{{msg.todoLabel}}</text>
+            </view>
+            <view
+              class="act"
+              hover-class="act--hover"
+              hover-stay-time="80"
+              data-title="{{group.title}}"
+              bindtap="onOpenPlatform"
+              aria-role="link"
+              aria-label="在{{group.title}}打开原平台"
+            >
+              <app-icon name="chevron-right" size="{{30}}" tone="text2" />
+              <text>原平台</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{empty}}" class="msg-empty">当前筛选下没有消息，换一个条件试试。</view>
+  </view>
+
+  <app-toast id="toast" />
+</view>

@@ -1,0 +1,168 @@
+import { test, expect, type Page } from '@playwright/test';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * 安卓小程序版（android-mini）把 7 屏界面打包进 assets/www 由 WebView 加载。
+ * 这里直接起一个静态服务模拟 WebView 的 asset host，在 375×812 手机上验证 7 屏渲染与交互。
+ */
+const WWW = path.resolve(process.cwd(), 'android-mini', 'app', 'src', 'main', 'assets', 'www');
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
+
+let server: http.Server;
+let base = '';
+
+test.beforeAll(async () => {
+  server = http.createServer((req, res) => {
+    const url = decodeURIComponent((req.url || '/').split('?')[0]);
+    const rel = url === '/' ? 'home.html' : url.replace(/^\//, '');
+    const file = path.resolve(WWW, rel);
+    if (!file.startsWith(WWW) || !fs.existsSync(file)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  base = `http://127.0.0.1:${port}/`;
+});
+
+test.afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+test.use({ viewport: { width: 375, height: 812 } });
+
+async function open(page: Page, file: string) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(base + file);
+  await expect(page.locator('.mp-nav')).toBeVisible();
+  return errors;
+}
+
+test('android mini: all 7 screens render from the APK web assets with native nav, tab bar and no overflow', async ({ page }) => {
+  const tabScreens: Array<[string, string, string]> = [
+    ['home.html', '首页 · 代肝台', 'home'],
+    ['messages.html', '消息聚合 · 代肝台', 'messages'],
+    ['orders.html', '代肝订单 · 代肝台', 'orders'],
+    ['price.html', '价目表 · 代肝台', 'price'],
+    ['me.html', '我的 · 代肝台', 'me'],
+  ];
+  for (const [file, title, active] of tabScreens) {
+    const errors = await open(page, file);
+    await expect(page).toHaveTitle(title);
+    await expect(page.locator('c-mp-status, c-mp-tabbar')).toHaveCount(0);
+    const tabbar = page.locator('.mp-tabbar');
+    await expect(tabbar).toHaveAttribute('data-active', active);
+    await expect(tabbar.locator('.mp-tab')).toHaveCount(5);
+    await expect(tabbar.locator('.mp-tab-home')).toHaveAttribute('href', 'home.html');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+    expect(overflow, file).toBe(false);
+    expect(errors, file).toEqual([]);
+  }
+  for (const [file, title] of [
+    ['order-detail.html', '订单详情 · 代肝台'],
+    ['order-new.html', '新建订单 · 代肝台'],
+  ] as Array<[string, string]>) {
+    const errors = await open(page, file);
+    await expect(page).toHaveTitle(title);
+    await expect(page.locator('.mp-tabbar')).toHaveCount(0);
+    await expect(page.locator('.mp-back')).toBeVisible();
+    await expect(page.locator('.mp-actionbar')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+    expect(overflow, file).toBe(false);
+    expect(errors, file).toEqual([]);
+  }
+});
+
+test('android mini: home completion toast, tab navigation and order flows work', async ({ page }) => {
+  await open(page, 'home.html');
+  await page.locator('.mo-check').first().click();
+  await expect(page.locator('.toast')).toHaveText('已完成「晚风」的订单，计入今日收入');
+
+  await page.locator('.mp-tab-orders').click();
+  await expect(page).toHaveURL(/orders\.html$/);
+  await expect(page.locator('.mp-tabbar')).toHaveAttribute('data-active', 'orders');
+
+  // game category filter + status filter
+  await page.locator('.seg button[data-status="pending"]').click();
+  await expect(page.locator('.order-card:not([hidden])')).toHaveCount(2);
+  await page.locator('.order-card:not([hidden])').first().getByRole('button', { name: '标记完成' }).click();
+  await expect(page.locator('.toast')).toHaveText('已完成「晚风」的订单，计入今日收入');
+  await expect(page.locator('.order-card:not([hidden])').first().locator('.oc-status')).toHaveText('已完成');
+  await page.locator('.seg button[data-status="done"]').click();
+  await expect(page.locator('.order-card:not([hidden])')).toHaveCount(3);
+  await page.locator('.game-card', { hasText: '鸣潮' }).click();
+  await expect(page.locator('.order-card:not([hidden])')).toHaveCount(1);
+  await expect(page.locator('.order-card:not([hidden])')).toContainText('Kiko');
+  await page.locator('.game-card', { hasText: '全部订单' }).click();
+  await page.locator('.seg button[data-status="all"]').click();
+
+  // detail page: confirm finish sheet, then back button returns to orders
+  await page.locator('.order-card .oc-link').first().click();
+  await expect(page).toHaveURL(/order-detail\.html$/);
+  await expect(page.locator('.mp-actionbar')).toBeVisible();
+  await page.locator('#finish-btn').click();
+  await expect(page.locator('#finish-sheet')).toBeVisible();
+  await page.locator('#sheet-ok').click();
+  await expect(page.locator('#od-status-tag')).toHaveText('已完成');
+  await expect(page.locator('#finish-btn')).toBeDisabled();
+  await page.locator('.mp-back').click();
+  await expect(page).toHaveURL(/orders\.html$/);
+});
+
+test('android mini: price sub-items auto-sum, messages filters, me switch and order-new picker work', async ({ page }) => {
+  // price: edit / add / delete sub-items -> parent sum and group meta update
+  await open(page, 'price.html');
+  const parent = page.locator('.price-item--parent').first();
+  await expect(parent.locator('[data-sum]')).toHaveText('90');
+  await page.locator('.sub-list').first().locator('.sub-price').first().fill('55');
+  await expect(parent.locator('[data-sum]')).toHaveText('105');
+  await page.locator('.sub-list').first().locator('.add-sub').click();
+  const added = page.locator('.sub-list').first().locator('.sub-item').last();
+  await expect(added.locator('.sub-name')).toHaveValue('新小地图');
+  await added.locator('.sub-price').fill('10');
+  await expect(parent.locator('[data-sum]')).toHaveText('115');
+  await expect(page.locator('[data-group-meta]').first()).toHaveText('2 张大地图 · 6 个小地图');
+  await added.locator('.sub-del').click();
+  await expect(parent.locator('[data-sum]')).toHaveText('105');
+  await expect(page.locator('[data-group-meta]').first()).toHaveText('2 张大地图 · 5 个小地图');
+
+  // messages: unread filter, mark read toast
+  await open(page, 'messages.html');
+  await page.locator('.chip[data-filter="unread"]').click();
+  await expect(page.locator('.msg-group:not([hidden])')).toHaveCount(1);
+  await page.locator('.chip[data-filter="all"]').click();
+  await page.locator('.msg .act[data-act="read"]').first().click();
+  await expect(page.locator('.toast')).toHaveText('已标为已读');
+  await expect(page.locator('.msg').first().locator('.tag--unread')).toHaveCount(0);
+
+  // me: sync switch and backup toast
+  await open(page, 'me.html');
+  await page.locator('#sync-switch').click();
+  await expect(page.locator('#sync-sub')).toHaveText('已关闭，仅保存在本机');
+
+  // order-new: picker with map child items, live totals, confirm back to order
+  await open(page, 'order-new.html');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('#picker-sheet')).toBeVisible();
+  await page.locator('.pk-row[data-id="map-mine"] [data-step="1"]').click();
+  await page.locator('.pk-row[data-id="map-factory"] [data-step="1"]').click();
+  await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"] [data-parent-sum]')).toHaveText('¥70.00');
+  await expect(page.locator('#pk-total')).toHaveText('258.00');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥258.00');
+  await expect(page.locator('#f-total')).toHaveText('258.00');
+});

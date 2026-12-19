@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>消息聚合 · 代肝台</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="android-extra.css">
+</head>
+<body>
+  <div class="mp-page">
+    <header class="mp-top">
+
+      <div class="mp-nav">
+        <span class="mp-nav-title">消息聚合</span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="msg-toolbar">
+        <label class="search">
+          <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+          <input type="search" placeholder="搜索客户或消息内容" aria-label="搜索消息">
+        </label>
+        <button class="btn btn--primary btn--sm" type="button" id="entry-btn">
+          <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>录入
+        </button>
+      </div>
+
+      <div class="chip-row" role="tablist" aria-label="消息筛选" style="margin-top: 10px;">
+        <button class="chip is-active" type="button" role="tab" aria-selected="true" data-filter="all">全部 <span class="chip-count">5</span></button>
+        <button class="chip" type="button" role="tab" aria-selected="false" data-filter="unread">未读 <span class="chip-count">2</span></button>
+        <button class="chip" type="button" role="tab" aria-selected="false" data-filter="todo">待处理 <span class="chip-count">3</span></button>
+        <button class="chip" type="button" role="tab" aria-selected="false" data-filter="xianyu"><span class="chip-dot dot-xianyu"></span>闲鱼 <span class="chip-count">2</span></button>
+        <button class="chip" type="button" role="tab" aria-selected="false" data-filter="bili"><span class="chip-dot dot-bili"></span>B站 <span class="chip-count">2</span></button>
+        <button class="chip" type="button" role="tab" aria-selected="false" data-filter="heybox"><span class="chip-dot dot-heybox"></span>小黑盒 <span class="chip-count">1</span></button>
+      </div>
+
+      <section class="msg-group" data-platform="xianyu" aria-label="闲鱼分组">
+        <button class="mg-head" type="button" aria-expanded="true">
+          <span class="plat-badge plat-badge--xianyu">闲</span>
+          <span class="grow">
+            <div class="mg-title">闲鱼</div>
+            <div class="mg-meta">2 条 · 2 未读 · 2 待处理</div>
+          </span>
+          <span class="mg-chevron"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></span>
+        </button>
+        <div class="mg-body">
+          <article class="msg is-unread" data-platform="xianyu" data-unread="1" data-todo="1">
+            <div class="msg-top">
+              <span class="msg-sender">晚风</span>
+              <span class="tag tag--unread">未读</span>
+              <span class="tag tag--todo">待处理</span>
+              <span class="msg-time">14:18</span>
+            </div>
+            <p class="msg-text">问一下终末地精托还接吗？今晚能开始吗？</p>
+            <div class="msg-actions">
+              <button class="act act--primary" type="button" data-act="read"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标已读</button>
+              <button class="act" type="button" data-act="todo"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标已处理</button>
+              <a class="act" href="messages.html" aria-label="在闲鱼打开原平台"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>原平台</a>
+            </div>
+          </article>
+          <article class="msg is-unread" data-platform="xianyu" data-unread="1" data-todo="1">
+            <div class="msg-top">
+              <span class="msg-sender">小鹿</span>
+              <span class="tag tag--unread">未读</span>
+              <span class="tag tag--todo">待处理</span>
+              <span class="msg-time">13:52</span>
+            </div>
+            <p class="msg-text">四号谷地全收集下单了，麻烦尽快上号～</p>
+            <div class="msg-actions">
+              <button class="act act--primary" type="button" data-act="read"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标已读</button>
+              <button class="act" type="button" data-act="todo"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标已处理</button>
+              <a class="act" href="messages.html" aria-label="在闲鱼打开原平台"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>原平台</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="msg-group" data-platform="bili" aria-label="B站分组">
+        <button class="mg-head" type="button" aria-expanded="true">
+          <span class="plat-badge plat-badge--bili">B</span>
+          <span class="grow">
+            <div class="mg-title">B站</div>
+            <div class="mg-meta">2 条 · 0 未读 · 1 待处理</div>
+          </span>
+          <span class="mg-chevron"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></span>
+        </button>
+        <div class="mg-body">
+          <article class="msg" data-platform="bili" data-unread="0" data-todo="1">
+            <div class="msg-top">
+              <span class="msg-sender">阿彻</span>
+              <span class="tag tag--todo">待处理</span>
+              <span class="msg-time">12:40</span>
+            </div>
+            <p class="msg-text">私信问鸣潮声骸代刷价格，想刷两套。</p>
+            <div class="msg-actions">
+              <button class="act act--primary" type="button" data-act="todo"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标已处理</button>
+              <a class="act" href="messages.html" aria-label="在B站打开原平台"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>原平台</a>
+            </div>
+          </article>
+          <article class="msg" data-platform="bili" data-unread="0" data-todo="0">
+            <div class="msg-top">
+              <span class="msg-sender">路人甲</span>
+              <span class="tag tag--done">已处理</span>
+              <span class="msg-time">11:05</span>
+            </div>
+            <p class="msg-text">预约下周三的终末地支线，先帮我留个位置。</p>
+            <div class="msg-actions">
+              <a class="act" href="messages.html" aria-label="在B站打开原平台"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>原平台</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="msg-group is-collapsed" data-platform="heybox" aria-label="小黑盒分组">
+        <button class="mg-head" type="button" aria-expanded="false">
+          <span class="plat-badge plat-badge--heybox">盒</span>
+          <span class="grow">
+            <div class="mg-title">小黑盒</div>
+            <div class="mg-meta">1 条 · 0 未读 · 0 待处理</div>
+          </span>
+          <span class="mg-chevron"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></span>
+        </button>
+        <div class="mg-body">
+          <article class="msg" data-platform="heybox" data-unread="0" data-todo="0">
+            <div class="msg-top">
+              <span class="msg-sender">Kiko</span>
+              <span class="tag tag--done">已处理</span>
+              <span class="msg-time">09:30</span>
+            </div>
+            <p class="msg-text">订单已完成，体验很好，下次还来！</p>
+            <div class="msg-actions">
+              <a class="act" href="messages.html" aria-label="在小黑盒打开原平台"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>原平台</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <div class="msg-empty" hidden>当前筛选下没有消息，换一个条件试试。</div>
+    </main>
+
+    <nav class="mp-tabbar" data-active="messages" aria-label="主导航">
+  <a class="mp-tab mp-tab-home" href="home.html" aria-label="首页">
+    <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-home-outline"></use></svg>
+    <span>首页</span>
+  </a>
+  <a class="mp-tab mp-tab-messages" href="messages.html" aria-label="消息，2 条未读">
+    <span class="mp-tab-ic">
+      <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-message-outline"></use></svg>
+      <span class="mp-tab-badge">2</span>
+    </span>
+    <span>消息</span>
+  </a>
+  <a class="mp-tab mp-tab-orders" href="orders.html" aria-label="订单，2 单待完成">
+    <span class="mp-tab-ic">
+      <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-clipboard-outline"></use></svg>
+      <span class="mp-tab-badge">2</span>
+    </span>
+    <span>订单</span>
+  </a>
+  <a class="mp-tab mp-tab-price" href="price.html" aria-label="价目表">
+    <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-tag-outline"></use></svg>
+    <span>价目</span>
+  </a>
+  <a class="mp-tab mp-tab-me" href="me.html" aria-label="我的">
+    <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-user-outline"></use></svg>
+    <span>我的</span>
+  </a>
+</nav>
+    <div class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (function () {
+      const toast = document.querySelector('.toast');
+      let timer;
+      function say(text) {
+        toast.textContent = text;
+        toast.classList.add('is-show');
+        clearTimeout(timer);
+        timer = setTimeout(() => toast.classList.remove('is-show'), 1600);
+      }
+
+      // 分组折叠
+      document.querySelectorAll('.mg-head').forEach((head) => {
+        head.addEventListener('click', () => {
+          const group = head.closest('.msg-group');
+          const collapsed = group.classList.toggle('is-collapsed');
+          head.setAttribute('aria-expanded', String(!collapsed));
+        });
+      });
+
+      // 筛选
+      const chips = Array.from(document.querySelectorAll('.chip[data-filter]'));
+      const groups = Array.from(document.querySelectorAll('.msg-group'));
+      const empty = document.querySelector('.msg-empty');
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          chips.forEach((c) => {
+            c.classList.toggle('is-active', c === chip);
+            c.setAttribute('aria-selected', String(c === chip));
+          });
+          const filter = chip.dataset.filter;
+          let shown = 0;
+          document.querySelectorAll('.msg').forEach((msg) => {
+            const ok = filter === 'all'
+              || (filter === 'unread' && msg.dataset.unread === '1')
+              || (filter === 'todo' && msg.dataset.todo === '1')
+              || msg.dataset.platform === filter;
+            msg.hidden = !ok;
+            if (ok) shown++;
+          });
+          groups.forEach((group) => {
+            const visible = Array.from(group.querySelectorAll('.msg')).some((m) => !m.hidden);
+            group.hidden = !visible;
+          });
+          empty.hidden = shown > 0;
+        });
+      });
+
+      // 标记已读 / 已处理
+      document.querySelectorAll('.act[data-act]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const msg = btn.closest('.msg');
+          if (btn.dataset.act === 'read') {
+            msg.dataset.unread = '0';
+            msg.classList.remove('is-unread');
+            const tag = msg.querySelector('.tag--unread');
+            if (tag) tag.remove();
+            btn.disabled = true;
+            btn.innerHTML = '已读';
+            say('已标为已读');
+          } else {
+            msg.dataset.todo = '0';
+            const tag = msg.querySelector('.tag--todo');
+            if (tag) { tag.className = 'tag tag--done'; tag.textContent = '已处理'; }
+            btn.disabled = true;
+            btn.innerHTML = '已处理';
+            say('已标为已处理');
+          }
+        });
+      });
+
+      const entry = document.getElementById('entry-btn');
+      if (entry) entry.addEventListener('click', () => say('打开手动录入：粘贴客户消息即可归档'));
+    })();
+  </script>
+  <script src="android.js"></script>
+</body>
+</html>

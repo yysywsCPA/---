@@ -1,0 +1,198 @@
+<view class="mp-page">
+  <app-nav title="价目表" />
+
+  <view class="wrap">
+    <scroll-view class="game-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" aria-label="游戏分类">
+      <view class="game-row">
+        <view
+          wx:for="{{gameCards}}"
+          wx:key="key"
+          class="game-card {{activeGame === item.key ? 'is-active' : ''}}"
+          hover-class="is-pressed"
+          hover-stay-time="80"
+          data-key="{{item.key}}"
+          data-name="{{item.name}}"
+          bindtap="onGame"
+        >
+          <view class="gc-name">{{item.name}}</view>
+          <view class="gc-meta">{{item.meta}}</view>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="price-head">
+      <view class="grow">
+        <view class="price-title">终末地</view>
+        <view class="price-sub">4 个分组 · 15 个项目 · 12 月 19 日更新</view>
+      </view>
+      <view class="icon-btn head-edit" hover-class="icon-btn--hover" hover-stay-time="80" bindtap="editGame" aria-role="button" aria-label="编辑终末地游戏分类">
+        <app-icon name="pencil" size="{{38}}" tone="text2" />
+      </view>
+    </view>
+
+    <view wx:for="{{groups}}" wx:for-item="group" wx:for-index="gi" wx:key="key" class="group" aria-label="{{group.title}}分组">
+      <view
+        class="group-head"
+        hover-class="group-head--hover"
+        hover-stay-time="80"
+        data-key="{{group.key}}"
+        bindtap="toggleGroup"
+        aria-expanded="{{!group.collapsed}}"
+      >
+        <text class="group-title">{{group.title}}</text>
+        <text class="group-meta">{{group.meta}}</text>
+        <view class="group-chevron {{group.collapsed ? 'group-chevron--collapsed' : ''}}">
+          <app-icon name="chevron-down" size="{{38}}" tone="muted" />
+        </view>
+      </view>
+
+      <view wx:if="{{!group.collapsed}}" class="group-body">
+        <block wx:if="{{group.kind}}">
+          <block wx:for="{{group.parents}}" wx:for-item="parent" wx:for-index="pi" wx:key="id">
+            <view class="price-item price-item--parent {{pi === 0 ? 'price-item--first' : ''}}">
+              <view
+                class="pi-toggle"
+                hover-class="pi-toggle--hover"
+                hover-stay-time="80"
+                data-key="{{group.key}}"
+                data-id="{{parent.id}}"
+                bindtap="toggleParent"
+                aria-role="button"
+                aria-expanded="{{!parent.collapsed}}"
+                aria-label="展开或收起{{parent.name}}的{{parent.childLabel}}"
+              >
+                <view class="pi-chev {{parent.collapsed ? '' : 'pi-chev--open'}}">
+                  <app-icon name="chevron-down" size="{{38}}" tone="{{parent.collapsed ? 'muted' : 'text2'}}" />
+                </view>
+              </view>
+              <view class="pi-main">
+                <view class="pi-name">{{parent.name}}<text class="kind-badge">{{parent.kindLabel}}</text></view>
+                <view class="pi-meta">{{parent.children.length}} 个{{parent.childLabel}} · 自动合计</view>
+              </view>
+              <view class="pi-price pi-price--auto">
+                <text class="auto-lbl">合计</text>
+                <text class="yen">¥</text>
+                <text>{{parent.sumText}}</text>
+              </view>
+              <view
+                class="icon-btn pi-edit"
+                hover-class="icon-btn--hover"
+                hover-stay-time="80"
+                data-name="{{parent.name}}"
+                bindtap="editHint"
+                aria-role="button"
+                aria-label="编辑{{parent.name}}的提示"
+              >
+                <app-icon name="pencil" size="{{38}}" tone="muted" />
+              </view>
+            </view>
+
+            <view wx:if="{{!parent.collapsed}}" class="sub-list">
+              <view
+                wx:for="{{parent.children}}"
+                wx:for-item="child"
+                wx:for-index="ci"
+                wx:key="id"
+                class="sub-item {{ci === 0 ? 'sub-item--first' : ''}}"
+              >
+                <input
+                  class="sub-name {{focusKey === group.key + '|' + parent.id + '|' + child.id ? 'sub-name--focus' : ''}}"
+                  type="text"
+                  value="{{child.name}}"
+                  data-key="{{group.key}}"
+                  data-parent="{{parent.id}}"
+                  data-id="{{child.id}}"
+                  aria-label="{{parent.childLabel}}名称"
+                  bindinput="onSubName"
+                  bindfocus="onSubFocus"
+                  bindblur="onSubBlur"
+                />
+                <view class="sub-price-wrap">
+                  <text class="yen">¥</text>
+                  <input
+                    class="sub-price {{focusKey === group.key + '|' + parent.id + '|' + child.id ? 'sub-price--focus' : ''}}"
+                    type="digit"
+                    value="{{child.price}}"
+                    data-key="{{group.key}}"
+                    data-parent="{{parent.id}}"
+                    data-id="{{child.id}}"
+                    aria-label="{{child.name}} 价格"
+                    bindinput="onSubPrice"
+                    bindfocus="onSubFocus"
+                    bindblur="onSubBlur"
+                  />
+                  <text class="sub-unit">/{{parent.childUnit}}</text>
+                </view>
+                <view
+                  class="icon-btn sub-del"
+                  hover-class="sub-del--hover"
+                  hover-stay-time="80"
+                  data-key="{{group.key}}"
+                  data-parent="{{parent.id}}"
+                  data-id="{{child.id}}"
+                  bindtap="delSub"
+                  aria-role="button"
+                  aria-label="删除{{child.name}}"
+                >
+                  <app-icon name="trash" size="{{38}}" tone="muted" />
+                </view>
+              </view>
+              <view
+                class="add-sub"
+                hover-class="add-sub--hover"
+                hover-stay-time="80"
+                data-key="{{group.key}}"
+                data-parent="{{parent.id}}"
+                bindtap="addSub"
+                aria-role="button"
+              >
+                <app-icon name="plus" size="{{30}}" tone="lime" />
+                <text>添加{{parent.childLabel}}</text>
+              </view>
+            </view>
+          </block>
+        </block>
+
+        <block wx:else>
+          <view
+            wx:for="{{group.items}}"
+            wx:for-item="it"
+            wx:for-index="ii"
+            wx:key="id"
+            class="price-item {{ii === 0 ? 'price-item--first' : ''}}"
+          >
+            <view class="pi-main">
+              <view class="pi-name">{{it.name}}</view>
+              <view class="pi-meta">{{it.meta}}</view>
+            </view>
+            <view wx:if="{{it.free}}" class="pi-price pi-price--free">免费</view>
+            <view wx:else class="pi-price"><text class="yen">¥</text>{{it.price}}<text class="unit">/{{it.unit}}</text></view>
+            <view
+              class="icon-btn pi-edit"
+              hover-class="icon-btn--hover"
+              hover-stay-time="80"
+              data-name="{{it.name}}"
+              bindtap="editHint"
+              aria-role="button"
+              aria-label="编辑{{it.name}}的提示"
+            >
+              <app-icon name="pencil" size="{{38}}" tone="muted" />
+            </view>
+          </view>
+        </block>
+      </view>
+    </view>
+
+    <view class="add-group" hover-class="add-group--hover" hover-stay-time="80" bindtap="addGroup" aria-role="button">
+      <app-icon name="plus" size="{{34}}" tone="lime" />
+      <text>新增分组</text>
+    </view>
+
+    <view class="hint">
+      <app-icon name="bolt" size="{{32}}" tone="lime" />
+      <text class="hint-text">停用或修改只影响之后新建的订单，历史订单保留保存时的价格快照。</text>
+    </view>
+  </view>
+
+  <app-toast id="toast" />
+</view>

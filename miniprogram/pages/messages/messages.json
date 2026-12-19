@@ -1,0 +1,7 @@
+{
+  "usingComponents": {
+    "app-nav": "../../components/app-nav/app-nav",
+    "app-icon": "../../components/app-icon/app-icon",
+    "app-toast": "../../components/app-toast/app-toast"
+  }
+}

@@ -1,0 +1,110 @@
+<view class="mp-page">
+  <app-nav title="代肝订单" />
+
+  <view class="wrap">
+    <view class="order-toolbar">
+      <view class="grow">
+        <view class="order-toolbar-sub">共 8 单 · 2 单待完成 · 今日已完成 3 单</view>
+      </view>
+      <view class="new-btn" hover-class="is-pressed" hover-stay-time="80" bindtap="goNew">
+        <app-icon name="plus" size="{{36}}" tone="ink" />
+        <text>新建订单</text>
+      </view>
+    </view>
+
+    <scroll-view class="game-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" aria-label="游戏分类">
+      <view class="game-row">
+        <view
+          wx:for="{{gameCards}}"
+          wx:key="key"
+          class="game-card {{activeGame === item.key ? 'is-active' : ''}}"
+          hover-class="is-pressed"
+          hover-stay-time="80"
+          data-game="{{item.key}}"
+          bindtap="onGame"
+        >
+          <view class="gc-name">{{item.name}}</view>
+          <view class="gc-meta">{{item.meta}}</view>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="seg" role="tablist" aria-label="订单状态筛选">
+      <view
+        wx:for="{{tabs}}"
+        wx:key="key"
+        class="seg-item {{activeStatus === item.key ? 'is-active' : ''}}"
+        hover-class="seg-item--hover"
+        hover-stay-time="80"
+        data-status="{{item.key}}"
+        bindtap="onStatus"
+        role="tab"
+        aria-selected="{{activeStatus === item.key}}"
+      >{{item.label}}</view>
+    </view>
+
+    <view class="order-list">
+      <view wx:for="{{visibleOrders}}" wx:key="id" class="order-card {{item.status === 'done' ? 'is-done' : ''}}">
+        <view class="oc-link" hover-class="row-hover" bindtap="goDetail">
+          <view class="oc-top">
+            <view class="avatar avatar--{{item.avatarTone}}">{{item.avatar}}</view>
+            <view class="grow">
+              <view class="oc-name">{{item.name}}</view>
+              <view class="oc-meta">
+                <text>{{item.time}}</text>
+                <view class="game-badge">{{item.gameName}}</view>
+              </view>
+            </view>
+            <view class="tag {{item.status === 'done' ? 'tag--done' : 'tag--todo'}} oc-status">{{item.statusText}}</view>
+          </view>
+          <view class="oc-items">
+            <view wx:for="{{item.items}}" wx:for-item="it" wx:key="name" class="oc-item">
+              <view><text>{{it.name}}</text><text class="qty">{{it.qty}}</text></view>
+              <text class="amt">{{it.amt}}</text>
+            </view>
+          </view>
+          <view class="oc-foot">
+            <view class="oc-total">
+              <text class="lbl">实收</text>
+              <view class="val"><text class="yen">¥</text>{{item.total}}</view>
+            </view>
+          </view>
+        </view>
+        <view class="oc-actions">
+          <view
+            class="oc-btn oc-btn--ghost"
+            hover-class="oc-btn--hover"
+            hover-stay-time="80"
+            data-id="{{item.id}}"
+            bindtap="copySummary"
+          >复制摘要</view>
+          <view
+            wx:if="{{item.status === 'pending'}}"
+            class="oc-btn oc-btn--primary"
+            hover-class="is-pressed"
+            hover-stay-time="80"
+            data-id="{{item.id}}"
+            bindtap="finishOrder"
+          >
+            <app-icon name="check" size="{{32}}" tone="ink" />
+            <text>标记完成</text>
+          </view>
+          <view
+            wx:elif="{{item.finished}}"
+            class="oc-btn oc-btn--soft"
+          >已完成</view>
+          <view
+            wx:else
+            class="oc-btn oc-btn--ghost"
+            hover-class="oc-btn--hover"
+            hover-stay-time="80"
+            bindtap="goDetail"
+          >查看详情</view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{empty}}" class="order-empty">这个状态下暂时没有订单。</view>
+  </view>
+
+  <app-toast id="toast" />
+</view>

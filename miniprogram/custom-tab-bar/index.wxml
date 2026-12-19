@@ -1,0 +1,15 @@
+<view class="tabbar">
+  <view
+    wx:for="{{list}}"
+    wx:key="path"
+    class="tab {{selected === index ? 'is-active' : ''}}"
+    data-index="{{index}}"
+    bindtap="onTab"
+  >
+    <view class="tab-ic-wrap">
+      <app-icon name="{{item.icon}}" size="{{46}}" tone="{{selected === index ? 'lime' : 'muted'}}" />
+      <view wx:if="{{item.badge}}" class="tab-badge">{{item.badge}}</view>
+    </view>
+    <text class="tab-label">{{item.text}}</text>
+  </view>
+</view>

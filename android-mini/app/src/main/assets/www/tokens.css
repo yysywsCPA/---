@@ -1,0 +1,76 @@
+/* 代肝台 · 夜班工作台
+   深墨底 + 单一荧光青柠主色；平台色只做来源识别，不抢主操作。 */
+:root {
+  /* 表面：三档由深到浅的不透明面板，靠微光与细边分层 */
+  --color-bg: #0D0F13;
+  --color-surface: #151A21;
+  --color-surface-2: #1E252F;
+  --color-surface-3: #27313F;
+  --color-text: #F1F4F9;
+  --color-text-2: #C4CCDA;
+  --color-muted: #9AA4B7;
+  --color-line: #2A3341;
+  --color-line-subtle: oklch(100% 0 0 / 0.07);
+
+  /* 主色：荧光青柠，只给主操作、今日数据与选中态 */
+  --color-primary: #D7F65C;
+  --color-primary-ink: #141A05;
+  --color-primary-soft: color-mix(in oklch, var(--color-primary) 13%, transparent);
+  --color-accent: #FF8A4C;
+  --color-accent-soft: color-mix(in oklch, var(--color-accent) 15%, transparent);
+  --color-success: #62E0B0;
+  --color-success-soft: color-mix(in oklch, var(--color-success) 14%, transparent);
+  --color-warning: #FFB454;
+  --color-warning-soft: color-mix(in oklch, var(--color-warning) 14%, transparent);
+  --color-danger: #FF7070;
+
+  /* 平台识别色 */
+  --pl-xianyu: #FFB020;
+  --pl-bili: #FB7BA2;
+  --pl-heybox: #4FD6F0;
+
+  /* 字体 */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: "SF Pro Display", "DIN Alternate", "Inter", "Helvetica Neue", "PingFang SC", sans-serif;
+
+  /* 字号阶梯 */
+  --text-xs: 11.5px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 17px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+
+  /* 间距 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* 圆角 */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  /* 阴影：暗底上用深影托起面板，顶部一道内微光 */
+  --shadow-sm: inset 0 1px 0 oklch(100% 0 0 / 0.045), 0 6px 18px oklch(0% 0 0 / 0.22);
+  --shadow-md: inset 0 1px 0 oklch(100% 0 0 / 0.055), 0 14px 34px oklch(0% 0 0 / 0.38);
+  --shadow-lg: 0 2px 6px oklch(0% 0 0 / 0.3), 0 24px 56px -12px oklch(0% 0 0 / 0.6);
+  --highlight: inset 0 1px 0 oklch(100% 0 0 / 0.06);
+
+  /* 动效三档 */
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-sheet: 320ms;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur: 0ms; --dur-sheet: 0ms; }
+}

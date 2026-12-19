@@ -1,0 +1,272 @@
+/* 代肝订单 */
+.order-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 8rpx 0 24rpx;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.order-toolbar-sub {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: var(--color-muted);
+}
+.new-btn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  min-height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: 24rpx;
+  background: var(--color-primary);
+  border: 2rpx solid var(--color-primary);
+  color: var(--color-primary-ink);
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 12rpx 36rpx rgba(215, 246, 92, 0.2), inset 0 2rpx 0 rgba(255, 255, 255, 0.4);
+}
+
+.game-scroll {
+  margin: 0 -32rpx;
+  width: calc(100% + 64rpx);
+  white-space: nowrap;
+}
+.game-row {
+  display: inline-flex;
+  gap: 20rpx;
+  padding: 4rpx 32rpx 12rpx;
+}
+.game-card {
+  flex: 0 0 256rpx;
+  min-height: 156rpx;
+  padding: 24rpx 24rpx 22rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16rpx;
+  border-radius: 36rpx;
+  background: var(--color-surface);
+  border: 2rpx solid var(--color-line);
+  color: var(--color-text-2);
+}
+.game-card.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  box-shadow: 0 20rpx 52rpx -16rpx rgba(215, 246, 92, 0.34);
+}
+.gc-name {
+  font-size: 30rpx;
+  font-weight: 650;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gc-meta {
+  font-size: 24rpx;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-card.is-active .gc-name {
+  color: var(--color-primary-ink);
+}
+.game-card.is-active .gc-meta {
+  color: rgba(20, 26, 5, 0.72);
+}
+
+.seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8rpx;
+  margin-top: 24rpx;
+  padding: 6rpx;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 2rpx solid var(--color-line);
+}
+.seg-item {
+  min-height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12rpx;
+  border-radius: 22rpx;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 28rpx;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.seg-item--hover {
+  background: var(--color-surface-2);
+}
+.seg-item.is-active {
+  background: var(--color-primary);
+  color: var(--color-primary-ink);
+  font-weight: 650;
+}
+
+.order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+.order-card {
+  padding: 28rpx;
+  border-radius: 40rpx;
+  background: var(--color-surface);
+  border: 2rpx solid var(--color-line);
+  box-shadow: var(--shadow-sm);
+}
+.order-card.is-done {
+  background: #14191F;
+}
+.oc-top {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+.oc-name {
+  font-size: 30rpx;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--color-text);
+}
+.oc-meta {
+  margin-top: 4rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  font-size: 24rpx;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.oc-status {
+  margin-left: auto;
+  align-self: flex-start;
+}
+.game-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 40rpx;
+  padding: 0 14rpx;
+  border-radius: 12rpx;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.oc-items {
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid var(--color-line-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.oc-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20rpx;
+  font-size: 28rpx;
+  color: var(--color-text-2);
+}
+.oc-item .qty {
+  color: var(--color-muted);
+  font-size: 24rpx;
+  margin-left: 8rpx;
+  font-variant-numeric: tabular-nums;
+}
+.oc-item .amt {
+  font-variant-numeric: tabular-nums;
+}
+.oc-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 20rpx;
+}
+.oc-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+}
+.oc-total .lbl {
+  font-size: 24rpx;
+  color: var(--color-muted);
+}
+.oc-total .val {
+  font-family: var(--font-num);
+  font-size: 40rpx;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.oc-total .yen {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--color-muted);
+  margin-right: 2rpx;
+}
+.oc-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+.oc-btn {
+  flex: 1;
+  min-height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  padding: 0 16rpx;
+  border-radius: var(--radius-md);
+  border: 2rpx solid transparent;
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.oc-btn--ghost {
+  background: var(--color-surface-2);
+  border-color: var(--color-line);
+  color: var(--color-text);
+}
+.oc-btn--hover {
+  opacity: 0.8;
+}
+.oc-btn--primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-ink);
+  box-shadow: 0 12rpx 36rpx rgba(215, 246, 92, 0.2), inset 0 2rpx 0 rgba(255, 255, 255, 0.4);
+}
+.oc-btn--soft {
+  background: var(--color-primary-soft);
+  border-color: transparent;
+  color: var(--color-primary);
+}
+.order-empty {
+  margin-top: 20rpx;
+  padding: 52rpx 32rpx;
+  border-radius: 40rpx;
+  border: 2rpx dashed var(--color-line);
+  text-align: center;
+  color: var(--color-muted);
+  font-size: 28rpx;
+}

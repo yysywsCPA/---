@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="dsh-design" content="miniprogram 375x812">
+  <meta name="dsh-capsule" content="white">
+  <title>价目表 · 代肝台</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="mp-page">
+    <header class="mp-top">
+      <c-mp-status></c-mp-status>
+      <div class="mp-nav">
+        <span class="mp-nav-title">价目表</span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="hscroll" role="navigation" aria-label="游戏分类" style="padding-top: 8px;">
+        <a class="game-card is-active" href="price.html" aria-current="page">
+          <span class="gc-name">终末地</span>
+          <span class="gc-meta">4 组 · 15 项</span>
+        </a>
+        <a class="game-card" href="price.html?game=wuthering">
+          <span class="gc-name">鸣潮</span>
+          <span class="gc-meta">2 组 · 6 项</span>
+        </a>
+        <a class="game-card" href="price.html?game=starrail">
+          <span class="gc-name">崩铁</span>
+          <span class="gc-meta">2 组 · 5 项</span>
+        </a>
+      </div>
+
+      <div class="price-head">
+        <div class="grow">
+          <h1>终末地</h1>
+          <div class="sub">4 个分组 · 15 个项目 · 12 月 19 日更新</div>
+        </div>
+        <button class="icon-btn" type="button" aria-label="编辑终末地游戏分类" data-toast="编辑游戏分类：终末地">
+          <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg>
+        </button>
+      </div>
+
+      <section class="group is-collapsed" aria-label="托管养护分组">
+        <button class="group-head" type="button" aria-expanded="false">
+          <span class="group-title">托管养护</span>
+          <span class="group-meta">3 项</span>
+          <span class="group-chevron"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></span>
+        </button>
+        <div class="group-body">
+          <div class="price-item">
+            <div class="pi-main">
+              <div class="pi-name">普托</div>
+              <div class="pi-meta">按月 · 每日清体力</div>
+            </div>
+            <div class="pi-price"><span class="yen">¥</span>68<span class="unit">/月</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑普托的提示" data-toast="编辑提示：普托">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg>
+            </button>
+          </div>
+          <div class="price-item">
+            <div class="pi-main">
+              <div class="pi-name">精托</div>
+              <div class="pi-meta">按月 · 清体力 + 日常 + 周常</div>
+            </div>
+            <div class="pi-price"><span class="yen">¥</span>128<span class="unit">/月</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑精托的提示" data-toast="编辑提示：精托">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg>
+            </button>
+          </div>
+          <div class="price-item">
+            <div class="pi-main">
+              <div class="pi-name">全托</div>
+              <div class="pi-meta">按月 · 含活动与养成规划</div>
+            </div>
+            <div class="pi-price"><span class="yen">¥</span>248<span class="unit">/月</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑全托的提示" data-toast="编辑提示：全托">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" data-kind="map" aria-label="地图收集分组">
+        <button class="group-head" type="button" aria-expanded="true">
+          <span class="group-title">地图收集</span>
+          <span class="group-meta" data-group-meta>2 张大地图 · 5 个小地图</span>
+          <span class="group-chevron"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></span>
+        </button>
+        <div class="group-body">
+          <div class="price-item price-item--parent">
+            <button class="pi-toggle" type="button" aria-expanded="true" aria-label="展开或收起四号谷地的小地图">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+            </button>
+            <div class="pi-main">
+              <div class="pi-name">四号谷地<span class="kind-badge">大地图</span></div>
+              <div class="pi-meta"><span data-count>3</span> 个小地图 · 自动合计</div>
+            </div>
+            <div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>90</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑四号谷地的提示" data-toast="编辑提示：四号谷地"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg></button>
+          </div>
+          <div class="sub-list" data-kind="map">
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="四号谷地·主矿区" aria-label="小地图名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="40" aria-label="四号谷地·主矿区 价格"><span class="sub-unit">/张</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除四号谷地·主矿区"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="四号谷地·旧厂区" aria-label="小地图名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="30" aria-label="四号谷地·旧厂区 价格"><span class="sub-unit">/张</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除四号谷地·旧厂区"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="四号谷地·边缘林地" aria-label="小地图名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="20" aria-label="四号谷地·边缘林地 价格"><span class="sub-unit">/张</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除四号谷地·边缘林地"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <button class="add-sub" type="button"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>添加小地图</button>
+          </div>
+          <div class="price-item price-item--parent">
+            <button class="pi-toggle" type="button" aria-expanded="true" aria-label="展开或收起武陵的小地图">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+            </button>
+            <div class="pi-main">
+              <div class="pi-name">武陵<span class="kind-badge">大地图</span></div>
+              <div class="pi-meta"><span data-count>2</span> 个小地图 · 自动合计</div>
+            </div>
+            <div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>60</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑武陵的提示" data-toast="编辑提示：武陵"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg></button>
+          </div>
+          <div class="sub-list" data-kind="map">
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="武陵·外城" aria-label="小地图名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="35" aria-label="武陵·外城 价格"><span class="sub-unit">/张</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除武陵·外城"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="武陵·内城" aria-label="小地图名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="25" aria-label="武陵·内城 价格"><span class="sub-unit">/张</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除武陵·内城"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <button class="add-sub" type="button"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>添加小地图</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" data-kind="task" aria-label="任务分组">
+        <button class="group-head" type="button" aria-expanded="true">
+          <span class="group-title">任务</span>
+          <span class="group-meta" data-group-meta>3 类任务 · 6 个具体任务</span>
+          <span class="group-chevron"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></span>
+        </button>
+        <div class="group-body">
+          <div class="price-item price-item--parent">
+            <button class="pi-toggle" type="button" aria-expanded="true" aria-label="展开或收起主线任务的具体任务">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+            </button>
+            <div class="pi-main">
+              <div class="pi-name">主线任务<span class="kind-badge">任务类型</span></div>
+              <div class="pi-meta"><span data-count>2</span> 个具体任务 · 自动合计</div>
+            </div>
+            <div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>60</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑主线任务的提示" data-toast="编辑提示：主线任务"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg></button>
+          </div>
+          <div class="sub-list" data-kind="task">
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="主线·第一章矿脉" aria-label="具体任务名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="25" aria-label="主线·第一章矿脉 价格"><span class="sub-unit">/个</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除主线·第一章矿脉"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="主线·第二章旧城" aria-label="具体任务名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="35" aria-label="主线·第二章旧城 价格"><span class="sub-unit">/个</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除主线·第二章旧城"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <button class="add-sub" type="button"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>添加具体任务</button>
+          </div>
+          <div class="price-item price-item--parent">
+            <button class="pi-toggle" type="button" aria-expanded="true" aria-label="展开或收起支线任务的具体任务">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+            </button>
+            <div class="pi-main">
+              <div class="pi-name">支线任务<span class="kind-badge">任务类型</span></div>
+              <div class="pi-meta"><span data-count>2</span> 个具体任务 · 自动合计</div>
+            </div>
+            <div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>25</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑支线任务的提示" data-toast="编辑提示：支线任务"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg></button>
+          </div>
+          <div class="sub-list" data-kind="task">
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="支线·失踪的向导" aria-label="具体任务名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="15" aria-label="支线·失踪的向导 价格"><span class="sub-unit">/个</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除支线·失踪的向导"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="支线·矿石样本采集" aria-label="具体任务名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="10" aria-label="支线·矿石样本采集 价格"><span class="sub-unit">/个</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除支线·矿石样本采集"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <button class="add-sub" type="button"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>添加具体任务</button>
+          </div>
+          <div class="price-item price-item--parent">
+            <button class="pi-toggle" type="button" aria-expanded="true" aria-label="展开或收起角色任务的具体任务">
+              <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+            </button>
+            <div class="pi-main">
+              <div class="pi-name">角色任务<span class="kind-badge">任务类型</span></div>
+              <div class="pi-meta"><span data-count>2</span> 个具体任务 · 自动合计</div>
+            </div>
+            <div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>70</span></div>
+            <button class="icon-btn" type="button" aria-label="编辑角色任务的提示" data-toast="编辑提示：角色任务"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg></button>
+          </div>
+          <div class="sub-list" data-kind="task">
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="角色·阿达希尔" aria-label="具体任务名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="35" aria-label="角色·阿达希尔 价格"><span class="sub-unit">/个</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除角色·阿达希尔"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <div class="sub-item">
+              <input class="sub-name" type="text" value="角色·佩丽卡" aria-label="具体任务名称">
+              <div class="sub-price-wrap"><span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="35" aria-label="角色·佩丽卡 价格"><span class="sub-unit">/个</span></div>
+              <button class="icon-btn sub-del" type="button" aria-label="删除角色·佩丽卡"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg></button>
+            </div>
+            <button class="add-sub" type="button"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>添加具体任务</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="group is-collapsed" aria-label="基建分组">
+        <button class="group-head" type="button" aria-expanded="false">
+          <span class="group-title">基建</span>
+          <span class="group-meta">2 项</span>
+          <span class="group-chevron"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></span>
+        </button>
+        <div class="group-body">
+          <div class="price-item">
+            <div class="pi-main"><div class="pi-name">基建毕业蓝图</div><div class="pi-meta">按图 · 需据点升满</div></div>
+            <div class="pi-price pi-price--free">免费</div>
+            <button class="icon-btn" type="button" aria-label="编辑基建毕业蓝图的提示" data-toast="编辑提示：基建毕业蓝图"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-pencil-outline"></use></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <button class="add-group" type="button" data-toast="新增价目分组">
+        <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>新增分组
+      </button>
+
+      <div class="hint">
+        <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-bolt-outline"></use></svg>
+        <span>停用或修改只影响之后新建的订单，历史订单保留保存时的价格快照。</span>
+      </div>
+    </main>
+
+    <c-mp-tabbar active="price"></c-mp-tabbar>
+    <div class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (function () {
+      const toast = document.querySelector('.toast');
+      let timer;
+      function say(text) {
+        toast.textContent = text;
+        toast.classList.add('is-show');
+        clearTimeout(timer);
+        timer = setTimeout(() => toast.classList.remove('is-show'), 1600);
+      }
+      document.querySelectorAll('.group-head').forEach((head) => {
+        head.addEventListener('click', () => {
+          const group = head.closest('.group');
+          const collapsed = group.classList.toggle('is-collapsed');
+          head.setAttribute('aria-expanded', String(!collapsed));
+        });
+      });
+      document.querySelectorAll('[data-toast]').forEach((btn) => {
+        btn.addEventListener('click', () => say(btn.getAttribute('data-toast')));
+      });
+
+      // 子项价格自动合计到父项（大地图 / 任务类型）
+      const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+
+      function updateGroupMeta(group) {
+        const kind = group.dataset.kind;
+        const meta = group.querySelector('[data-group-meta]');
+        if (!kind || !meta) return;
+        const n = group.querySelectorAll('.sub-item').length;
+        meta.textContent = kind === 'map'
+          ? '2 张大地图 · ' + n + ' 个小地图'
+          : '3 类任务 · ' + n + ' 个具体任务';
+      }
+
+      function recalc(list) {
+        const parent = list.previousElementSibling;
+        if (!parent || !parent.classList.contains('price-item--parent')) return;
+        let sum = 0;
+        list.querySelectorAll('.sub-price').forEach((inp) => {
+          sum += Math.max(0, parseFloat(inp.value) || 0);
+        });
+        const sumEl = parent.querySelector('[data-sum]');
+        if (sumEl) sumEl.textContent = fmt(sum);
+        const countEl = parent.querySelector('[data-count]');
+        if (countEl) countEl.textContent = String(list.querySelectorAll('.sub-item').length);
+        const group = list.closest('.group');
+        if (group) updateGroupMeta(group);
+      }
+
+      document.querySelectorAll('.sub-list').forEach(recalc);
+
+      document.addEventListener('click', (e) => {
+        const toggle = e.target.closest('.pi-toggle');
+        if (toggle) {
+          const parent = toggle.closest('.price-item--parent');
+          const list = parent ? parent.nextElementSibling : null;
+          if (list && list.classList.contains('sub-list')) {
+            const open = toggle.getAttribute('aria-expanded') === 'true';
+            toggle.setAttribute('aria-expanded', String(!open));
+            list.hidden = open;
+          }
+          return;
+        }
+
+        const del = e.target.closest('.sub-del');
+        if (del) {
+          const item = del.closest('.sub-item');
+          const list = item ? item.parentElement : null;
+          if (item && list) {
+            const nameInput = item.querySelector('.sub-name');
+            const label = nameInput && nameInput.value.trim() ? nameInput.value.trim() : '子项';
+            item.remove();
+            recalc(list);
+            say('已删除「' + label + '」，合计已更新');
+          }
+          return;
+        }
+
+        const add = e.target.closest('.add-sub');
+        if (add) {
+          const list = add.closest('.sub-list');
+          if (!list) return;
+          const kind = list.dataset.kind === 'map' ? 'map' : 'task';
+          const unit = kind === 'map' ? '张' : '个';
+          const label = kind === 'map' ? '小地图' : '具体任务';
+          const item = document.createElement('div');
+          item.className = 'sub-item';
+          const nameInput = document.createElement('input');
+          nameInput.className = 'sub-name';
+          nameInput.type = 'text';
+          nameInput.value = kind === 'map' ? '新小地图' : '新具体任务';
+          nameInput.setAttribute('aria-label', label + '名称');
+          const wrap = document.createElement('div');
+          wrap.className = 'sub-price-wrap';
+          wrap.innerHTML = '<span class="yen">¥</span><input class="sub-price" type="number" inputmode="decimal" min="0" step="1" value="0" aria-label="' + label + '价格"><span class="sub-unit">/' + unit + '</span>';
+          const delBtn = document.createElement('button');
+          delBtn.className = 'icon-btn sub-del';
+          delBtn.type = 'button';
+          delBtn.setAttribute('aria-label', '删除' + label);
+          delBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>';
+          item.appendChild(nameInput);
+          item.appendChild(wrap);
+          item.appendChild(delBtn);
+          list.insertBefore(item, add);
+          recalc(list);
+          nameInput.focus();
+          nameInput.select();
+          say('已添加' + label + '，填写名称与价格');
+        }
+      });
+
+      document.addEventListener('input', (e) => {
+        if (e.target.classList && e.target.classList.contains('sub-price')) {
+          const list = e.target.closest('.sub-list');
+          if (list) recalc(list);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

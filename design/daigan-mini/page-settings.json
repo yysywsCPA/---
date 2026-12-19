@@ -1,0 +1,47 @@
+{
+  "screens": {
+    "home.html": {
+      "original": {
+        "kind": "miniprogram",
+        "size": "375x812"
+      }
+    },
+    "messages.html": {
+      "original": {
+        "kind": "miniprogram",
+        "size": "375x812"
+      }
+    },
+    "orders.html": {
+      "original": {
+        "kind": "miniprogram",
+        "size": "375x812"
+      }
+    },
+    "price.html": {
+      "original": {
+        "kind": "miniprogram",
+        "size": "375x812"
+      }
+    },
+    "me.html": {
+      "original": {
+        "kind": "miniprogram",
+        "size": "375x812"
+      }
+    },
+    "order-detail.html": {
+      "original": {
+        "kind": "miniprogram",
+        "size": "375x812"
+      }
+    },
+    "order-new.html": {
+      "original": {
+        "kind": "miniprogram",
+        "size": "375x812"
+      }
+    }
+  },
+  "format": "dsh-design-studio/page-settings@1"
+}

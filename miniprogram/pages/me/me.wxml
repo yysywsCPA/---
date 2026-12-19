@@ -1,0 +1,7 @@
+<view class="mp-page">
+  <app-nav title="我的" />
+  <view class="wrap">
+    <view class="placeholder">我的 · 页面制作中</view>
+  </view>
+  <app-toast id="toast" />
+</view>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="dsh-design" content="miniprogram 375x812">
+  <meta name="dsh-capsule" content="white">
+  <title>订单详情 · 代肝台</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="mp-page mp-page--sub">
+    <header class="mp-top">
+      <c-mp-status></c-mp-status>
+      <div class="mp-nav">
+        <a class="mp-back" href="orders.html" data-back aria-label="返回订单列表">
+          <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-left-outline"></use></svg>
+        </a>
+        <span class="mp-nav-title">订单详情</span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="card od-hero" style="margin-top: 4px;">
+        <div class="od-statusrow">
+          <span class="tag tag--todo" id="od-status-tag">待完成</span>
+          <span class="tag tag--muted">终末地</span>
+          <span class="od-id">#20261219-03</span>
+        </div>
+        <h1 class="od-customer">晚风</h1>
+        <div class="od-meta">下单 12 月 19 日 14:20 · 精托 + 主线 <span id="od-done-meta"></span></div>
+      </section>
+
+      <section class="card detail-card" aria-label="订单明细">
+        <div class="card-label">订单明细</div>
+        <div class="line-item">
+          <div>
+            <div class="li-name">精托</div>
+            <div class="li-meta">月度托管 · × 1 月 · 单价 ¥128.00</div>
+          </div>
+          <div class="li-price"><span class="yen">¥</span>128.00</div>
+        </div>
+        <div class="line-item">
+          <div>
+            <div class="li-name">主线任务</div>
+            <div class="li-meta">按进程 · × 1 进程 · 单价 ¥60.00</div>
+          </div>
+          <div class="li-price"><span class="yen">¥</span>60.00</div>
+        </div>
+        <div class="sum-rows">
+          <div class="sum-row"><span>明细合计</span><span class="val">¥188.00</span></div>
+          <div class="sum-row"><span>加急费</span><span class="val">¥0.00</span></div>
+          <div class="sum-row"><span>优惠</span><span class="val">-¥0.00</span></div>
+          <div class="sum-row sum-row--total"><span>实收</span><span class="val"><span class="yen">¥</span>188.00</span></div>
+        </div>
+        <div class="od-tip">
+          <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-bolt-outline"></use></svg>
+          <span>价格快照：保存时的价目，之后修改价目表不影响本单。</span>
+        </div>
+      </section>
+
+      <section class="card detail-card" aria-label="客户备注">
+        <div class="card-label">客户备注</div>
+        <p class="od-note">今晚 10 点前清完体力，主线做到第二章开头。</p>
+      </section>
+    </main>
+
+    <div class="mp-actionbar">
+      <button class="btn btn--ghost" type="button" data-copy>
+        <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-copy-outline"></use></svg>复制摘要
+      </button>
+      <button class="btn btn--primary btn--grow" type="button" id="finish-btn">
+        <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标记完成
+      </button>
+    </div>
+
+    <div class="sheet-mask" id="finish-sheet" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <div class="sheet-title" id="sheet-title">确认标记为已完成？</div>
+        <p class="sheet-desc">完成后记录完成时间 12 月 19 日 20:26，订单移入已完成并计入今日收入。</p>
+        <div class="sheet-actions">
+          <button class="btn btn--ghost" type="button" id="sheet-cancel">再等等</button>
+          <button class="btn btn--primary" type="button" id="sheet-ok">确认完成</button>
+        </div>
+      </div>
+    </div>
+    <div class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (function () {
+      const toast = document.querySelector('.toast');
+      let timer;
+      function say(text) {
+        toast.textContent = text;
+        toast.classList.add('is-show');
+        clearTimeout(timer);
+        timer = setTimeout(() => toast.classList.remove('is-show'), 1700);
+      }
+      const sheet = document.getElementById('finish-sheet');
+      const finishBtn = document.getElementById('finish-btn');
+      const cancel = document.getElementById('sheet-cancel');
+      const ok = document.getElementById('sheet-ok');
+
+      finishBtn.addEventListener('click', () => { sheet.hidden = false; });
+      cancel.addEventListener('click', () => { sheet.hidden = true; });
+      sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
+      ok.addEventListener('click', () => {
+        sheet.hidden = true;
+        const tag = document.getElementById('od-status-tag');
+        tag.className = 'tag tag--done';
+        tag.textContent = '已完成';
+        document.getElementById('od-done-meta').textContent = '· 完成于 20:26';
+        finishBtn.disabled = true;
+        finishBtn.className = 'btn btn--soft btn--grow';
+        finishBtn.textContent = '已完成';
+        say('订单已完成，已计入今日收入');
+      });
+      document.querySelector('[data-copy]').addEventListener('click', () => {
+        say('已复制订单摘要，可直接发给客户');
+      });
+    })();
+  </script>
+</body>
+</html>

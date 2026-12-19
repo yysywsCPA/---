@@ -1,0 +1,37 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/messages/messages",
+    "pages/orders/orders",
+    "pages/price/price",
+    "pages/me/me",
+    "pages/order-detail/order-detail",
+    "pages/order-new/order-new"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "代肝台",
+    "navigationBarBackgroundColor": "#0D0F13",
+    "backgroundColor": "#0D0F13",
+    "backgroundTextStyle": "light",
+    "backgroundColorTop": "#0D0F13",
+    "backgroundColorBottom": "#0D0F13"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#9AA4B7",
+    "selectedColor": "#D7F65C",
+    "backgroundColor": "#10141B",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "首页" },
+      { "pagePath": "pages/messages/messages", "text": "消息" },
+      { "pagePath": "pages/orders/orders", "text": "订单" },
+      { "pagePath": "pages/price/price", "text": "价目" },
+      { "pagePath": "pages/me/me", "text": "我的" }
+    ]
+  },
+  "sitemapLocation": "sitemap.json",
+  "style": "v2"
+}

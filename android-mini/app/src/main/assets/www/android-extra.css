@@ -1,0 +1,17 @@
+/* 安卓 WebView 适配：系统自带状态栏；底部安全区改由 env() 计算 */
+.mp-tabbar {
+  height: calc(50px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.mp-actionbar {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+.sheet {
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+}
+html, body {
+  overscroll-behavior-y: none;
+}
+body {
+  -webkit-touch-callout: none;
+}

@@ -1,0 +1,7 @@
+<view class="mp-page mp-page--sub">
+  <app-nav title="新建订单" back="{{true}}" fallback="/pages/orders/orders" />
+  <view class="wrap">
+    <view class="placeholder">新建订单 · 页面制作中</view>
+  </view>
+  <app-toast id="toast" />
+</view>

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="dsh-design" content="miniprogram 375x812">
+  <meta name="dsh-capsule" content="white">
+  <title>代肝订单 · 代肝台</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="mp-page">
+    <header class="mp-top">
+      <c-mp-status></c-mp-status>
+      <div class="mp-nav">
+        <span class="mp-nav-title">代肝订单</span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="order-toolbar">
+        <div class="grow">
+          <p>共 8 单 · 2 单待完成 · 今日已完成 3 单</p>
+        </div>
+        <a class="btn btn--primary btn--sm" href="order-new.html">
+          <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>新建订单
+        </a>
+      </div>
+
+      <div class="hscroll" role="navigation" aria-label="游戏分类">
+        <a class="game-card is-active" href="orders.html" aria-current="page">
+          <span class="gc-name">全部订单</span>
+          <span class="gc-meta">8 单 · 2 待完成</span>
+        </a>
+        <a class="game-card" href="orders.html?game=endfield">
+          <span class="gc-name">终末地</span>
+          <span class="gc-meta">4 单 · 2 待完成</span>
+        </a>
+        <a class="game-card" href="orders.html?game=wuthering">
+          <span class="gc-name">鸣潮</span>
+          <span class="gc-meta">3 单 · 1 待完成</span>
+        </a>
+        <a class="game-card" href="orders.html?game=none">
+          <span class="gc-name">未分类</span>
+          <span class="gc-meta">1 单 · 待处理</span>
+        </a>
+      </div>
+
+      <div class="seg" role="tablist" aria-label="订单状态筛选">
+        <button class="is-active" type="button" role="tab" aria-selected="true" data-status="all">全部 8</button>
+        <button type="button" role="tab" aria-selected="false" data-status="pending">待完成 2</button>
+        <button type="button" role="tab" aria-selected="false" data-status="done">已完成 6</button>
+      </div>
+
+      <div class="order-list">
+        <article class="order-card" data-status="pending">
+          <a class="oc-link" href="order-detail.html">
+            <div class="oc-top">
+              <span class="avatar avatar--lime">晚</span>
+              <span class="grow">
+                <div class="oc-name">晚风</div>
+                <div class="oc-meta">今天 14:20 <span class="game-badge">终末地</span></div>
+              </span>
+              <span class="tag tag--todo oc-status">待完成</span>
+            </div>
+            <div class="oc-items">
+              <div class="oc-item"><span>精托<span class="qty">× 1 月</span></span><span class="amt">¥128.00</span></div>
+              <div class="oc-item"><span>主线任务<span class="qty">× 1 进程</span></span><span class="amt">¥60.00</span></div>
+            </div>
+            <div class="oc-foot">
+              <span class="oc-total"><span class="lbl">实收</span><span class="val"><span class="yen">¥</span>188.00</span></span>
+            </div>
+          </a>
+          <div class="oc-actions">
+            <button class="btn btn--ghost" type="button" data-copy>复制摘要</button>
+            <button class="btn btn--primary" type="button" data-finish="晚风"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标记完成</button>
+          </div>
+        </article>
+
+        <article class="order-card" data-status="pending">
+          <a class="oc-link" href="order-detail.html">
+            <div class="oc-top">
+              <span class="avatar avatar--amber">小</span>
+              <span class="grow">
+                <div class="oc-name">小鹿</div>
+                <div class="oc-meta">昨天 21:10 <span class="game-badge">终末地</span></div>
+              </span>
+              <span class="tag tag--todo oc-status">待完成</span>
+            </div>
+            <div class="oc-items">
+              <div class="oc-item"><span>四号谷地全收集<span class="qty">× 1 次</span></span><span class="amt">¥90.00</span></div>
+            </div>
+            <div class="oc-foot">
+              <span class="oc-total"><span class="lbl">实收</span><span class="val"><span class="yen">¥</span>90.00</span></span>
+            </div>
+          </a>
+          <div class="oc-actions">
+            <button class="btn btn--ghost" type="button" data-copy>复制摘要</button>
+            <button class="btn btn--primary" type="button" data-finish="小鹿"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标记完成</button>
+          </div>
+        </article>
+
+        <article class="order-card is-done" data-status="done">
+          <a class="oc-link" href="order-detail.html">
+            <div class="oc-top">
+              <span class="avatar avatar--blue">K</span>
+              <span class="grow">
+                <div class="oc-name">Kiko</div>
+                <div class="oc-meta">今天 11:42 <span class="game-badge">鸣潮</span></div>
+              </span>
+              <span class="tag tag--done oc-status">已完成</span>
+            </div>
+            <div class="oc-items">
+              <div class="oc-item"><span>声骸刷取<span class="qty">× 2 套</span></span><span class="amt">¥120.00</span></div>
+            </div>
+            <div class="oc-foot">
+              <span class="oc-total"><span class="lbl">实收</span><span class="val"><span class="yen">¥</span>120.00</span></span>
+            </div>
+          </a>
+          <div class="oc-actions">
+            <button class="btn btn--ghost" type="button" data-copy>复制摘要</button>
+            <a class="btn btn--ghost" href="order-detail.html">查看详情</a>
+          </div>
+        </article>
+
+        <article class="order-card is-done" data-status="done">
+          <a class="oc-link" href="order-detail.html">
+            <div class="oc-top">
+              <span class="avatar avatar--pink">阿</span>
+              <span class="grow">
+                <div class="oc-name">阿彻</div>
+                <div class="oc-meta">今天 09:20 <span class="game-badge">终末地</span></div>
+              </span>
+              <span class="tag tag--done oc-status">已完成</span>
+            </div>
+            <div class="oc-items">
+              <div class="oc-item"><span>角色任务<span class="qty">× 2 个</span></span><span class="amt">¥70.00</span></div>
+            </div>
+            <div class="oc-foot">
+              <span class="oc-total"><span class="lbl">实收</span><span class="val"><span class="yen">¥</span>70.00</span></span>
+            </div>
+          </a>
+          <div class="oc-actions">
+            <button class="btn btn--ghost" type="button" data-copy>复制摘要</button>
+            <a class="btn btn--ghost" href="order-detail.html">查看详情</a>
+          </div>
+        </article>
+      </div>
+      <div class="order-empty" id="order-empty">这个状态下暂时没有订单。</div>
+    </main>
+
+    <c-mp-tabbar active="orders"></c-mp-tabbar>
+    <div class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (function () {
+      const toast = document.querySelector('.toast');
+      let timer;
+      function say(text) {
+        toast.textContent = text;
+        toast.classList.add('is-show');
+        clearTimeout(timer);
+        timer = setTimeout(() => toast.classList.remove('is-show'), 1700);
+      }
+
+      const tabs = Array.from(document.querySelectorAll('.seg button[data-status]'));
+      const cards = Array.from(document.querySelectorAll('.order-card'));
+      const empty = document.getElementById('order-empty');
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          tabs.forEach((t) => {
+            t.classList.toggle('is-active', t === tab);
+            t.setAttribute('aria-selected', String(t === tab));
+          });
+          const status = tab.dataset.status;
+          let shown = 0;
+          cards.forEach((card) => {
+            const ok = status === 'all' || card.dataset.status === status;
+            card.hidden = !ok;
+            if (ok) shown++;
+          });
+          empty.classList.toggle('is-show', shown === 0);
+        });
+      });
+
+      document.querySelectorAll('[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', () => say('已复制订单摘要，可直接发给客户'));
+      });
+
+      document.querySelectorAll('[data-finish]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const card = btn.closest('.order-card');
+          const name = btn.getAttribute('data-finish');
+          card.dataset.status = 'done';
+          card.classList.add('is-done');
+          const tag = card.querySelector('.oc-status');
+          if (tag) { tag.className = 'tag tag--done oc-status'; tag.textContent = '已完成'; }
+          btn.disabled = true;
+          btn.className = 'btn btn--soft';
+          btn.textContent = '已完成';
+          say('已完成「' + name + '」的订单，计入今日收入');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

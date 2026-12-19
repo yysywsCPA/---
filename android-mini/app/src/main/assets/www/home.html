@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>首页 · 代肝台</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="android-extra.css">
+</head>
+<body>
+  <div class="mp-page">
+    <header class="mp-top">
+
+      <div class="mp-nav">
+        <a class="mp-nav-brand" href="home.html"><span class="brand-mark">代</span>代肝台</a>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="home-hello">
+        <h1>晚上好，阿澈</h1>
+        <p>12 月 19 日 周六 · 今天已完成 3 单 · 本机已保存</p>
+      </div>
+
+      <section class="hero" aria-label="今日收入">
+        <div class="hero-label">今日进账 <span class="hero-delta">↑ 18% 较昨日</span></div>
+        <div class="hero-amount"><span class="yen">¥</span>386<span class="frac">.00</span></div>
+        <div class="hero-sub">本周 <b>¥1,284.00</b> · 本月 <b>¥5,620.00</b></div>
+        <div class="bars" role="img" aria-label="近 7 天收入：周一 220 元、周二 180 元、周三 320 元、周四 260 元、周五 390 元、周六 386 元、周日未到">
+          <div class="bar-col"><div class="bar-track"><span class="bar" style="--h:56%"></span></div><span class="bar-label">一</span></div>
+          <div class="bar-col"><div class="bar-track"><span class="bar" style="--h:46%"></span></div><span class="bar-label">二</span></div>
+          <div class="bar-col"><div class="bar-track"><span class="bar" style="--h:82%"></span></div><span class="bar-label">三</span></div>
+          <div class="bar-col"><div class="bar-track"><span class="bar" style="--h:67%"></span></div><span class="bar-label">四</span></div>
+          <div class="bar-col"><div class="bar-track"><span class="bar" style="--h:100%"></span></div><span class="bar-label">五</span></div>
+          <div class="bar-col is-today"><div class="bar-track"><span class="bar bar--today" style="--h:97%"></span></div><span class="bar-label">六</span></div>
+          <div class="bar-col"><div class="bar-track"><span class="bar-placeholder"></span></div><span class="bar-label">日</span></div>
+        </div>
+      </section>
+
+      <div class="quick-grid">
+        <a class="quick" href="orders.html">
+          <span class="quick-ic"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-clipboard-outline"></use></svg></span>
+          <span><span class="quick-num">2<small>单</small></span><div class="quick-label">待完成订单</div></span>
+        </a>
+        <a class="quick" href="messages.html">
+          <span class="quick-ic quick-ic--amber"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-message-outline"></use></svg></span>
+          <span><span class="quick-num">3<small>条</small></span><div class="quick-label">待处理消息</div></span>
+        </a>
+      </div>
+
+      <div class="sec">
+        <h2>待完成订单</h2>
+        <a class="sec-link" href="orders.html">全部订单<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg></a>
+      </div>
+      <section class="card mini-list" aria-label="待完成订单">
+        <div class="mini-order">
+          <a class="mini-link" href="order-detail.html">
+            <span class="avatar avatar--lime">晚</span>
+            <span class="mo-main">
+              <div class="mo-title">晚风 · 精托 + 主线</div>
+              <div class="mo-sub">终末地 · 今天 14:20</div>
+            </span>
+            <span class="mo-side"><div class="mo-price"><span class="yen">¥</span>188.00</div></span>
+          </a>
+          <button class="mo-check" type="button" aria-label="标记晚风的订单完成" data-complete="晚风">
+            <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>
+          </button>
+        </div>
+        <div class="mini-order">
+          <a class="mini-link" href="order-detail.html">
+            <span class="avatar avatar--amber">小</span>
+            <span class="mo-main">
+              <div class="mo-title">小鹿 · 四号谷地全收集</div>
+              <div class="mo-sub">终末地 · 昨天 21:10</div>
+            </span>
+            <span class="mo-side"><div class="mo-price"><span class="yen">¥</span>90.00</div></span>
+          </a>
+          <button class="mo-check" type="button" aria-label="标记小鹿的订单完成" data-complete="小鹿">
+            <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>
+          </button>
+        </div>
+      </section>
+
+      <div class="sec">
+        <h2>最新消息</h2>
+        <a class="sec-link" href="messages.html">消息聚合<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg></a>
+      </div>
+      <section class="card mini-list" aria-label="最新消息">
+        <a class="mini-msg" href="messages.html">
+          <span class="plat-dot dot-xianyu"></span>
+          <span class="mm-main">
+            <span class="mm-top"><span class="mm-sender">晚风</span><span class="tag tag--unread">未读</span><span class="tag tag--todo">待处理</span></span>
+            <div class="mm-text">闲鱼 · 终末地精托还接吗？今晚能开始吗？</div>
+          </span>
+          <span class="mm-dot" aria-hidden="true"></span>
+          <span class="mm-time">14:18</span>
+        </a>
+        <a class="mini-msg" href="messages.html">
+          <span class="plat-dot dot-bili"></span>
+          <span class="mm-main">
+            <span class="mm-top"><span class="mm-sender">阿彻</span><span class="tag tag--todo">待处理</span></span>
+            <div class="mm-text">B站 · 问鸣潮声骸代刷，想刷两套</div>
+          </span>
+          <span class="mm-time">12:40</span>
+        </a>
+      </section>
+    </main>
+
+    <nav class="mp-tabbar" data-active="home" aria-label="主导航">
+  <a class="mp-tab mp-tab-home" href="home.html" aria-label="首页">
+    <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-home-outline"></use></svg>
+    <span>首页</span>
+  </a>
+  <a class="mp-tab mp-tab-messages" href="messages.html" aria-label="消息，2 条未读">
+    <span class="mp-tab-ic">
+      <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-message-outline"></use></svg>
+      <span class="mp-tab-badge">2</span>
+    </span>
+    <span>消息</span>
+  </a>
+  <a class="mp-tab mp-tab-orders" href="orders.html" aria-label="订单，2 单待完成">
+    <span class="mp-tab-ic">
+      <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-clipboard-outline"></use></svg>
+      <span class="mp-tab-badge">2</span>
+    </span>
+    <span>订单</span>
+  </a>
+  <a class="mp-tab mp-tab-price" href="price.html" aria-label="价目表">
+    <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-tag-outline"></use></svg>
+    <span>价目</span>
+  </a>
+  <a class="mp-tab mp-tab-me" href="me.html" aria-label="我的">
+    <svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-user-outline"></use></svg>
+    <span>我的</span>
+  </a>
+</nav>
+    <div class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (function () {
+      const toast = document.querySelector('.toast');
+      let timer;
+      document.querySelectorAll('[data-complete]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const name = btn.getAttribute('data-complete');
+          btn.disabled = true;
+          btn.style.color = 'var(--color-success)';
+          btn.style.borderColor = 'color-mix(in oklab, var(--color-success) 45%, transparent)';
+          btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>';
+          toast.textContent = '已完成「' + name + '」的订单，计入今日收入';
+          toast.classList.add('is-show');
+          clearTimeout(timer);
+          timer = setTimeout(() => toast.classList.remove('is-show'), 1800);
+        });
+      });
+    })();
+  </script>
+  <script src="android.js"></script>
+</body>
+</html>

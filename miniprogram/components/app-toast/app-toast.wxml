@@ -1,0 +1,1 @@
+<view class="toast {{show ? 'is-show' : ''}}" role="status" aria-live="polite">{{text}}</view>

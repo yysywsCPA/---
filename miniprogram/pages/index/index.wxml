@@ -1,0 +1,121 @@
+<view class="mp-page">
+  <app-nav brand="代肝台" />
+
+  <view class="wrap">
+    <view class="home-hello">
+      <view class="home-title">晚上好，阿澈</view>
+      <view class="home-sub">12 月 19 日 周六 · 今天已完成 3 单 · 本机已保存</view>
+    </view>
+
+    <view class="hero" aria-label="今日收入">
+      <view class="hero-glow"></view>
+      <view class="hero-dots"></view>
+      <view class="hero-inner">
+        <view class="hero-label">
+          <text>今日进账</text>
+          <view class="hero-delta">↑ 18% 较昨日</view>
+        </view>
+        <view class="hero-amount">
+          <text class="yen">¥</text>
+          <text>386</text>
+          <text class="frac">.00</text>
+        </view>
+        <view class="hero-sub">本周 <text class="hero-sub-b">¥1,284.00</text> · 本月 <text class="hero-sub-b">¥5,620.00</text></view>
+        <view class="bars" aria-role="img" aria-label="近 7 天收入：周一 220 元、周二 180 元、周三 320 元、周四 260 元、周五 390 元、周六 386 元、周日未到">
+          <view class="bar-col" wx:for="{{bars}}" wx:key="label">
+            <view class="bar-track">
+              <view wx:if="{{item.h > 0}}" class="bar {{item.today ? 'bar--today' : ''}}" style="height:{{item.h}}%;"></view>
+              <view wx:else class="bar-placeholder"></view>
+            </view>
+            <text class="bar-label {{item.today ? 'bar-label--today' : ''}}">{{item.label}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="quick-grid">
+      <view class="quick" hover-class="is-pressed" hover-stay-time="80" bindtap="goOrders">
+        <view class="quick-ic">
+          <app-icon name="clipboard" size="{{38}}" tone="lime" />
+        </view>
+        <view>
+          <view class="quick-num">2<text class="quick-unit">单</text></view>
+          <view class="quick-label">待完成订单</view>
+        </view>
+      </view>
+      <view class="quick" hover-class="is-pressed" hover-stay-time="80" bindtap="goMessages">
+        <view class="quick-ic quick-ic--amber">
+          <app-icon name="message" size="{{38}}" tone="accent" />
+        </view>
+        <view>
+          <view class="quick-num">3<text class="quick-unit">条</text></view>
+          <view class="quick-label">待处理消息</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="sec">
+      <view class="sec-title">待完成订单</view>
+      <view class="sec-link" hover-class="row-hover" bindtap="goOrders">
+        <text>全部订单</text>
+        <app-icon name="chevron-right" size="{{30}}" tone="muted" />
+      </view>
+    </view>
+    <view class="card mini-list" aria-label="待完成订单">
+      <view class="mini-order {{index === 0 ? 'mini-order--first' : ''}}" wx:for="{{pendingOrders}}" wx:key="id">
+        <view class="mini-link" hover-class="row-hover" bindtap="goOrderDetail">
+          <view class="avatar avatar--{{item.avatarTone}}">{{item.avatar}}</view>
+          <view class="mo-main">
+            <view class="mo-title">{{item.title}}</view>
+            <view class="mo-sub">{{item.sub}}</view>
+          </view>
+          <view class="mo-side">
+            <view class="mo-price"><text class="yen">¥</text>{{item.price}}</view>
+          </view>
+        </view>
+        <view
+          class="mo-check {{item.done ? 'mo-check--done' : ''}}"
+          hover-class="is-pressed-sm"
+          hover-stay-time="80"
+          data-index="{{index}}"
+          bindtap="completeOrder"
+          aria-role="button"
+          aria-label="标记{{item.name}}的订单完成"
+        >
+          <app-icon name="check" size="{{38}}" tone="{{item.done ? 'success' : 'lime'}}" />
+        </view>
+      </view>
+    </view>
+
+    <view class="sec">
+      <view class="sec-title">最新消息</view>
+      <view class="sec-link" hover-class="row-hover" bindtap="goMessages">
+        <text>消息聚合</text>
+        <app-icon name="chevron-right" size="{{30}}" tone="muted" />
+      </view>
+    </view>
+    <view class="card mini-list" aria-label="最新消息">
+      <view
+        class="mini-msg {{index === 0 ? 'mini-msg--first' : ''}}"
+        wx:for="{{messages}}"
+        wx:key="id"
+        hover-class="row-hover"
+        bindtap="goMessages"
+      >
+        <view class="plat-dot dot-{{item.dot}}"></view>
+        <view class="mm-main">
+          <view class="mm-top">
+            <text class="mm-sender">{{item.sender}}</text>
+            <view wx:if="{{item.unread}}" class="tag tag--unread">未读</view>
+            <view wx:if="{{item.todo}}" class="tag tag--todo">待处理</view>
+          </view>
+          <view class="mm-text">{{item.text}}</view>
+        </view>
+        <view wx:if="{{item.unread}}" class="mm-dot"></view>
+        <text class="mm-time">{{item.time}}</text>
+      </view>
+    </view>
+  </view>
+
+  <app-toast id="toast" />
+</view>

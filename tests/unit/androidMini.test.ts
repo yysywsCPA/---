@@ -1,0 +1,105 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = process.cwd();
+const WWW = path.join(ROOT, 'android-mini', 'app', 'src', 'main', 'assets', 'www');
+const ANDROID_MAIN = path.join(ROOT, 'android-mini', 'app', 'src', 'main');
+
+const TAB_SCREENS: Array<[string, string]> = [
+  ['home.html', 'home'],
+  ['messages.html', 'messages'],
+  ['orders.html', 'orders'],
+  ['price.html', 'price'],
+  ['me.html', 'me'],
+];
+const SUB_SCREENS = ['order-detail.html', 'order-new.html'];
+const ALL_SCREENS = ['home.html', 'messages.html', 'orders.html', 'price.html', 'me.html', 'order-detail.html', 'order-new.html'];
+
+function readScreen(name: string): string {
+  return fs.readFileSync(path.join(WWW, name), 'utf8');
+}
+
+describe('Android mini app (小程序 7 屏 WebView 包)', () => {
+  it('packages all 7 screens plus shared assets into assets/www', () => {
+    for (const name of ALL_SCREENS) {
+      expect(fs.existsSync(path.join(WWW, name)), name).toBe(true);
+    }
+    expect(fs.existsSync(path.join(WWW, 'index.html'))).toBe(true);
+    for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android.js']) {
+      expect(fs.existsSync(path.join(WWW, asset)), asset).toBe(true);
+    }
+    // index.html is a copy of the home screen
+    expect(fs.readFileSync(path.join(WWW, 'index.html'), 'utf8')).toBe(readScreen('home.html'));
+  });
+
+  it('expands the mini-program components: no <c-mp-*> left, fake status bar removed, android tweaks injected', () => {
+    for (const name of ALL_SCREENS) {
+      const html = readScreen(name);
+      expect(html, name).not.toMatch(/<c-mp-/);
+      expect(html, name).not.toContain('{{');
+      expect(html, name).not.toContain('mp-status');
+      expect(html, name).not.toContain('name="dsh-');
+      expect(html, name).toContain('<link rel="stylesheet" href="android-extra.css">');
+      expect(html, name).toContain('<script src="android.js"></script>');
+      expect(html, name).toContain('class="mp-nav"');
+    }
+  });
+
+  it('tab screens render the 5-item tab bar with the right active tab; sub screens keep back buttons without tab bar', () => {
+    for (const [name, active] of TAB_SCREENS) {
+      const html = readScreen(name);
+      expect(html, name).toContain(`<nav class="mp-tabbar" data-active="${active}"`);
+      for (const cls of ['mp-tab-home', 'mp-tab-messages', 'mp-tab-orders', 'mp-tab-price', 'mp-tab-me']) {
+        expect(html, `${name} ${cls}`).toContain(cls);
+      }
+      expect(html, name).toContain('href="home.html"');
+      expect(html, name).toContain('href="messages.html"');
+      expect(html, name).toContain('href="orders.html"');
+      expect(html, name).toContain('href="price.html"');
+      expect(html, name).toContain('href="me.html"');
+    }
+    for (const name of SUB_SCREENS) {
+      const html = readScreen(name);
+      expect(html, name).not.toContain('class="mp-tabbar"');
+      expect(html, name).toContain('data-back');
+    }
+  });
+
+  it('keeps each screen’s interactive features (price sub-items, order picker, message groups, order filters)', () => {
+    const price = readScreen('price.html');
+    expect(price).toContain('class="sub-list"');
+    expect(price).toContain('data-sum');
+    expect(price).toContain('add-sub');
+
+    const orderNew = readScreen('order-new.html');
+    expect(orderNew).toContain('id="picker-sheet"');
+    expect(orderNew).toContain('id="pk-total"');
+    expect(orderNew).toContain('id="f-subtotal"');
+
+    const messages = readScreen('messages.html');
+    expect(messages).toContain('class="msg-group"');
+    expect(messages).toContain('data-filter="unread"');
+    expect(messages).toContain('data-act="read"');
+
+    const orders = readScreen('orders.html');
+    expect(orders).toContain('class="game-card');
+    expect(orders).toContain('class="order-card');
+    expect(orders).toContain('data-status="pending"');
+  });
+
+  it('ships an Android shell that loads www/home.html and is configured for 代肝台 in portrait', () => {
+    const manifest = fs.readFileSync(path.join(ANDROID_MAIN, 'AndroidManifest.xml'), 'utf8');
+    expect(manifest).toContain('package="com.gamebackend.daigan"');
+    expect(manifest).toContain('android:screenOrientation="portrait"');
+    expect(manifest).toContain('android:minSdkVersion="29"');
+    expect(manifest).toContain('android:targetSdkVersion="34"');
+    const strings = fs.readFileSync(path.join(ANDROID_MAIN, 'res', 'values', 'strings.xml'), 'utf8');
+    expect(strings).toContain('代肝台');
+    const activity = fs.readFileSync(path.join(ANDROID_MAIN, 'java', 'com', 'gamebackend', 'daigan', 'MainActivity.java'), 'utf8');
+    expect(activity).toContain('/www/home.html');
+    expect(activity).toContain('shouldInterceptRequest');
+    expect(activity).toContain('canGoBack');
+    expect(fs.existsSync(path.join(ROOT, 'scripts', 'build-android-mini.mjs'))).toBe(true);
+  });
+});

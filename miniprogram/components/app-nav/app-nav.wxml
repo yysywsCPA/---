@@ -1,0 +1,15 @@
+<view class="nav-wrap">
+  <view class="nav-fixed" style="padding-top:{{statusBarHeight}}px;">
+    <view class="nav-bar" style="height:{{navHeight}}px;padding-right:{{rightPad}}px;">
+      <view wx:if="{{back}}" class="nav-back" hover-class="nav-back--hover" bindtap="onBack">
+        <app-icon name="chevron-left" size="{{48}}" tone="text" />
+      </view>
+      <view wx:if="{{brand}}" class="nav-brand">
+        <view class="brand-mark">代</view>
+        <text class="brand-text">{{brand}}</text>
+      </view>
+      <view wx:if="{{title}}" class="nav-title">{{title}}</view>
+    </view>
+  </view>
+  <view class="nav-spacer" style="height:{{totalHeight}}px;"></view>
+</view>
