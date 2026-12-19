@@ -18,6 +18,7 @@ import { Icon } from '@/components/icons';
 import {
   EMPTY_MESSAGE_FILTER,
   filterMessages,
+  groupMessagesByPlatform,
   messageExcerpt,
   messageTitle,
   type MessageFilter,
@@ -50,6 +51,7 @@ export function MessagesPage() {
   const [autoReadOpen, setAutoReadOpen] = useState(false);
   const [platformForm, setPlatformForm] = useState<{ open: boolean; platform: Platform | null }>({ open: false, platform: null });
   const [editMessage, setEditMessage] = useState<Message | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   const focusParam = searchParams.get('focus');
   const platformParam = searchParams.get('platform');
@@ -107,6 +109,7 @@ export function MessagesPage() {
   }, [manageParam]);
 
   const filtered = useMemo(() => filterMessages(messages, filter), [messages, filter]);
+  const grouped = useMemo(() => groupMessagesByPlatform(filtered, platforms), [filtered, platforms]);
   const panelPlatform = platforms.find((p) => p.id === panelPlatformId) ?? null;
   const selectedMessage = messages.find((m) => m.id === selectedId) ?? null;
   const enabledPlatforms = platforms.filter((p) => p.enabled);
@@ -148,6 +151,7 @@ export function MessagesPage() {
   };
 
   const clearFilters = () => setFilter({ ...EMPTY_MESSAGE_FILTER });
+  const toggleGroup = (key: string) => setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
   return (
     <>
@@ -307,53 +311,79 @@ export function MessagesPage() {
               actions={<Button onClick={clearFilters}>清空筛选</Button>}
             />
           ) : (
-            <div className="msg-list">
-              {filtered.map((m) => (
-                <div
-                  key={m.id}
-                  id={`msg-row-${m.id}`}
-                  className={`msg-row ${!m.read ? 'unread' : ''} ${selectedId === m.id ? 'selected' : ''}`}
-                >
-                  <button type="button" className="msg-row-main" onClick={() => setSelectedId(m.id)}>
-                    <div className="msg-row-top">
-                      {!m.read && <span className="unread-dot" aria-label="未读" />}
-                      {m.pinned && <Icon name="pin" size={13} className="pin-icon" />}
-                      <span className="msg-platform">{m.platformNameSnapshot || '未知平台'}</span>
-                      <span className="msg-title">{messageTitle(m)}</span>
-                    </div>
-                    <div className="msg-excerpt">{messageExcerpt(m)}</div>
-                    <div className="msg-meta">
-                      <span>{formatDateTime(m.receivedAt)}</span>
-                      <span>·</span>
-                      <span>{SOURCE_LABEL[m.sourceType]}</span>
-                      {m.handled ? <Badge tone="green">已处理</Badge> : <Badge tone="amber">待处理</Badge>}
-                      {m.pinned && <Badge tone="violet">置顶</Badge>}
-                      {!m.read && <Badge tone="blue">未读</Badge>}
-                    </div>
-                  </button>
-                  <div className="msg-row-actions">
-                    <IconButton
-                      icon="pin"
-                      label={m.pinned ? '取消置顶' : '置顶'}
-                      tone={m.pinned ? 'primary' : 'default'}
-                      onClick={() => toggleMessagePin(m.id)}
-                    />
-                    <IconButton
-                      icon="eye"
-                      label={m.read ? '标为未读' : '标为已读'}
-                      onClick={() => handleMarkRead(m)}
-                    />
-                    <IconButton
-                      icon="check"
-                      label={m.handled ? '标为待处理' : '标为已处理'}
-                      tone={m.handled ? 'primary' : 'default'}
-                      onClick={() => handleMarkHandled(m)}
-                    />
-                    <IconButton icon="external" label="跳转原平台" onClick={() => jumpPlatform(m)} />
-                    <IconButton icon="trash" label="删除消息" tone="danger" onClick={() => handleDelete(m)} />
-                  </div>
-                </div>
-              ))}
+            <div className="msg-list msg-groups">
+              {grouped.map((g) => {
+                const collapsed = !!collapsedGroups[g.key];
+                return (
+                  <section key={g.key} className={`msg-group ${collapsed ? 'collapsed' : ''}`} data-testid="msg-group">
+                    <button
+                      type="button"
+                      className="msg-group-head"
+                      aria-expanded={!collapsed}
+                      aria-label={`${collapsed ? '展开' : '收起'}平台分组 ${g.name}`}
+                      onClick={() => toggleGroup(g.key)}
+                    >
+                      <span className="msg-group-arrow">
+                        <Icon name={collapsed ? 'chevronRight' : 'down'} size={15} />
+                      </span>
+                      <span className="msg-group-name">{g.name}</span>
+                      <span className="msg-group-count">{g.total} 条</span>
+                      {g.unread > 0 && <Badge tone="blue">{g.unread} 未读</Badge>}
+                      {g.pending > 0 && <Badge tone="amber">{g.pending} 待处理</Badge>}
+                    </button>
+                    {!collapsed && (
+                      <div className="msg-group-list">
+                        {g.messages.map((m) => (
+                          <div
+                            key={m.id}
+                            id={`msg-row-${m.id}`}
+                            className={`msg-row ${!m.read ? 'unread' : ''} ${selectedId === m.id ? 'selected' : ''}`}
+                          >
+                            <button type="button" className="msg-row-main" onClick={() => setSelectedId(m.id)}>
+                              <div className="msg-row-top">
+                                {!m.read && <span className="unread-dot" aria-label="未读" />}
+                                {m.pinned && <Icon name="pin" size={13} className="pin-icon" />}
+                                <span className="msg-platform">{m.platformNameSnapshot || '未知平台'}</span>
+                                <span className="msg-title">{messageTitle(m)}</span>
+                              </div>
+                              <div className="msg-excerpt">{messageExcerpt(m)}</div>
+                              <div className="msg-meta">
+                                <span>{formatDateTime(m.receivedAt)}</span>
+                                <span>·</span>
+                                <span>{SOURCE_LABEL[m.sourceType]}</span>
+                                {m.handled ? <Badge tone="green">已处理</Badge> : <Badge tone="amber">待处理</Badge>}
+                                {m.pinned && <Badge tone="violet">置顶</Badge>}
+                                {!m.read && <Badge tone="blue">未读</Badge>}
+                              </div>
+                            </button>
+                            <div className="msg-row-actions">
+                              <IconButton
+                                icon="pin"
+                                label={m.pinned ? '取消置顶' : '置顶'}
+                                tone={m.pinned ? 'primary' : 'default'}
+                                onClick={() => toggleMessagePin(m.id)}
+                              />
+                              <IconButton
+                                icon="eye"
+                                label={m.read ? '标为未读' : '标为已读'}
+                                onClick={() => handleMarkRead(m)}
+                              />
+                              <IconButton
+                                icon="check"
+                                label={m.handled ? '标为待处理' : '标为已处理'}
+                                tone={m.handled ? 'primary' : 'default'}
+                                onClick={() => handleMarkHandled(m)}
+                              />
+                              <IconButton icon="external" label="跳转原平台" onClick={() => jumpPlatform(m)} />
+                              <IconButton icon="trash" label="删除消息" tone="danger" onClick={() => handleDelete(m)} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
           )}
         </GlassCard>

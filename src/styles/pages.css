@@ -2288,6 +2288,68 @@
   gap: 6px;
 }
 
+.msg-groups {
+  gap: 10px;
+}
+
+.msg-group {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+}
+
+.msg-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.msg-group-head:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.msg-group.collapsed .msg-group-head {
+  border-radius: 16px;
+}
+
+.msg-group-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-strong);
+  flex-shrink: 0;
+}
+
+.msg-group-name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.msg-group-count {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+  margin-right: 2px;
+}
+
+.msg-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid rgba(30, 45, 80, 0.06);
+}
+
 .msg-row {
   display: flex;
   align-items: center;

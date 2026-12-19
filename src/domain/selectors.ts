@@ -1,4 +1,4 @@
-import type { AppData, ID, Message, MessageSource, Order, OrderStatus } from '@/data/types';
+import type { AppData, ID, Message, MessageSource, Order, OrderStatus, Platform } from '@/data/types';
 import { dateEndMs, dateStartMs } from '@/lib/date';
 
 export interface MessageFilter {
@@ -53,6 +53,69 @@ export function getHomeMessages(messages: Message[]): Message[] {
   return messages
     .filter((m) => !m.read || !m.handled)
     .sort((a, b) => byTimeDesc(a, b) || a.id.localeCompare(b.id));
+}
+
+export interface MessagePlatformGroup {
+  key: string;
+  platformId: ID | null;
+  name: string;
+  messages: Message[];
+  total: number;
+  unread: number;
+  pending: number;
+}
+
+/**
+ * Group messages by platform while preserving the incoming message order within each group.
+ * Existing platforms keep the platform list order; messages whose platform was deleted fall into
+ * an "unknown" group named by their saved platform snapshot.
+ */
+export function groupMessagesByPlatform(messages: Message[], platforms: Platform[]): MessagePlatformGroup[] {
+  const platformIds = new Set(platforms.map((p) => p.id));
+  const buckets = new Map<string, { platformId: ID | null; name: string; list: Message[] }>();
+  for (const m of messages) {
+    let key: string;
+    let platformId: ID | null = null;
+    let name: string;
+    if (m.platformId && platformIds.has(m.platformId)) {
+      const platform = platforms.find((p) => p.id === m.platformId)!;
+      key = `platform:${platform.id}`;
+      platformId = platform.id;
+      name = platform.name;
+    } else {
+      const snapshot = m.platformNameSnapshot?.trim() || '未知平台';
+      key = `unknown:${snapshot}`;
+      name = snapshot;
+    }
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { platformId, name, list: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.list.push(m);
+  }
+  const groups: MessagePlatformGroup[] = [];
+  for (const p of platforms) {
+    const bucket = buckets.get(`platform:${p.id}`);
+    if (bucket) groups.push(makeGroup(`platform:${p.id}`, bucket.platformId, bucket.name, bucket.list));
+  }
+  const unknown = [...buckets.entries()].filter(([key]) => key.startsWith('unknown:')).sort(([a], [b]) => a.localeCompare(b, 'zh-CN'));
+  for (const [key, bucket] of unknown) {
+    groups.push(makeGroup(key, null, bucket.name, bucket.list));
+  }
+  return groups;
+}
+
+function makeGroup(key: string, platformId: ID | null, name: string, messages: Message[]): MessagePlatformGroup {
+  return {
+    key,
+    platformId,
+    name,
+    messages,
+    total: messages.length,
+    unread: messages.filter((m) => !m.read).length,
+    pending: messages.filter((m) => !m.handled).length,
+  };
 }
 
 export interface OrderFilter {

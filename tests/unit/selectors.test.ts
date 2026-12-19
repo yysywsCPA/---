@@ -9,6 +9,7 @@ import {
   getDataStats,
   getHomeMessages,
   getPendingOrders,
+  groupMessagesByPlatform,
   messageTitle,
   ordersExcerpt,
 } from '@/domain/selectors';
@@ -60,6 +61,31 @@ describe('message selectors', () => {
   it('messageTitle falls back to content first line', () => {
     expect(messageTitle(msg({ title: '  ', content: '\n 第一行内容\n第二行' }))).toBe('第一行内容');
     expect(messageTitle(msg({ title: '', content: '' }))).toBe('（无标题）');
+  });
+
+  it('groups messages by existing platform in platform order and keeps deleted platforms in snapshot groups', () => {
+    const platforms = buildSeed().platforms; // B站, 闲鱼, 小黑盒
+    const [bili, xianyu] = platforms;
+    const list: Message[] = [
+      msg({ id: 'm1', platformId: bili.id, platformNameSnapshot: 'B站', title: 'B1' }),
+      msg({ id: 'm2', platformId: xianyu.id, platformNameSnapshot: '闲鱼', title: 'X1', read: true, handled: true }),
+      msg({ id: 'm3', platformId: xianyu.id, platformNameSnapshot: '闲鱼', title: 'X2' }),
+      msg({ id: 'm4', platformId: null, platformNameSnapshot: 'B站', title: '已删除平台消息' }),
+      msg({ id: 'm5', platformId: 'deleted-id', platformNameSnapshot: '旧平台', title: '旧平台消息' }),
+    ];
+    const groups = groupMessagesByPlatform(list, platforms);
+    expect(groups.map((g) => g.name)).toEqual(['B站', '闲鱼', '旧平台', 'B站']);
+    expect(groups.map((g) => g.key)).toEqual(['platform:' + bili.id, 'platform:' + xianyu.id, 'unknown:旧平台', 'unknown:B站']);
+    expect(groups[0]).toMatchObject({ platformId: bili.id, total: 1, unread: 1, pending: 1 });
+    expect(groups[0].messages.map((m) => m.id)).toEqual(['m1']);
+    expect(groups[1]).toMatchObject({ platformId: xianyu.id, total: 2, unread: 1, pending: 1 });
+    expect(groups[1].messages.map((m) => m.id)).toEqual(['m2', 'm3']);
+    expect(groups[2]).toMatchObject({ platformId: null, total: 1, unread: 1, pending: 1 });
+    expect(groups[2].messages[0].id).toBe('m5');
+    expect(groups[3]).toMatchObject({ platformId: null, total: 1 });
+    expect(groups[3].messages[0].id).toBe('m4');
+    expect(groups.some((g) => g.name === '小黑盒')).toBe(false);
+    expect(groupMessagesByPlatform([], platforms)).toEqual([]);
   });
 });
 
