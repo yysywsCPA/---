@@ -4,6 +4,16 @@ import type { AppData } from './types';
 export const centsSchema = z.number().int().min(0);
 const iso = z.string().min(1);
 
+export const readerConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  listUrl: z.string().default(''),
+  itemSelector: z.string().default(''),
+  titleSelector: z.string().default(''),
+  contentSelector: z.string().default(''),
+  linkSelector: z.string().default(''),
+  timeSelector: z.string().default(''),
+});
+
 export const platformSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -12,6 +22,7 @@ export const platformSchema = z.object({
   enabled: z.boolean(),
   note: z.string(),
   presetKey: z.enum(['bilibili', 'xianyu', 'xiaoheihe', 'custom']).optional(),
+  reader: readerConfigSchema.optional(),
   createdAt: iso,
   updatedAt: iso,
 });

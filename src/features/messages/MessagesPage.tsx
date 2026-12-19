@@ -28,6 +28,7 @@ import { EmbeddedWebPanel } from './EmbeddedWebPanel';
 import { MessageDetailDrawer } from './MessageDetailDrawer';
 import { MessageFormModal } from './MessageFormModal';
 import { PlatformFormModal, PlatformManagerDrawer } from './PlatformModals';
+import { AutoReadModal } from './AutoReadModal';
 
 const SOURCE_LABEL: Record<MessageSource, string> = { web: '网页读取', manual: '手动录入', paste: '粘贴' };
 const MODE_LABEL: Record<Platform['openMode'], string> = { embed: 'App 内网页', external: '新标签', manual: '仅手动' };
@@ -46,6 +47,7 @@ export function MessagesPage() {
   const [panelPlatformId, setPanelPlatformId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
+  const [autoReadOpen, setAutoReadOpen] = useState(false);
   const [platformForm, setPlatformForm] = useState<{ open: boolean; platform: Platform | null }>({ open: false, platform: null });
   const [editMessage, setEditMessage] = useState<Message | null>(null);
 
@@ -155,6 +157,9 @@ export function MessagesPage() {
           <p className="page-desc">统一管理各平台网页入口、消息收件箱和手动补录。第一版不自动抓取所有平台后台消息，读不到时请手动录入。</p>
         </div>
         <div className="page-head-actions">
+          <Button icon="refresh" onClick={() => setAutoReadOpen(true)}>
+            自动读取通知
+          </Button>
           <Button icon="globe" onClick={() => setManagerOpen(true)}>
             管理平台
           </Button>
@@ -357,6 +362,11 @@ export function MessagesPage() {
       </div>
 
       <PlatformManagerDrawer open={managerOpen} onClose={() => setManagerOpen(false)} />
+      <AutoReadModal
+        open={autoReadOpen}
+        onClose={() => setAutoReadOpen(false)}
+        onManage={() => setManagerOpen(true)}
+      />
       <PlatformFormModal
         open={platformForm.open}
         platform={platformForm.platform}

@@ -1500,6 +1500,99 @@
   flex: 1;
 }
 
+/* Auto reader config / modal */
+.reader-config-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(232, 238, 255, 0.42);
+  border: 1px solid rgba(53, 96, 240, 0.16);
+}
+
+.reader-config-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.reader-config-title {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.reader-advanced summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  padding: 2px 0;
+  user-select: none;
+}
+
+.reader-advanced[open] summary {
+  margin-bottom: 8px;
+}
+
+.autoread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.autoread-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(30, 45, 80, 0.09);
+}
+
+.autoread-name {
+  font-size: 14.5px;
+}
+
+.autoread-url {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.autoread-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.autoread-status {
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.autoread-status-ok {
+  color: var(--success-text);
+  background: var(--green-soft);
+}
+
+.autoread-status-error {
+  color: var(--danger-text);
+  background: var(--red-soft);
+}
+
+.autoread-status-info {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
 /* Message detail drawer */
 .msg-detail-head {
   display: flex;

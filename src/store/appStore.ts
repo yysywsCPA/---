@@ -8,17 +8,19 @@ import type {
   Order,
   OrderItem,
   Platform,
+  PlatformReaderConfig,
   PriceGroup,
   PriceItem,
   PriceType,
 } from '@/data/types';
 import { STORAGE_KEY, loadData, saveData, estimateBytes, SIZE_WARN_BYTES } from '@/data/storage';
-import { buildSeed } from '@/data/seed';
+import { buildSeed, makeDefaultReader } from '@/data/seed';
 import { nextSort, reorderList, isNameTaken } from '@/domain/priceTree';
 import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
 import { buildBackup, backupFilename, parseBackupText, serializeBackup, type BackupFile } from '@/domain/backup';
 import { uid } from '@/lib/id';
 import { nowIso } from '@/lib/date';
+import { parseReaderTime, type ReaderNotification } from '@/domain/localReader';
 
 export type SaveState = 'saved' | 'error';
 
@@ -29,6 +31,7 @@ export interface PlatformInput {
   enabled: boolean;
   note: string;
   presetKey?: Platform['presetKey'];
+  reader?: PlatformReaderConfig;
 }
 
 export interface MessageInput {
@@ -104,6 +107,25 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
+function normalizeReaderInput(input: PlatformReaderConfig | undefined, fallbackUrl: string): PlatformReaderConfig {
+  if (!input) return makeDefaultReader(fallbackUrl, false);
+  return {
+    enabled: !!input.enabled,
+    listUrl: (input.listUrl ?? '').trim() || fallbackUrl,
+    itemSelector: (input.itemSelector ?? '').trim(),
+    titleSelector: (input.titleSelector ?? '').trim(),
+    contentSelector: (input.contentSelector ?? '').trim(),
+    linkSelector: (input.linkSelector ?? '').trim(),
+    timeSelector: (input.timeSelector ?? '').trim(),
+  };
+}
+
+function validateReaderConfig(reader: PlatformReaderConfig): string | null {
+  if (!reader.enabled) return null;
+  if (!reader.listUrl || !isValidHttpUrl(reader.listUrl)) return '自动读取的通知页地址需以 http:// 或 https:// 开头';
+  return null;
+}
+
 function pickData(s: AppData): AppData {
   return {
     platforms: s.platforms,
@@ -140,6 +162,10 @@ export interface AppStore extends AppData {
   updatePlatform: (id: ID, patch: Partial<PlatformInput>) => ActionResult;
   togglePlatform: (id: ID, enabled: boolean) => void;
   deletePlatform: (id: ID) => void;
+  ingestWebMessages: (
+    platformId: ID,
+    notifications: ReaderNotification[],
+  ) => { ok: true; added: number; skipped: number } | { ok: false; error: string };
 
   addMessage: (input: MessageInput) => ActionResult<ID>;
   updateMessage: (
@@ -341,6 +367,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const url = input.url.trim();
       if (input.openMode !== 'manual' && !isValidHttpUrl(url)) return { ok: false, error: '请填写以 http:// 或 https:// 开头的有效网页地址' };
       if (url && !isValidHttpUrl(url)) return { ok: false, error: '网页地址需以 http:// 或 https:// 开头' };
+      const reader = normalizeReaderInput(input.reader, url);
+      const readerErr = validateReaderConfig(reader);
+      if (readerErr) return { ok: false, error: readerErr };
       const now = nowIso();
       const platform: Platform = {
         id: uid(),
@@ -350,6 +379,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         enabled: input.enabled,
         note: input.note.trim(),
         presetKey: input.presetKey,
+        reader,
         createdAt: now,
         updatedAt: now,
       };
@@ -373,6 +403,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       if (isNameTaken(state.platforms, next.name, id)) return { ok: false, error: '已存在同名平台' };
       if (next.openMode !== 'manual' && !isValidHttpUrl(next.url)) return { ok: false, error: '请填写以 http:// 或 https:// 开头的有效网页地址' };
       if (next.url && !isValidHttpUrl(next.url)) return { ok: false, error: '网页地址需以 http:// 或 https:// 开头' };
+      next.reader = patch.reader !== undefined ? normalizeReaderInput(patch.reader, next.url) : (current.reader ?? makeDefaultReader(next.url, false));
+      const readerErr = validateReaderConfig(next.reader);
+      if (readerErr) return { ok: false, error: readerErr };
       commit({ platforms: state.platforms.map((p) => (p.id === id ? next : p)) });
       return { ok: true, id: undefined };
     },
@@ -395,6 +428,51 @@ export const useAppStore = create<AppStore>()((set, get) => {
           m.platformId === id ? { ...m, platformId: null, platformNameSnapshot: platform.name, updatedAt: now } : m,
         ),
       });
+    },
+
+    ingestWebMessages: (platformId, notifications) => {
+      const state = get();
+      const platform = state.platforms.find((p) => p.id === platformId);
+      if (!platform) return { ok: false, error: '平台不存在，无法写入网页读取的消息' };
+      const keyOf = (sourceUrl: string, title: string, content: string) => `${sourceUrl.trim()}|${title.trim()}|${content.trim()}`;
+      const existing = new Set(
+        state.messages.filter((m) => m.platformId === platformId).map((m) => keyOf(m.sourceUrl, m.title, m.content)),
+      );
+      const now = nowIso();
+      const added: Message[] = [];
+      let skipped = 0;
+      for (const n of notifications) {
+        let title = (n.title ?? '').trim();
+        let content = (n.content ?? '').trim();
+        if (!title && !content) continue;
+        if (!title) title = messageTitleFrom('', content);
+        if (!content) content = title;
+        const sourceUrl = (n.sourceUrl ?? '').trim();
+        const key = keyOf(sourceUrl, title, content);
+        if (existing.has(key)) {
+          skipped += 1;
+          continue;
+        }
+        existing.add(key);
+        added.push({
+          id: uid(),
+          platformId: platform.id,
+          platformNameSnapshot: platform.name,
+          title,
+          content,
+          sourceUrl,
+          receivedAt: parseReaderTime(n.timeText, now),
+          read: false,
+          handled: false,
+          pinned: false,
+          sourceType: 'web',
+          note: '',
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      if (added.length > 0) commit({ messages: [...state.messages, ...added] });
+      return { ok: true, added: added.length, skipped };
     },
 
     // ---------- Messages ----------

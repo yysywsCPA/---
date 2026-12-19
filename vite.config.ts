@@ -13,6 +13,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: false,
+    proxy: {
+      '/api': 'http://127.0.0.1:5178',
+    },
   },
   build: {
     outDir: 'dist',

@@ -24,13 +24,101 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const FIXTURE_HTML = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>测试通知中心</title></head>
+<body>
+  <main>
+    <h1>测试通知中心</h1>
+    <ul class="notice-list">
+      <li class="notice-item">
+        <a class="notice-link" href="/messages/101"><span class="notice-title">新订单通知</span></a>
+        <p class="notice-content">客户咨询了终末地托管服务，请尽快回复。</p>
+        <time class="notice-time">2026-12-19T10:30:00+08:00</time>
+      </li>
+      <li class="notice-item">
+        <a class="notice-link" href="/messages/102"><span class="notice-title">售后回复通知</span></a>
+        <p class="notice-content">客户回复：好的，晚上开始代肝。</p>
+        <time class="notice-time">2026-12-19T09:15:00+08:00</time>
+      </li>
+    </ul>
+  </main>
+</body></html>`;
+
+function sendJson(res, status, value) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 64 * 1024) {
+        reject(Object.assign(new Error('请求内容过大'), { statusCode: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve(text ? JSON.parse(text) : {});
+      } catch {
+        reject(Object.assign(new Error('请求 JSON 格式错误'), { statusCode: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleApi(req, res, url) {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', error: '仅支持 POST' });
+    return;
+  }
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (e) {
+    sendJson(res, e.statusCode || 400, { ok: false, code: 'BAD_REQUEST', error: e.message });
+    return;
+  }
+  const reader = await import('./reader.mjs');
+  if (url.pathname === '/api/reader/read') {
+    sendJson(res, 200, await reader.readNotifications(body));
+    return;
+  }
+  if (url.pathname === '/api/reader/open') {
+    sendJson(res, 200, await reader.openReaderWindow(body));
+    return;
+  }
+  if (url.pathname === '/api/reader/close') {
+    sendJson(res, 200, await reader.closeReaderWindow());
+    return;
+  }
+  sendJson(res, 404, { ok: false, code: 'NOT_FOUND', error: '接口不存在' });
+}
+
 export function startServer({ port = Number(process.env.PORT) || 5178 } = {}) {
   if (!fs.existsSync(path.join(DIST, 'index.html'))) {
     throw new Error('未找到 dist/index.html，请先运行 npm run build');
   }
   const server = http.createServer((req, res) => {
+    void (async () => {
     try {
       const url = new URL(req.url || '/', 'http://127.0.0.1');
+      if (url.pathname.startsWith('/api/')) {
+        await handleApi(req, res, url);
+        return;
+      }
+      if (process.env.ENABLE_TEST_FIXTURES === '1' && url.pathname === '/__fixture/notifications') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(FIXTURE_HTML);
+        return;
+      }
       let pathname = decodeURIComponent(url.pathname);
       let filePath = path.normalize(path.join(DIST, pathname));
       if (!filePath.startsWith(DIST)) {
@@ -49,9 +137,11 @@ export function startServer({ port = Number(process.env.PORT) || 5178 } = {}) {
         'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
       });
       fs.createReadStream(filePath).pipe(res);
-    } catch {
-      res.writeHead(500).end('Server error');
+    } catch (err) {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, code: 'SERVER_ERROR', error: String((err && err.message) || err) });
+      else res.end();
     }
+    })();
   });
   return new Promise((resolve, reject) => {
     let attempt = 0;

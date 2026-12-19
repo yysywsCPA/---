@@ -7,6 +7,7 @@ import type {
   PriceGroup,
   PriceItem,
   PriceType,
+  PlatformReaderConfig,
 } from './types';
 import { uid } from '@/lib/id';
 import { nowIso } from '@/lib/date';
@@ -24,6 +25,18 @@ export const PLATFORM_PRESETS: PlatformPreset[] = [
   { key: 'xianyu', name: '闲鱼', url: 'https://www.goofish.com/', openMode: 'embed', note: '闲鱼网页版' },
   { key: 'xiaoheihe', name: '小黑盒', url: 'https://www.xiaoheihe.cn/', openMode: 'embed', note: '小黑盒网页版' },
 ];
+
+export function makeDefaultReader(url: string, enabled = true): PlatformReaderConfig {
+  return {
+    enabled: enabled && !!url,
+    listUrl: url || '',
+    itemSelector: '',
+    titleSelector: '',
+    contentSelector: '',
+    linkSelector: '',
+    timeSelector: '',
+  };
+}
 
 interface SeedItemDef {
   name: string;
@@ -102,6 +115,7 @@ export function buildSeed(now = nowIso()): AppData {
     enabled: true,
     note: p.note,
     presetKey: p.key,
+    reader: makeDefaultReader(p.url),
     createdAt: now,
     updatedAt: now,
   }));

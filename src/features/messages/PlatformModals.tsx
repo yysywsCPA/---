@@ -15,7 +15,8 @@ import {
   TextInput,
   Toggle,
 } from '@/components/ui';
-import { PLATFORM_PRESETS } from '@/data/seed';
+import { PLATFORM_PRESETS, makeDefaultReader } from '@/data/seed';
+import { effectiveReaderConfig } from '@/domain/localReader';
 
 const MODE_LABEL: Record<Platform['openMode'], string> = {
   embed: 'App 内打开网页版',
@@ -40,6 +41,13 @@ export function PlatformFormModal({
   const [enabled, setEnabled] = useState(true);
   const [note, setNote] = useState('');
   const [presetKey, setPresetKey] = useState<Platform['presetKey']>('custom');
+  const [readerEnabled, setReaderEnabled] = useState(true);
+  const [readerUrl, setReaderUrl] = useState('');
+  const [itemSelector, setItemSelector] = useState('');
+  const [titleSelector, setTitleSelector] = useState('');
+  const [contentSelector, setContentSelector] = useState('');
+  const [linkSelector, setLinkSelector] = useState('');
+  const [timeSelector, setTimeSelector] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,6 +59,14 @@ export function PlatformFormModal({
       setEnabled(platform.enabled);
       setNote(platform.note);
       setPresetKey(platform.presetKey ?? 'custom');
+      const r = platform.reader ?? makeDefaultReader(platform.url);
+      setReaderEnabled(r.enabled);
+      setReaderUrl(r.listUrl);
+      setItemSelector(r.itemSelector);
+      setTitleSelector(r.titleSelector);
+      setContentSelector(r.contentSelector);
+      setLinkSelector(r.linkSelector);
+      setTimeSelector(r.timeSelector);
     } else {
       setName('');
       setUrl('');
@@ -58,6 +74,13 @@ export function PlatformFormModal({
       setEnabled(true);
       setNote('');
       setPresetKey('custom');
+      setReaderEnabled(true);
+      setReaderUrl('');
+      setItemSelector('');
+      setTitleSelector('');
+      setContentSelector('');
+      setLinkSelector('');
+      setTimeSelector('');
     }
     setError(null);
   }, [open, platform]);
@@ -73,12 +96,35 @@ export function PlatformFormModal({
     setOpenMode(preset.openMode);
     setNote(preset.note);
     setPresetKey(preset.key);
+    setReaderEnabled(true);
+    setReaderUrl(preset.url);
+    setItemSelector('');
+    setTitleSelector('');
+    setContentSelector('');
+    setLinkSelector('');
+    setTimeSelector('');
     setError(null);
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const payload = { name, url, openMode, enabled, note, presetKey };
+    const payload = {
+      name,
+      url,
+      openMode,
+      enabled,
+      note,
+      presetKey,
+      reader: {
+        enabled: readerEnabled,
+        listUrl: readerUrl.trim() || url.trim(),
+        itemSelector,
+        titleSelector,
+        contentSelector,
+        linkSelector,
+        timeSelector,
+      },
+    };
     const res = platform ? updatePlatform(platform.id, payload) : addPlatform(payload);
     if (!res.ok) {
       setError(res.error);
@@ -170,6 +216,58 @@ export function PlatformFormModal({
             {openMode === 'manual' && '不提供网页入口，仅通过手动录入 / 粘贴记录消息。'}
           </div>
         </Field>
+        <div className="reader-config-box" data-testid="reader-config">
+          <div className="row row-between reader-config-head">
+            <div>
+              <strong className="reader-config-title">自动读取通知</strong>
+              <div className="field-hint">
+                由本机 Chrome / Edge 读取窗口访问通知页并提取通知，汇总到统一收件箱。首次使用请先在「消息聚合 → 自动读取通知」中打开登录窗口并登录平台一次。
+              </div>
+            </div>
+            <Toggle checked={readerEnabled} onChange={setReaderEnabled} label="启用自动读取" />
+          </div>
+          {readerEnabled && (
+            <>
+              <Field
+                label="通知列表页地址"
+                htmlFor="platform-reader-url"
+                hint="留空则使用上面的网页地址；需以 http:// 或 https:// 开头"
+              >
+                <TextInput
+                  id="platform-reader-url"
+                  value={readerUrl}
+                  placeholder={url || 'https://...'}
+                  onChange={(e) => {
+                    setReaderUrl(e.target.value);
+                    setError(null);
+                  }}
+                />
+              </Field>
+              <details className="reader-advanced">
+                <summary>提取规则（可选，留空使用通用识别）</summary>
+                <div className="stack-sm">
+                  <Field label="通知条目选择器" htmlFor="reader-item-selector" hint="CSS 选择器，例如 .notice-item；平台改版时在这里调整">
+                    <TextInput id="reader-item-selector" value={itemSelector} placeholder="例如：.notice-item" onChange={(e) => setItemSelector(e.target.value)} />
+                  </Field>
+                  <div className="form-grid-2">
+                    <Field label="标题选择器" htmlFor="reader-title-selector">
+                      <TextInput id="reader-title-selector" value={titleSelector} placeholder="例如：.notice-title" onChange={(e) => setTitleSelector(e.target.value)} />
+                    </Field>
+                    <Field label="内容选择器" htmlFor="reader-content-selector">
+                      <TextInput id="reader-content-selector" value={contentSelector} placeholder="例如：.notice-content" onChange={(e) => setContentSelector(e.target.value)} />
+                    </Field>
+                    <Field label="链接选择器" htmlFor="reader-link-selector">
+                      <TextInput id="reader-link-selector" value={linkSelector} placeholder="例如：a.notice-link" onChange={(e) => setLinkSelector(e.target.value)} />
+                    </Field>
+                    <Field label="时间选择器" htmlFor="reader-time-selector">
+                      <TextInput id="reader-time-selector" value={timeSelector} placeholder="例如：.notice-time" onChange={(e) => setTimeSelector(e.target.value)} />
+                    </Field>
+                  </div>
+                </div>
+              </details>
+            </>
+          )}
+        </div>
         <Field label="备注" htmlFor="platform-note">
           <TextArea id="platform-note" rows={2} value={note} placeholder="可选" onChange={(e) => setNote(e.target.value)} />
         </Field>
@@ -213,7 +311,7 @@ export function PlatformManagerDrawer({
     <>
       <Drawer open={open} onClose={onClose} title="平台管理" width={560}>
         <div className="row row-between">
-          <span className="muted">共 {platforms.length} 个平台 · 网页版自行登录，消息需手动录入</span>
+          <span className="muted">共 {platforms.length} 个平台 · 支持自动读取或手动录入</span>
           <Button
             variant="primary"
             size="sm"
@@ -244,6 +342,7 @@ export function PlatformManagerDrawer({
                     <Badge tone={p.openMode === 'embed' ? 'blue' : p.openMode === 'external' ? 'violet' : 'neutral'}>
                       {MODE_LABEL[p.openMode]}
                     </Badge>
+                    {effectiveReaderConfig(p).enabled && <Badge tone="green">自动读取</Badge>}
                     {!p.enabled && <Badge tone="amber">已停用</Badge>}
                   </div>
                   <div className="platform-manager-url">{p.url || '（未填写网页地址）'}</div>

@@ -5,6 +5,16 @@ export type ID = string;
 export type OpenMode = 'embed' | 'external' | 'manual';
 export type PlatformPresetKey = 'bilibili' | 'xianyu' | 'xiaoheihe' | 'custom';
 
+export interface PlatformReaderConfig {
+  enabled: boolean;
+  listUrl: string;
+  itemSelector: string;
+  titleSelector: string;
+  contentSelector: string;
+  linkSelector: string;
+  timeSelector: string;
+}
+
 export interface Platform {
   id: ID;
   name: string;
@@ -13,6 +23,8 @@ export interface Platform {
   enabled: boolean;
   note: string;
   presetKey?: PlatformPresetKey;
+  /** 自动读取配置：由本机读取窗口（Chrome/Edge）访问通知页并提取通知 */
+  reader?: PlatformReaderConfig;
   createdAt: ISODate;
   updatedAt: ISODate;
 }
