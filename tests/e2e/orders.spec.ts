@@ -3,7 +3,23 @@ import { confirmDialogAction, navTo } from './helpers';
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
+async function ensureRangeItem(page: import('@playwright/test').Page) {
+  await page.goto('/#/price');
+  const taskGroup = page.locator('.group-card', { hasText: '任务' });
+  await taskGroup.getByRole('button', { name: '添加项目' }).click();
+  const modal = page.locator('.modal-card');
+  await modal.locator('#item-name').fill('范围测试项');
+  await modal.getByRole('button', { name: '范围价' }).click();
+  await modal.locator('#item-min').fill('10');
+  await modal.locator('#item-max').fill('30');
+  await modal.locator('#item-unit').fill('个');
+  await modal.getByRole('button', { name: '保存' }).click();
+  await expect(modal).toBeHidden();
+  await expect(page.locator('.price-item-row', { hasText: '范围测试项' })).toContainText('¥10.00–¥30.00');
+}
+
 test('orders: create with fixed/range/free items, manual subtotal/total, snapshot, copy, complete and reopen', async ({ page }) => {
+  await ensureRangeItem(page);
   await page.goto('/#/orders');
   await expect(page.locator('.content')).toContainText('还没有代肝订单');
   await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
@@ -18,8 +34,9 @@ test('orders: create with fixed/range/free items, manual subtotal/total, snapsho
   await expect(picker).toBeVisible();
   await expect(picker.locator('.picker-group-head', { hasText: '托管' })).toBeVisible();
   await expect(picker.locator('.picker-item', { hasText: '普托' })).toContainText('¥0.00');
+  await expect(picker.locator('.picker-item', { hasText: '范围测试项' })).toContainText('¥10.00–¥30.00');
   await picker.locator('.picker-item', { hasText: '普托' }).locator('input[type=checkbox]').check();
-  await picker.locator('.picker-item', { hasText: '主线任务' }).locator('input[type=checkbox]').check();
+  await picker.locator('.picker-item', { hasText: '范围测试项' }).locator('input[type=checkbox]').check();
   await picker.locator('.picker-item', { hasText: '基建毕业蓝图' }).locator('input[type=checkbox]').check();
   await expect(picker.locator('.picker-foot-info')).toContainText('已选 3 项');
   await picker.getByRole('button', { name: '添加所选项目' }).click();
@@ -27,10 +44,10 @@ test('orders: create with fixed/range/free items, manual subtotal/total, snapsho
 
   await expect(page.locator('.order-item-row')).toHaveCount(3);
   const puRow = page.locator('.order-item-row', { hasText: '普托' });
-  const mainRow = page.locator('.order-item-row', { hasText: '主线任务' });
+  const mainRow = page.locator('.order-item-row', { hasText: '范围测试项' });
   const freeRow = page.locator('.order-item-row', { hasText: '基建毕业蓝图' });
   await expect(mainRow).toContainText('未填实际价，按 ¥0.00 计');
-  await expect(mainRow).toContainText('参考价 ¥0.00–¥0.00');
+  await expect(mainRow).toContainText('参考价 ¥10.00–¥30.00');
   await expect(freeRow).toContainText('免费');
   await expect(freeRow.locator('.oi-free-amount').first()).toHaveText('¥0.00');
 
@@ -42,10 +59,10 @@ test('orders: create with fixed/range/free items, manual subtotal/total, snapsho
   await expect(page.getByLabel('普托 小计')).toHaveValue('100.00');
   await expect(page.getByTestId('summary-items-total')).toHaveText('¥100.00');
 
-  // 主线任务: fill actual price 20 -> subtotal 20; warning disappears
-  await page.getByLabel('主线任务 实际单价').fill('20');
-  await page.getByLabel('主线任务 实际单价').press('Tab');
-  await expect(page.getByLabel('主线任务 小计')).toHaveValue('20.00');
+  // 范围测试项: fill actual price 20 -> subtotal 20; warning disappears
+  await page.getByLabel('范围测试项 实际单价').fill('20');
+  await page.getByLabel('范围测试项 实际单价').press('Tab');
+  await expect(page.getByLabel('范围测试项 小计')).toHaveValue('20.00');
   await expect(mainRow).not.toContainText('未填实际价');
   await expect(page.getByTestId('summary-items-total')).toHaveText('¥120.00');
 
@@ -99,7 +116,7 @@ test('orders: create with fixed/range/free items, manual subtotal/total, snapsho
   await expect(table).toContainText('小计手改');
   await expect(table).toContainText('¥50.00');
   await expect(table).toContainText('¥90.00');
-  await expect(table).toContainText('主线任务');
+  await expect(table).toContainText('范围测试项');
   await expect(table).toContainText('¥20.00');
   await expect(table).toContainText('基建毕业蓝图');
   await expect(table.locator('tbody tr')).toHaveCount(3);
@@ -122,7 +139,7 @@ test('orders: create with fixed/range/free items, manual subtotal/total, snapsho
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toContain('【代肝订单】客户：测试客户');
   expect(clip).toContain('托管/普托 ×2月  ¥50.00 = ¥90.00');
-  expect(clip).toContain('任务/主线任务 ×1进程  ¥20.00 = ¥20.00');
+  expect(clip).toContain('任务/范围测试项 ×1个  ¥20.00 = ¥20.00');
   expect(clip).toContain('最终总价：¥115.00');
   expect(clip).toContain('备注：请晚上交付');
 
@@ -191,6 +208,7 @@ test('orders: create with fixed/range/free items, manual subtotal/total, snapsho
 });
 
 test('orders: form validation, range item unfilled warning, edit preserves status and snapshot on add', async ({ page }) => {
+  await ensureRangeItem(page);
   await page.goto('/#/orders/new');
   await expect(page.locator('#order-game')).not.toHaveValue('');
 
@@ -207,7 +225,7 @@ test('orders: form validation, range item unfilled warning, edit preserves statu
   // add only range item (main quest), leave actual price empty -> saves with 0 and warning retained
   await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
   const picker = page.locator('.modal-card');
-  await picker.locator('.picker-item', { hasText: '主线任务' }).locator('input[type=checkbox]').check();
+  await picker.locator('.picker-item', { hasText: '范围测试项' }).locator('input[type=checkbox]').check();
   await picker.getByRole('button', { name: '添加所选项目' }).click();
   await expect(picker).toBeHidden();
   await expect(page.locator('.order-item-row')).toHaveCount(1);
@@ -230,7 +248,7 @@ test('orders: form validation, range item unfilled warning, edit preserves statu
   await navTo(page, '代肝订单');
   await page.locator('.order-row', { hasText: '校验客户' }).getByRole('button', { name: '编辑' }).click();
   await expect(page.locator('.topbar-title')).toHaveText('编辑订单');
-  await expect(page.locator('.order-item-row')).toContainText('主线任务');
+  await expect(page.locator('.order-item-row')).toContainText('范围测试项');
   await expect(page.locator('.order-item-row')).not.toContainText('普托');
   await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
   const picker2 = page.locator('.modal-card');

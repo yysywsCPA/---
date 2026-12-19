@@ -44,9 +44,9 @@ describe('seed · 终末地', () => {
     expect(itemNames('基建')).toEqual(['矿点', '拉线', '基建毕业蓝图']);
     const find = (name: string) => s.items.find((i) => i.name === name)!;
     expect(find('普托')).toMatchObject({ priceType: 'fixed', unit: '月' });
-    expect(find('主线任务')).toMatchObject({ priceType: 'range', unit: '进程' });
-    expect(find('支线任务')).toMatchObject({ unit: '个' });
-    expect(find('角色任务')).toMatchObject({ unit: '个' });
+    expect(find('主线任务')).toMatchObject({ priceType: 'fixed', unit: '进程', autoPrice: 'sum-children', price: 0 });
+    expect(find('支线任务')).toMatchObject({ unit: '个', autoPrice: 'sum-children', price: 0 });
+    expect(find('角色任务')).toMatchObject({ unit: '个', autoPrice: 'sum-children', price: 0 });
     expect(find('矿点')).toMatchObject({ unit: '图' });
     expect(find('拉线')).toMatchObject({ unit: '图' });
     expect(find('基建毕业蓝图')).toMatchObject({ priceType: 'free', unit: '份' });

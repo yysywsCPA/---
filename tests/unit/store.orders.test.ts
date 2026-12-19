@@ -15,12 +15,25 @@ function setupItems() {
   const host = s.groups.find((g) => g.gameId === en.id && g.name === '托管')!;
   const pu = s.items.find((i) => i.groupId === host.id && i.name === '普托')!;
   const task = s.groups.find((g) => g.gameId === en.id && g.name === '任务')!;
-  const main = s.items.find((i) => i.groupId === task.id && i.name === '主线任务')!;
+  const rangeRes = s.addItem({
+    gameId: en.id,
+    groupId: task.id,
+    name: '范围测试项',
+    priceType: 'range',
+    price: null,
+    minPrice: 1000,
+    maxPrice: 3000,
+    unit: '个',
+    description: '',
+    note: '',
+    enabled: true,
+  });
+  if (!rangeRes.ok) throw new Error('add range item failed');
+  const main = useAppStore.getState().items.find((i) => i.id === rangeRes.id)!;
   const infra = s.groups.find((g) => g.gameId === en.id && g.name === '基建')!;
   const blue = s.items.find((i) => i.groupId === infra.id && i.name === '基建毕业蓝图')!;
-  // 普托：50 元/月；主线范围价 ¥10–¥30；免费蓝图
+  // 普托：50 元/月；范围测试项 ¥10–¥30；免费蓝图
   s.updateItem(pu.id, { price: 5000 });
-  s.updateItem(main.id, { minPrice: 1000, maxPrice: 3000 });
   return { en, host, task, infra, pu, main, blue };
 }
 

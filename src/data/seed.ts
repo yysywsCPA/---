@@ -114,10 +114,32 @@ const ENDFIELD_GROUPS: SeedGroupDef[] = [
   },
   {
     name: '任务',
+    note: '主线 / 支线 / 角色任务均为组合项：具体任务清单价格合计 = 任务总价；点击「添加具体任务」维护清单',
     items: [
-      { name: '主线任务', priceType: 'range', unit: '进程', note: '范围价，实际价格可手改；待按报价图片录入', minPrice: 0, maxPrice: 0 },
-      { name: '支线任务', priceType: 'fixed', unit: '个', note: '待按报价图片录入' },
-      { name: '角色任务', priceType: 'fixed', unit: '个', note: '待按报价图片录入' },
+      {
+        name: '主线任务',
+        priceType: 'fixed',
+        unit: '进程',
+        autoPrice: 'sum-children',
+        description: '具体主线任务清单价格合计',
+        note: '点击「添加具体任务」维护清单；待按报价图片录入',
+      },
+      {
+        name: '支线任务',
+        priceType: 'fixed',
+        unit: '个',
+        autoPrice: 'sum-children',
+        description: '具体支线任务清单价格合计',
+        note: '点击「添加具体任务」维护清单；待按报价图片录入',
+      },
+      {
+        name: '角色任务',
+        priceType: 'fixed',
+        unit: '个',
+        autoPrice: 'sum-children',
+        description: '具体角色任务清单价格合计',
+        note: '点击「添加具体任务」维护清单；待按报价图片录入',
+      },
     ],
   },
   {

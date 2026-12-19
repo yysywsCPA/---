@@ -12,8 +12,11 @@ test('price list: 终末地 seed structure is visible', async ({ page }) => {
   }
   await expect(page.locator('.price-item-row', { hasText: '普托' })).toContainText('固定价');
   await expect(page.locator('.price-item-row', { hasText: '普托' })).toContainText('¥0.00');
-  await expect(page.locator('.price-item-row', { hasText: '主线任务' })).toContainText('范围价');
+  await expect(page.locator('.price-item-row', { hasText: '主线任务' })).toContainText('组合项 · 子项合计');
+  await expect(page.locator('.price-item-row', { hasText: '主线任务' })).toContainText('暂无子项');
   await expect(page.locator('.price-item-row', { hasText: '主线任务' })).toContainText('/ 进程');
+  await expect(page.locator('.price-item-row', { hasText: '支线任务' })).toContainText('组合项 · 子项合计');
+  await expect(page.locator('.price-item-row', { hasText: '角色任务' })).toContainText('组合项 · 子项合计');
   await expect(page.locator('.price-item-row', { hasText: '基建毕业蓝图' })).toContainText('免费');
   await expect(page.locator('.price-item-row', { hasText: '基建毕业蓝图' })).toContainText('需据点升满');
   await expect(page.locator('.price-item-row', { hasText: '蚀像寻遗' })).toBeVisible();
