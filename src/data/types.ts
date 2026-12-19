@@ -75,6 +75,10 @@ export interface PriceItem {
   id: ID;
   gameId: ID;
   groupId: ID;
+  /** 所属组合项（大区 / 任务分类等）的 id；为空表示顶层项目 */
+  parentId?: ID | null;
+  /** 组合项计价方式：sum-children = 价格由启用子项合计而来 */
+  autoPrice?: 'sum-children' | null;
   name: string;
   priceType: PriceType;
   price: Cents | null;

@@ -53,7 +53,7 @@ describe('seed · 终末地', () => {
     expect(find('基建毕业蓝图').note).toContain('需据点升满');
     expect(s.items.some((i) => i.name.includes('四号谷地'))).toBe(true);
     expect(s.items.some((i) => i.name.includes('武陵'))).toBe(true);
-    expect(s.items.length).toBe(20);
+    expect(s.items.length).toBe(36);
   });
 
   it('persists seed on first init', () => {
@@ -195,7 +195,7 @@ describe('price list store actions', () => {
     expect(store().groups).toHaveLength(0);
     expect(store().items).toHaveLength(0);
     expect(groupCount).toBe(5);
-    expect(itemCount).toBe(20);
+    expect(itemCount).toBe(36);
     const order = store().orders[0];
     expect(order.gameId).toBeNull();
     expect(order.gameName).toBe('终末地');

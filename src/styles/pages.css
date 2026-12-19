@@ -598,6 +598,81 @@
   margin-right: 4px;
 }
 
+.child-toggle {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(30, 45, 80, 0.12);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--accent-strong);
+  border-radius: 8px;
+  padding: 0;
+}
+
+.child-toggle:hover {
+  background: #fff;
+  border-color: rgba(53, 96, 240, 0.35);
+}
+
+.child-toggle-spacer {
+  width: 24px;
+  flex: 0 0 24px;
+}
+
+.child-count {
+  font-size: 12px;
+}
+
+.price-children {
+  background: rgba(232, 238, 255, 0.28);
+  border-top: 1px dashed rgba(53, 96, 240, 0.16);
+  border-bottom: 1px solid rgba(30, 45, 80, 0.05);
+}
+
+.price-item-row.child-row {
+  padding-left: 46px;
+  background: rgba(255, 255, 255, 0.22);
+  border-bottom: 1px solid rgba(30, 45, 80, 0.045);
+}
+
+.price-item-row.child-row:hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.price-item-row.child-row:last-child {
+  border-bottom: none;
+}
+
+.child-branch {
+  color: var(--accent);
+  font-size: 14px;
+  flex: 0 0 16px;
+  margin-left: -22px;
+  opacity: 0.75;
+}
+
+.price-child-empty {
+  padding: 12px 18px 12px 46px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.static-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 37px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(30, 45, 80, 0.1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 @media (max-width: 1180px) {
   .price-layout {
     grid-template-columns: 240px minmax(0, 1fr);
@@ -1050,6 +1125,25 @@
 
 .picker-item:last-child {
   border-bottom: none;
+}
+
+.picker-item-parent {
+  background: rgba(238, 242, 255, 0.46);
+}
+
+.picker-item.picker-child {
+  padding-left: 34px;
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.picker-item.picker-child.checked {
+  background: rgba(232, 238, 255, 0.74);
+}
+
+.picker-child-branch {
+  color: var(--accent);
+  font-size: 13px;
+  opacity: 0.8;
 }
 
 .picker-item:hover {

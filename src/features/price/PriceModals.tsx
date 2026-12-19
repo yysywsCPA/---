@@ -171,6 +171,7 @@ export function ItemFormModal({
   defaultGroupId,
   item,
   groups,
+  parent = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -178,6 +179,7 @@ export function ItemFormModal({
   defaultGroupId: string | null;
   item: PriceItem | null;
   groups: PriceGroup[];
+  parent?: PriceItem | null;
 }) {
   const addItem = useAppStore((s) => s.addItem);
   const updateItem = useAppStore((s) => s.updateItem);
@@ -190,6 +192,7 @@ export function ItemFormModal({
   const [minPrice, setMinPrice] = useState<Cents | null>(null);
   const [maxPrice, setMaxPrice] = useState<Cents | null>(null);
   const [unit, setUnit] = useState('');
+  const [bundle, setBundle] = useState(false);
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [enabled, setEnabled] = useState(true);
@@ -197,30 +200,34 @@ export function ItemFormModal({
 
   useEffect(() => {
     if (!open) return;
-    setGroupId(item?.groupId ?? defaultGroupId ?? gameGroups[0]?.id ?? '');
+    setGroupId(parent?.groupId ?? item?.groupId ?? defaultGroupId ?? gameGroups[0]?.id ?? '');
     setName(item?.name ?? '');
     setPriceType(item?.priceType ?? 'fixed');
     setPrice(item?.price ?? null);
     setMinPrice(item?.minPrice ?? null);
     setMaxPrice(item?.maxPrice ?? null);
-    setUnit(item?.unit ?? '');
+    setUnit(item?.unit ?? parent?.unit ?? '');
+    setBundle(!parent && item?.autoPrice === 'sum-children');
     setDescription(item?.description ?? '');
     setNote(item?.note ?? '');
     setEnabled(item?.enabled ?? true);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, item, defaultGroupId]);
+  }, [open, item, defaultGroupId, parent]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const isBundle = !parent && bundle;
     const payload = {
       gameId,
-      groupId,
+      groupId: parent ? parent.groupId : groupId,
+      parentId: parent ? parent.id : null,
+      autoPrice: isBundle ? ('sum-children' as const) : null,
       name,
-      priceType,
-      price: priceType === 'fixed' ? price : null,
-      minPrice: priceType === 'range' ? minPrice : null,
-      maxPrice: priceType === 'range' ? maxPrice : null,
+      priceType: isBundle ? ('fixed' as const) : priceType,
+      price: isBundle ? 0 : priceType === 'fixed' ? price : null,
+      minPrice: !isBundle && priceType === 'range' ? minPrice : null,
+      maxPrice: !isBundle && priceType === 'range' ? maxPrice : null,
       unit,
       description,
       note,
@@ -251,19 +258,29 @@ export function ItemFormModal({
     >
       <form id="item-form" className="stack" onSubmit={submit}>
         <div className="form-grid-2">
-          <Field label="所属分组" required htmlFor="item-group">
-            <Select id="item-group" data-autofocus value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-              {gameGroups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                  {g.enabled ? '' : '（已停用）'}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          {parent ? (
+            <Field label="所属组合项" required>
+              <div className="static-field">
+                {parent.name}
+                <span className="muted">（{gameGroups.find((g) => g.id === parent.groupId)?.name ?? '当前分组'}）</span>
+              </div>
+            </Field>
+          ) : (
+            <Field label="所属分组" required htmlFor="item-group">
+              <Select id="item-group" data-autofocus value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                {gameGroups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                    {g.enabled ? '' : '（已停用）'}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field label="项目名称" required htmlFor="item-name">
             <TextInput
               id="item-name"
+              data-autofocus={parent ? true : undefined}
               value={name}
               maxLength={60}
               placeholder="例如：普托"
@@ -274,34 +291,60 @@ export function ItemFormModal({
             />
           </Field>
         </div>
-        <Field label="价格类型" required>
-          <SegmentedControl
-            ariaLabel="价格类型"
-            value={priceType}
-            onChange={setPriceType}
-            options={[
-              { value: 'fixed', label: '固定价' },
-              { value: 'range', label: '范围价' },
-              { value: 'free', label: '免费' },
-            ]}
-          />
-        </Field>
-        {priceType === 'fixed' && (
-          <Field label="固定价格（元）" required htmlFor="item-price">
-            <MoneyInput id="item-price" value={price} onChange={setPrice} placeholder="0.00" allowEmpty={false} />
-          </Field>
-        )}
-        {priceType === 'range' && (
-          <div className="form-grid-2">
-            <Field label="最低价（元）" required htmlFor="item-min">
-              <MoneyInput id="item-min" value={minPrice} onChange={setMinPrice} placeholder="0.00" allowEmpty={false} />
-            </Field>
-            <Field label="最高价（元）" required htmlFor="item-max">
-              <MoneyInput id="item-max" value={maxPrice} onChange={setMaxPrice} placeholder="0.00" allowEmpty={false} />
-            </Field>
+        {parent && (
+          <div className="hint-box">
+            子项价格会自动计入组合项「{parent.name}」的合计价格；停用子项后不再计入。
           </div>
         )}
-        {priceType === 'free' && <div className="hint-box">免费项目金额固定为 ¥0.00，但仍会保留在订单明细中作为记录。</div>}
+        {!parent && (
+          <label className="row toggle-row toggle-box">
+            <Toggle checked={bundle} onChange={setBundle} label="价格由子项目合计" />
+            <span>价格由子项目合计（组合项：大区 / 任务分类等，可在其下添加子项）</span>
+          </label>
+        )}
+        {bundle && !parent ? (
+          <div className="hint-box">
+            组合项价格 = 其下启用的子项目价格合计（初始为 ¥0.00）。保存后在价目表中展开该组合项，点击「添加子区域 / 添加具体任务 / 添加子项」维护子项目。
+          </div>
+        ) : (
+          <>
+            <Field label="价格类型" required>
+              <SegmentedControl
+                ariaLabel="价格类型"
+                value={priceType}
+                onChange={setPriceType}
+                options={
+                  parent
+                    ? [
+                        { value: 'fixed', label: '固定价' },
+                        { value: 'free', label: '免费' },
+                      ]
+                    : [
+                        { value: 'fixed', label: '固定价' },
+                        { value: 'range', label: '范围价' },
+                        { value: 'free', label: '免费' },
+                      ]
+                }
+              />
+            </Field>
+            {priceType === 'fixed' && (
+              <Field label="固定价格（元）" required htmlFor="item-price">
+                <MoneyInput id="item-price" value={price} onChange={setPrice} placeholder="0.00" allowEmpty={false} />
+              </Field>
+            )}
+            {priceType === 'range' && (
+              <div className="form-grid-2">
+                <Field label="最低价（元）" required htmlFor="item-min">
+                  <MoneyInput id="item-min" value={minPrice} onChange={setMinPrice} placeholder="0.00" allowEmpty={false} />
+                </Field>
+                <Field label="最高价（元）" required htmlFor="item-max">
+                  <MoneyInput id="item-max" value={maxPrice} onChange={setMaxPrice} placeholder="0.00" allowEmpty={false} />
+                </Field>
+              </div>
+            )}
+            {priceType === 'free' && <div className="hint-box">免费项目金额固定为 ¥0.00，但仍会保留在订单明细中作为记录。</div>}
+          </>
+        )}
         <div className="form-grid-2">
           <Field label="单位" htmlFor="item-unit" hint="如：月、个、进程、图、次">
             <TextInput

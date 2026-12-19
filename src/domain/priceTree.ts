@@ -36,6 +36,58 @@ export function priceLabel(item: Pick<PriceItem, 'priceType' | 'price' | 'minPri
   return formatCents(item.price ?? 0);
 }
 
+export function getChildItems(items: PriceItem[], parentId: string): PriceItem[] {
+  return sortBySort(items.filter((i) => i.parentId === parentId));
+}
+
+export function getTopLevelItems(items: PriceItem[]): PriceItem[] {
+  return sortBySort(items.filter((i) => !i.parentId));
+}
+
+export function isSumBundle(item: Pick<PriceItem, 'autoPrice'>, items?: PriceItem[]): boolean {
+  if (item.autoPrice === 'sum-children') return true;
+  if (!items) return false;
+  const target = item as PriceItem;
+  return !!target.id && items.some((i) => i.parentId === target.id);
+}
+
+/** Money contributed by a single child item to its parent bundle (range children are not allowed). */
+export function childPriceCents(child: PriceItem): number {
+  if (child.priceType === 'free') return 0;
+  if (child.priceType === 'fixed') return Math.max(0, child.price ?? 0);
+  return 0;
+}
+
+/** Effective fixed price of an item, taking child sums into account. */
+export function getEffectivePrice(item: PriceItem, allItems: PriceItem[] = []): number {
+  const children = allItems.filter((c) => c.parentId === item.id);
+  if (item.autoPrice === 'sum-children' || children.length > 0) {
+    return children.filter((c) => c.enabled).reduce((sum, c) => sum + childPriceCents(c), 0);
+  }
+  if (item.priceType === 'fixed') return Math.max(0, item.price ?? 0);
+  return 0;
+}
+
+/** Keep price of sum bundles equal to the sum of their enabled children; used on every item write. */
+export function syncDerivedPrices(items: PriceItem[]): PriceItem[] {
+  return items.map((item) => {
+    const children = items.filter((c) => c.parentId === item.id);
+    if (item.autoPrice !== 'sum-children' && children.length === 0) return item;
+    const sum = children.filter((c) => c.enabled).reduce((s, c) => s + childPriceCents(c), 0);
+    if (item.autoPrice === 'sum-children' && item.priceType === 'fixed' && item.price === sum && item.minPrice === null && item.maxPrice === null) {
+      return item;
+    }
+    return { ...item, autoPrice: 'sum-children' as const, priceType: 'fixed' as const, price: sum, minPrice: null, maxPrice: null };
+  });
+}
+
+export function priceLabelWithItems(item: PriceItem, allItems: PriceItem[] = []): string {
+  if (item.autoPrice === 'sum-children' || allItems.some((c) => c.parentId === item.id)) {
+    return formatCents(getEffectivePrice(item, allItems));
+  }
+  return priceLabel(item);
+}
+
 export function countItemsInGame(items: PriceItem[], gameId: string): number {
   return items.filter((i) => i.gameId === gameId).length;
 }

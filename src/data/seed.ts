@@ -47,6 +47,8 @@ interface SeedItemDef {
   price?: number; // 元；未给出时为 0 占位
   minPrice?: number;
   maxPrice?: number;
+  autoPrice?: 'sum-children';
+  children?: SeedItemDef[];
 }
 
 interface SeedGroupDef {
@@ -68,12 +70,46 @@ const ENDFIELD_GROUPS: SeedGroupDef[] = [
   },
   {
     name: '地图收集',
-    note: '支持大区套餐价和子区域单项价，具体子区域按报价图片补充',
+    note: '大区价格 = 启用的子区域价格合计；子区域价格按报价图片录入',
     items: [
-      { name: '四号谷地（大区套餐）', priceType: 'fixed', unit: '图', note: '大区套餐价；待按报价图片录入', price: 0 },
-      { name: '四号谷地·子区域', priceType: 'fixed', unit: '图', note: '子区域单项价；按图片拆分为具体子区域；待录入' },
-      { name: '武陵（大区套餐）', priceType: 'fixed', unit: '图', note: '大区套餐价；待按报价图片录入' },
-      { name: '武陵·子区域', priceType: 'fixed', unit: '图', note: '子区域单项价；按图片拆分为具体子区域；待录入' },
+      {
+        name: '四号谷地',
+        priceType: 'fixed',
+        unit: '图',
+        autoPrice: 'sum-children',
+        description: '大区套餐：包含下列子区域，价格由启用的子区域自动合计',
+        note: '子区域价格按报价图片录入',
+        children: [
+          { name: '枢纽区', priceType: 'fixed', unit: '图', price: 40, note: '按报价图片录入' },
+          { name: '供能高地', priceType: 'fixed', unit: '图', price: 20, note: '按报价图片录入' },
+          { name: '阿伯莉采石场', priceType: 'fixed', unit: '图', price: 30, note: '按报价图片录入' },
+          { name: '谷地通道', priceType: 'fixed', unit: '图', price: 20, note: '按报价图片录入' },
+          { name: '源石研究园', priceType: 'fixed', unit: '图', price: 20, note: '按报价图片录入' },
+          { name: '矿脉园区', priceType: 'fixed', unit: '图', price: 30, note: '按报价图片录入' },
+        ],
+      },
+      {
+        name: '武陵',
+        priceType: 'fixed',
+        unit: '图',
+        autoPrice: 'sum-children',
+        description: '大区套餐：包含下列子区域，价格由启用的子区域自动合计',
+        note: '子区域价格按报价图片录入；名称按图片识别，可在此修改',
+        children: [
+          { name: '景玉谷', priceType: 'fixed', unit: '图', price: 20, note: '按报价图片录入' },
+          { name: '首墩', priceType: 'fixed', unit: '图', price: 30, note: '按报价图片录入' },
+          { name: '藏剑谷', priceType: 'fixed', unit: '图', price: 20, note: '按报价图片录入' },
+          { name: '北部禁区', priceType: 'fixed', unit: '图', price: 30, note: '按报价图片录入' },
+          { name: '遂明', priceType: 'fixed', unit: '图', price: 20, note: '按报价图片录入' },
+          { name: '祀的画', priceType: 'fixed', unit: '图', price: 50, note: '名称按报价图片识别，可修改' },
+          { name: '武陵城', priceType: 'fixed', unit: '图', price: 50, note: '按报价图片录入' },
+          { name: '清波寨', priceType: 'fixed', unit: '图', price: 20, note: '按报价图片录入' },
+          { name: '实验园区', priceType: 'fixed', unit: '图', price: 30, note: '按报价图片录入' },
+          { name: '应龙关', priceType: 'fixed', unit: '图', price: 25, note: '按报价图片录入' },
+          { name: '雪松林', priceType: 'fixed', unit: '图', price: 30, note: '按报价图片录入' },
+          { name: '旧水坝', priceType: 'fixed', unit: '图', price: 40, note: '按报价图片录入' },
+        ],
+      },
     ],
   },
   {
@@ -143,24 +179,37 @@ export function buildSeed(now = nowIso()): AppData {
       updatedAt: now,
     };
     groups.push(group);
-    g.items.forEach((it, ii) => {
-      const toCents = (v: number | undefined) => Math.round((v ?? 0) * 100);
-      items.push({
+    const toCents = (v: number | undefined) => Math.round((v ?? 0) * 100);
+    const makeItem = (it: SeedItemDef, parentId: string | null, sort: number): PriceItem => {
+      const isSum = it.autoPrice === 'sum-children';
+      const childSum = (it.children ?? [])
+        .filter((c) => c.priceType !== 'free')
+        .reduce((sum, c) => sum + toCents(c.price), 0);
+      return {
         id: uid(),
         gameId: game.id,
         groupId: group.id,
+        parentId,
+        autoPrice: isSum ? 'sum-children' : null,
         name: it.name,
-        priceType: it.priceType,
-        price: it.priceType === 'fixed' ? toCents(it.price) : null,
+        priceType: isSum ? 'fixed' : it.priceType,
+        price: isSum ? childSum : it.priceType === 'fixed' ? toCents(it.price) : null,
         minPrice: it.priceType === 'range' ? toCents(it.minPrice) : null,
         maxPrice: it.priceType === 'range' ? toCents(it.maxPrice) : null,
         unit: it.unit,
         description: it.description ?? '',
         note: it.note ?? '',
         enabled: true,
-        sort: ii + 1,
+        sort,
         createdAt: now,
         updatedAt: now,
+      };
+    };
+    g.items.forEach((it, ii) => {
+      const parent = makeItem(it, null, ii + 1);
+      items.push(parent);
+      (it.children ?? []).forEach((child, ci) => {
+        items.push(makeItem(child, parent.id, ci + 1));
       });
     });
   });

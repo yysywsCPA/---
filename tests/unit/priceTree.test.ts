@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { isNameTaken, nextSort, priceLabel, reorderList, sortBySort } from '@/domain/priceTree';
+import {
+  childPriceCents,
+  getChildItems,
+  getEffectivePrice,
+  getTopLevelItems,
+  priceLabelWithItems,
+  syncDerivedPrices,
+} from '@/domain/priceTree';
+import { makePriceItem } from '../factories';
 
 const list = [
   { id: 'a', name: 'A', sort: 2 },
@@ -47,5 +56,38 @@ describe('priceTree', () => {
     expect(priceLabel({ priceType: 'fixed', price: 1234, minPrice: null, maxPrice: null })).toBe('¥12.34');
     expect(priceLabel({ priceType: 'range', price: null, minPrice: 1000, maxPrice: 2500 })).toBe('¥10.00–¥25.00');
     expect(priceLabel({ priceType: 'free', price: null, minPrice: null, maxPrice: null })).toBe('免费');
+  });
+
+  it('computes bundle price as the sum of enabled fixed children', () => {
+    const parent = makePriceItem({ id: 'p', name: '大区', autoPrice: 'sum-children', price: 0, unit: '图' });
+    const c1 = makePriceItem({ id: 'c1', parentId: 'p', name: '子1', price: 4000, unit: '图', sort: 1 });
+    const c2 = makePriceItem({ id: 'c2', parentId: 'p', name: '子2', price: 2000, unit: '图', enabled: false, sort: 2 });
+    const c3 = makePriceItem({ id: 'c3', parentId: 'p', name: '免费子项', priceType: 'free', price: null, unit: '图', sort: 3 });
+    const c4 = makePriceItem({ id: 'c4', parentId: 'p', name: '范围子项', priceType: 'range', price: null, minPrice: 100, maxPrice: 200, unit: '图', sort: 4 });
+    const items = [parent, c1, c2, c3, c4];
+    expect(getTopLevelItems(items).map((i) => i.id)).toEqual(['p']);
+    expect(getChildItems(items, 'p').map((i) => i.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
+    expect(childPriceCents(c1)).toBe(4000);
+    expect(childPriceCents(c2)).toBe(2000);
+    expect(childPriceCents(c3)).toBe(0);
+    expect(childPriceCents(c4)).toBe(0);
+    expect(getEffectivePrice(parent, items)).toBe(4000);
+    expect(priceLabelWithItems(parent, items)).toBe('¥40.00');
+    const synced = syncDerivedPrices(items);
+    expect(synced.find((i) => i.id === 'p')?.price).toBe(4000);
+    // enabling c2 increases the bundle price
+    const enabled = syncDerivedPrices(items.map((i) => (i.id === 'c2' ? { ...i, enabled: true } : i)));
+    expect(enabled.find((i) => i.id === 'p')?.price).toBe(6000);
+  });
+
+  it('syncDerivedPrices upgrades a normal parent once children exist and leaves plain items untouched', () => {
+    const parent = makePriceItem({ id: 'p', name: '大类', price: 9999, autoPrice: null });
+    const child = makePriceItem({ id: 'c', parentId: 'p', name: '子', price: 3000 });
+    const plain = makePriceItem({ id: 'x', name: '普通', price: 1234 });
+    const synced = syncDerivedPrices([parent, child, plain]);
+    expect(synced.find((i) => i.id === 'p')).toMatchObject({ autoPrice: 'sum-children', priceType: 'fixed', price: 3000 });
+    expect(synced.find((i) => i.id === 'x')).toMatchObject({ price: 1234, autoPrice: null });
+    expect(getEffectivePrice(synced.find((i) => i.id === 'x')!, synced)).toBe(1234);
+    expect(getEffectivePrice(synced.find((i) => i.id === 'c')!, synced)).toBe(3000);
   });
 });

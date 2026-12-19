@@ -3,13 +3,19 @@ import { formatCents } from './money';
 import { formatDateTime } from '@/lib/date';
 import { uid } from '@/lib/id';
 import { calcSubtotal } from './orderCalc';
+import { getEffectivePrice } from './priceTree';
 
 /** Create a frozen snapshot of a price-list item for use in an order. */
-export function createOrderItemSnapshot(game: GameCategory | { name: string }, group: PriceGroup | { name: string }, item: PriceItem): OrderItem {
+export function createOrderItemSnapshot(
+  game: GameCategory | { name: string },
+  group: PriceGroup | { name: string },
+  item: PriceItem,
+  allItems: PriceItem[] = [],
+): OrderItem {
   let actualUnitPrice: Cents = 0;
   let actualPriceFilled = true;
   if (item.priceType === 'fixed') {
-    actualUnitPrice = item.price ?? 0;
+    actualUnitPrice = item.autoPrice === 'sum-children' ? getEffectivePrice(item, allItems) : (item.price ?? 0);
   } else if (item.priceType === 'range') {
     actualUnitPrice = 0;
     actualPriceFilled = false;
@@ -26,7 +32,12 @@ export function createOrderItemSnapshot(game: GameCategory | { name: string }, g
     quantity: 1,
     unit: item.unit,
     referenceType: item.priceType,
-    referencePrice: item.priceType === 'fixed' ? (item.price ?? 0) : null,
+    referencePrice:
+      item.priceType === 'fixed'
+        ? item.autoPrice === 'sum-children'
+          ? getEffectivePrice(item, allItems)
+          : (item.price ?? 0)
+        : null,
     referenceMinPrice: item.priceType === 'range' ? item.minPrice : null,
     referenceMaxPrice: item.priceType === 'range' ? item.maxPrice : null,
     actualUnitPrice,

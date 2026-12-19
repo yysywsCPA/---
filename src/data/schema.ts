@@ -69,6 +69,8 @@ export const priceItemSchema = z.object({
   id: z.string().min(1),
   gameId: z.string().min(1),
   groupId: z.string().min(1),
+  parentId: z.string().min(1).nullable().optional(),
+  autoPrice: z.literal('sum-children').nullable().optional(),
   name: z.string().min(1),
   priceType: z.enum(['fixed', 'range', 'free']),
   price: centsSchema.nullable(),

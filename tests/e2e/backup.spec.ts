@@ -9,7 +9,7 @@ test('backup: stats, export, confirm overwrite, import restore, invalid file pro
   await expect(page.getByTestId('stat-messages')).toHaveText('0');
   await expect(page.getByTestId('stat-orders')).toHaveText('0');
   await expect(page.getByTestId('stat-games')).toHaveText('1');
-  await expect(page.getByTestId('stat-items')).toHaveText('20');
+  await expect(page.getByTestId('stat-items')).toHaveText('36');
   await expect(page.getByTestId('last-backup-time')).toHaveText('暂无');
   await expect(page.locator('.backup-grid')).toContainText('备份包含');
 
@@ -20,7 +20,7 @@ test('backup: stats, export, confirm overwrite, import restore, invalid file pro
   await expect(page.getByTestId('stat-messages')).toHaveText('1');
   await expect(page.getByTestId('stat-orders')).toHaveText('1');
   await expect(page.getByTestId('stat-games')).toHaveText('1');
-  await expect(page.getByTestId('stat-items')).toHaveText('20');
+  await expect(page.getByTestId('stat-items')).toHaveText('36');
 
   // export
   const [download] = await Promise.all([
@@ -43,7 +43,7 @@ test('backup: stats, export, confirm overwrite, import restore, invalid file pro
   expect(exported.data.orders[0].customerName).toBe('备份客户');
   expect(exported.data.platforms).toHaveLength(3);
   expect(exported.data.games[0].name).toBe('终末地');
-  expect(exported.data.items).toHaveLength(20);
+  expect(exported.data.items).toHaveLength(36);
   expect(exported.data.meta.lastBackupAt).toBeNull();
 
   // simulate cleared browser data
@@ -93,7 +93,7 @@ test('backup: stats, export, confirm overwrite, import restore, invalid file pro
   await expect(page.getByTestId('stat-messages')).toHaveText('1');
   await expect(page.getByTestId('stat-orders')).toHaveText('1');
   await expect(page.getByTestId('stat-games')).toHaveText('1');
-  await expect(page.getByTestId('stat-items')).toHaveText('20');
+  await expect(page.getByTestId('stat-items')).toHaveText('36');
   await expect(page.getByTestId('last-backup-time')).toHaveText('暂无');
 
   await navTo(page, '首页');

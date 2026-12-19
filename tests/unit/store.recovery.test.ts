@@ -24,7 +24,7 @@ describe('corrupt local data recovery', () => {
     expect(s.loadIssue).toBeNull();
     expect(s.games.map((g) => g.name)).toEqual(['终末地']);
     expect(s.platforms).toHaveLength(3);
-    expect(s.items).toHaveLength(20);
+    expect(s.items).toHaveLength(36);
     const loaded = loadData();
     expect(loaded.kind).toBe('ok');
   });

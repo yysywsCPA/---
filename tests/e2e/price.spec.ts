@@ -4,7 +4,7 @@ import { confirmDialogAction, navTo } from './helpers';
 test('price list: 终末地 seed structure is visible', async ({ page }) => {
   await page.goto('/#/price');
   const game = page.locator('.game-item', { hasText: '终末地' });
-  await expect(game).toContainText('5 个分组 · 20 个项目');
+  await expect(game).toContainText('5 个分组 · 36 个项目');
   const groups = page.locator('.group-card');
   await expect(groups).toHaveCount(5);
   for (const name of ['托管', '地图收集', '任务', '常驻活动', '基建']) {

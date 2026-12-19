@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { GameCategory, PriceGroup, PriceItem } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
-import { priceLabel, sortBySort } from '@/domain/priceTree';
+import { Icon } from '@/components/icons';
+import { getChildItems, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
 import { GameFormModal, GroupFormModal, ItemFormModal } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
+
+function childActionLabel(group: PriceGroup): string {
+  if (group.name.includes('地图')) return '添加子区域';
+  if (group.name.includes('任务')) return '添加具体任务';
+  return '添加子项';
+}
 
 export function PricePage() {
   const games = useAppStore((s) => s.games);
@@ -29,6 +36,7 @@ export function PricePage() {
   const sortedGames = useMemo(() => sortBySort(games), [games]);
   const [selectedId, setSelectedId] = useState<string | null>(gameParam ?? sortedGames[0]?.id ?? null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (gameParam && games.some((g) => g.id === gameParam) && gameParam !== selectedId) setSelectedId(gameParam);
@@ -46,6 +54,10 @@ export function PricePage() {
     const item = items.find((i) => i.id === focus);
     if (!item) return;
     if (item.gameId !== selectedId) setSelectedId(item.gameId);
+    if (item.parentId) {
+      const parentId = item.parentId;
+      setExpanded((prev) => ({ ...prev, [parentId]: true }));
+    }
     setHighlightId(focus);
     const t = setTimeout(() => {
       document.getElementById(`price-item-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -63,16 +75,19 @@ export function PricePage() {
 
   const [gameModal, setGameModal] = useState<{ open: boolean; game: GameCategory | null }>({ open: false, game: null });
   const [groupModal, setGroupModal] = useState<{ open: boolean; group: PriceGroup | null }>({ open: false, group: null });
-  const [itemModal, setItemModal] = useState<{ open: boolean; groupId: string | null; item: PriceItem | null }>({
-    open: false,
-    groupId: null,
-    item: null,
-  });
+  const [itemModal, setItemModal] = useState<{
+    open: boolean;
+    groupId: string | null;
+    item: PriceItem | null;
+    parent: PriceItem | null;
+  }>({ open: false, groupId: null, item: null, parent: null });
 
   const selectGame = (id: string) => {
     setSelectedId(id);
     setSearchParams({ game: id });
   };
+
+  const toggleExpanded = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
   const handleDeleteGame = async (game: GameCategory) => {
     const gs = groups.filter((g) => g.gameId === game.id);
@@ -102,9 +117,13 @@ export function PricePage() {
   };
 
   const handleDeleteItem = async (item: PriceItem) => {
+    const childCount = items.filter((i) => i.parentId === item.id).length;
     const ok = await confirmDialog({
       title: `删除价目项目「${item.name}」？`,
-      message: '历史订单已保留价格快照，不受影响。删除后无法撤销。',
+      message:
+        childCount > 0
+          ? `该组合项下的 ${childCount} 个子项也会一并删除。\n历史订单已保留价格快照，不受影响。\n删除后无法撤销。`
+          : '历史订单已保留价格快照，不受影响。删除后无法撤销。',
       confirmText: '确认删除',
       danger: true,
     });
@@ -118,7 +137,9 @@ export function PricePage() {
       <div className="page-head">
         <div>
           <h2 className="page-title">价目表管理</h2>
-          <p className="page-desc">按游戏分类维护独立价目表。修改只影响之后新加入订单的项目，历史订单保留保存时的价格快照。</p>
+          <p className="page-desc">
+            按游戏分类维护独立价目表。组合项（大区 / 任务分类等）支持下拉 / 展开子项，价格自动等于启用子项合计；修改只影响之后新加入订单的项目，历史订单保留保存时的价格快照。
+          </p>
         </div>
         <div className="page-head-actions">
           <Button variant="primary" icon="plus" onClick={() => setGameModal({ open: true, game: null })}>
@@ -210,6 +231,8 @@ export function PricePage() {
               ) : (
                 currentGroups.map((group, gi) => {
                   const groupItems = sortBySort(items.filter((i) => i.groupId === group.id));
+                  const topItems = groupItems.filter((i) => !i.parentId);
+                  const addChildLabel = childActionLabel(group);
                   return (
                     <GlassCard key={group.id} className={`group-card ${group.enabled ? '' : 'is-disabled'}`}>
                       <div className="group-head">
@@ -227,49 +250,148 @@ export function PricePage() {
                           <IconButton icon="down" label="分组下移" disabled={gi === currentGroups.length - 1} onClick={() => moveGroup(group.id, 1)} />
                           <IconButton icon="edit" label="编辑分组" onClick={() => setGroupModal({ open: true, group })} />
                           <IconButton icon="trash" label="删除分组" tone="danger" onClick={() => handleDeleteGroup(group)} />
-                          <Button size="sm" icon="plus" onClick={() => setItemModal({ open: true, groupId: group.id, item: null })}>
+                          <Button
+                            size="sm"
+                            icon="plus"
+                            onClick={() => setItemModal({ open: true, groupId: group.id, item: null, parent: null })}
+                          >
                             添加项目
                           </Button>
                         </div>
                       </div>
 
-                      {groupItems.length === 0 ? (
+                      {topItems.length === 0 ? (
                         <div className="group-empty">该分组暂无价目项目，点击「添加项目」新建。</div>
                       ) : (
                         <div className="price-items">
-                          {groupItems.map((item, ii) => (
-                            <div
-                              key={item.id}
-                              id={`price-item-${item.id}`}
-                              className={`price-item-row ${item.enabled ? '' : 'is-disabled'} ${highlightId === item.id ? 'highlight' : ''}`}
-                            >
-                              <div className="price-item-main">
-                                <div className="row row-wrap">
-                                  <span className="price-item-name">{item.name}</span>
-                                  <Badge tone={item.priceType === 'free' ? 'green' : item.priceType === 'range' ? 'violet' : 'blue'}>
-                                    {PRICE_TYPE_LABEL[item.priceType]}
-                                  </Badge>
-                                  {!item.enabled && <Badge tone="amber">已停用</Badge>}
+                          {topItems.map((item, ii) => {
+                            const children = getChildItems(groupItems, item.id);
+                            const isBundle = item.autoPrice === 'sum-children' || children.length > 0;
+                            const isExpanded = !!expanded[item.id];
+                            return (
+                              <Fragment key={item.id}>
+                                <div
+                                  id={`price-item-${item.id}`}
+                                  className={`price-item-row ${item.enabled ? '' : 'is-disabled'} ${highlightId === item.id ? 'highlight' : ''}`}
+                                >
+                                  {isBundle && children.length > 0 ? (
+                                    <button
+                                      type="button"
+                                      className="child-toggle"
+                                      aria-label={`${isExpanded ? '收起' : '展开'}子项 ${item.name}`}
+                                      aria-expanded={isExpanded}
+                                      onClick={() => toggleExpanded(item.id)}
+                                    >
+                                      <Icon name={isExpanded ? 'down' : 'chevronRight'} size={15} />
+                                    </button>
+                                  ) : (
+                                    <span className="child-toggle-spacer" aria-hidden="true" />
+                                  )}
+                                  <div className="price-item-main">
+                                    <div className="row row-wrap">
+                                      <span className="price-item-name">{item.name}</span>
+                                      {isBundle ? (
+                                        <Badge tone="violet">组合项 · 子项合计</Badge>
+                                      ) : (
+                                        <Badge tone={item.priceType === 'free' ? 'green' : item.priceType === 'range' ? 'violet' : 'blue'}>
+                                          {PRICE_TYPE_LABEL[item.priceType]}
+                                        </Badge>
+                                      )}
+                                      {!item.enabled && <Badge tone="amber">已停用</Badge>}
+                                      {isBundle && (
+                                        <span className="muted child-count">
+                                          {children.length > 0 ? `${children.length} 个子项` : '暂无子项'}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {(item.description || item.note) && (
+                                      <div className="price-item-desc">
+                                        {[item.description, item.note].filter(Boolean).join(' · ')}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="price-item-price mono-num">
+                                    {priceLabelWithItems(item, items)}
+                                    {item.unit && <span className="price-unit"> / {item.unit}</span>}
+                                  </div>
+                                  <div className="price-item-controls">
+                                    <Toggle checked={item.enabled} onChange={(v) => toggleItem(item.id, v)} label={`启用项目 ${item.name}`} />
+                                    <IconButton icon="up" label="项目上移" disabled={ii === 0} onClick={() => moveItem(item.id, -1)} />
+                                    <IconButton icon="down" label="项目下移" disabled={ii === topItems.length - 1} onClick={() => moveItem(item.id, 1)} />
+                                    <Button
+                                      size="sm"
+                                      icon="plus"
+                                      onClick={() => setItemModal({ open: true, groupId: group.id, item: null, parent: item })}
+                                    >
+                                      {addChildLabel}
+                                    </Button>
+                                    <IconButton
+                                      icon="edit"
+                                      label="编辑项目"
+                                      onClick={() => setItemModal({ open: true, groupId: group.id, item, parent: null })}
+                                    />
+                                    <IconButton icon="trash" label="删除项目" tone="danger" onClick={() => handleDeleteItem(item)} />
+                                  </div>
                                 </div>
-                                {(item.description || item.note) && (
-                                  <div className="price-item-desc">
-                                    {[item.description, item.note].filter(Boolean).join(' · ')}
+                                {isBundle && isExpanded && (
+                                  <div className="price-children" data-testid={`price-children-${item.id}`}>
+                                    {children.length === 0 ? (
+                                      <div className="price-child-empty">暂无子项，点击「{addChildLabel}」添加。</div>
+                                    ) : (
+                                      children.map((child, ci) => (
+                                        <div
+                                          key={child.id}
+                                          id={`price-item-${child.id}`}
+                                          data-testid={`price-child-${child.id}`}
+                                          className={`price-item-row child-row ${child.enabled ? '' : 'is-disabled'} ${highlightId === child.id ? 'highlight' : ''}`}
+                                        >
+                                          <span className="child-branch" aria-hidden="true">
+                                            ↳
+                                          </span>
+                                          <div className="price-item-main">
+                                            <div className="row row-wrap">
+                                              <span className="price-item-name">{child.name}</span>
+                                              <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{PRICE_TYPE_LABEL[child.priceType]}</Badge>
+                                              {!child.enabled && <Badge tone="amber">已停用</Badge>}
+                                            </div>
+                                            {(child.description || child.note) && (
+                                              <div className="price-item-desc">
+                                                {[child.description, child.note].filter(Boolean).join(' · ')}
+                                              </div>
+                                            )}
+                                          </div>
+                                          <div className="price-item-price mono-num">
+                                            {priceLabelWithItems(child, items)}
+                                            {child.unit && <span className="price-unit"> / {child.unit}</span>}
+                                          </div>
+                                          <div className="price-item-controls">
+                                            <Toggle
+                                              checked={child.enabled}
+                                              onChange={(v) => toggleItem(child.id, v)}
+                                              label={`启用项目 ${child.name}`}
+                                            />
+                                            <IconButton icon="up" label="项目上移" disabled={ci === 0} onClick={() => moveItem(child.id, -1)} />
+                                            <IconButton
+                                              icon="down"
+                                              label="项目下移"
+                                              disabled={ci === children.length - 1}
+                                              onClick={() => moveItem(child.id, 1)}
+                                            />
+                                            <IconButton
+                                              icon="edit"
+                                              label="编辑项目"
+                                              onClick={() => setItemModal({ open: true, groupId: group.id, item: child, parent: item })}
+                                            />
+                                            <IconButton icon="trash" label="删除项目" tone="danger" onClick={() => handleDeleteItem(child)} />
+                                          </div>
+                                        </div>
+                                      ))
+                                    )}
                                   </div>
                                 )}
-                              </div>
-                              <div className="price-item-price mono-num">
-                                {priceLabel(item)}
-                                {item.unit && <span className="price-unit"> / {item.unit}</span>}
-                              </div>
-                              <div className="price-item-controls">
-                                <Toggle checked={item.enabled} onChange={(v) => toggleItem(item.id, v)} label={`启用项目 ${item.name}`} />
-                                <IconButton icon="up" label="项目上移" disabled={ii === 0} onClick={() => moveItem(item.id, -1)} />
-                                <IconButton icon="down" label="项目下移" disabled={ii === groupItems.length - 1} onClick={() => moveItem(item.id, 1)} />
-                                <IconButton icon="edit" label="编辑项目" onClick={() => setItemModal({ open: true, groupId: group.id, item })} />
-                                <IconButton icon="trash" label="删除项目" tone="danger" onClick={() => handleDeleteItem(item)} />
-                              </div>
-                            </div>
-                          ))}
+                              </Fragment>
+                            );
+                          })}
                         </div>
                       )}
                     </GlassCard>
@@ -293,10 +415,11 @@ export function PricePage() {
           <ItemFormModal
             open={itemModal.open}
             item={itemModal.item}
+            parent={itemModal.parent}
             defaultGroupId={itemModal.groupId}
             gameId={current.id}
             groups={groups}
-            onClose={() => setItemModal({ open: false, groupId: null, item: null })}
+            onClose={() => setItemModal({ open: false, groupId: null, item: null, parent: null })}
           />
         </>
       )}
