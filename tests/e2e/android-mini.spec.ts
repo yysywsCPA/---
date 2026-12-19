@@ -281,7 +281,7 @@ test('android mini: settings change background color or image across all pages',
   await expect(page.locator('#bg-color-state')).toHaveText('#123456');
 
   await page.goto(base + 'home.html');
-  let bg = await page.evaluate(() => {
+  const bg = await page.evaluate(() => {
     const cs = getComputedStyle(document.body);
     return { color: cs.backgroundColor, image: cs.backgroundImage };
   });
@@ -289,8 +289,8 @@ test('android mini: settings change background color or image across all pages',
   expect(bg.image).toBe('none');
 
   await page.goto(base + 'price.html');
-  bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bg).toBe('rgb(18, 52, 86)');
+  const priceBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(priceBg).toBe('rgb(18, 52, 86)');
 
   // 预设色块与恢复默认
   await page.goto(base + 'settings.html');
