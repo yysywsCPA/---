@@ -1,0 +1,187 @@
+import { z } from 'zod';
+import type { AppData } from './types';
+
+export const centsSchema = z.number().int().min(0);
+const iso = z.string().min(1);
+
+export const platformSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  url: z.string(),
+  openMode: z.enum(['embed', 'external', 'manual']),
+  enabled: z.boolean(),
+  note: z.string(),
+  presetKey: z.enum(['bilibili', 'xianyu', 'xiaoheihe', 'custom']).optional(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+export const messageSchema = z.object({
+  id: z.string().min(1),
+  platformId: z.string().min(1).nullable(),
+  platformNameSnapshot: z.string(),
+  title: z.string(),
+  content: z.string(),
+  sourceUrl: z.string(),
+  receivedAt: iso,
+  read: z.boolean(),
+  handled: z.boolean(),
+  pinned: z.boolean(),
+  sourceType: z.enum(['web', 'manual', 'paste']),
+  note: z.string(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+export const gameSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  sort: z.number(),
+  enabled: z.boolean(),
+  note: z.string(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+export const groupSchema = z.object({
+  id: z.string().min(1),
+  gameId: z.string().min(1),
+  name: z.string().min(1),
+  sort: z.number(),
+  enabled: z.boolean(),
+  note: z.string(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+export const priceItemSchema = z.object({
+  id: z.string().min(1),
+  gameId: z.string().min(1),
+  groupId: z.string().min(1),
+  name: z.string().min(1),
+  priceType: z.enum(['fixed', 'range', 'free']),
+  price: centsSchema.nullable(),
+  minPrice: centsSchema.nullable(),
+  maxPrice: centsSchema.nullable(),
+  unit: z.string(),
+  description: z.string(),
+  note: z.string(),
+  enabled: z.boolean(),
+  sort: z.number(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+export const orderItemSchema = z.object({
+  id: z.string().min(1),
+  priceItemId: z.string().min(1).nullable(),
+  name: z.string().min(1),
+  groupName: z.string(),
+  gameName: z.string(),
+  quantity: z.number().positive(),
+  unit: z.string(),
+  referenceType: z.enum(['fixed', 'range', 'free']),
+  referencePrice: centsSchema.nullable(),
+  referenceMinPrice: centsSchema.nullable(),
+  referenceMaxPrice: centsSchema.nullable(),
+  actualUnitPrice: centsSchema,
+  actualPriceFilled: z.boolean(),
+  subtotal: centsSchema,
+  subtotalOverridden: z.boolean(),
+  note: z.string(),
+});
+
+export const orderSchema = z.object({
+  id: z.string().min(1),
+  customerName: z.string().min(1),
+  orderedAt: iso,
+  gameId: z.string().min(1).nullable(),
+  gameName: z.string(),
+  status: z.enum(['pending', 'done']),
+  completedAt: iso.nullable(),
+  items: z.array(orderItemSchema),
+  itemsTotal: centsSchema,
+  rushFee: centsSchema,
+  discount: centsSchema,
+  total: centsSchema,
+  totalOverridden: z.boolean(),
+  note: z.string(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+export const metaSchema = z.object({
+  schemaVersion: z.literal(1),
+  lastBackupAt: iso.nullable(),
+});
+
+export const appDataSchema = z.object({
+  platforms: z.array(platformSchema),
+  messages: z.array(messageSchema),
+  games: z.array(gameSchema),
+  groups: z.array(groupSchema),
+  items: z.array(priceItemSchema),
+  orders: z.array(orderSchema),
+  meta: metaSchema,
+});
+
+export const backupFileSchema = z.object({
+  app: z.literal('work-life-app'),
+  schemaVersion: z.literal(1),
+  exportedAt: iso,
+  data: appDataSchema,
+});
+
+export function issueSummary(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return '数据格式不正确';
+  const path = issue.path.length ? issue.path.join('.') : '根';
+  return `${path}：${issue.message}`;
+}
+
+/** Integrity check beyond shape: unique ids and referential consistency. */
+export function checkIntegrity(data: AppData): string | null {
+  const unique = (ids: string[], label: string): string | null => {
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) return `${label}存在重复 ID：${id}`;
+      seen.add(id);
+    }
+    return null;
+  };
+  for (const [list, label] of [
+    [data.platforms, '平台'],
+    [data.messages, '消息'],
+    [data.games, '游戏分类'],
+    [data.groups, '价目分组'],
+    [data.items, '价目项目'],
+    [data.orders, '订单'],
+  ] as const) {
+    const err = unique((list as Array<{ id: string }>).map((x) => x.id), label);
+    if (err) return err;
+  }
+  const platformIds = new Set(data.platforms.map((p) => p.id));
+  for (const m of data.messages) {
+    if (m.platformId !== null && !platformIds.has(m.platformId)) return `消息「${m.title}」引用了不存在的平台`;
+  }
+  const gameIds = new Set(data.games.map((g) => g.id));
+  const groupById = new Map(data.groups.map((g) => [g.id, g]));
+  for (const g of data.groups) {
+    if (!gameIds.has(g.gameId)) return `价目分组「${g.name}」引用了不存在的游戏分类`;
+  }
+  const itemIds = new Set(data.items.map((i) => i.id));
+  for (const it of data.items) {
+    const group = groupById.get(it.groupId);
+    if (!group) return `价目项目「${it.name}」引用了不存在的分组`;
+    if (group.gameId !== it.gameId) return `价目项目「${it.name}」的游戏分类与分组不一致`;
+  }
+  for (const o of data.orders) {
+    if (o.gameId !== null && !gameIds.has(o.gameId)) return `订单「${o.customerName}」引用了不存在的游戏分类`;
+    for (const it of o.items) {
+      if (it.priceItemId !== null && !itemIds.has(it.priceItemId)) return `订单「${o.customerName}」的明细引用了不存在的价目项目`;
+    }
+    if (o.status === 'done' && !o.completedAt) return `订单「${o.customerName}」已完成但缺少完成时间`;
+    if (o.status === 'pending' && o.completedAt) return `订单「${o.customerName}」待完成但存在完成时间`;
+  }
+  return null;
+}

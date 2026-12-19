@@ -1,0 +1,248 @@
+import { test, expect } from '@playwright/test';
+import { confirmDialogAction, navTo } from './helpers';
+
+test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+test('orders: create with fixed/range/free items, manual subtotal/total, snapshot, copy, complete and reopen', async ({ page }) => {
+  await page.goto('/#/orders');
+  await expect(page.locator('.content')).toContainText('还没有代肝订单');
+  await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
+  await expect(page.locator('.topbar-title')).toHaveText('新建订单');
+  await expect(page.locator('#order-game')).not.toHaveValue('');
+  await page.locator('#order-customer').fill('测试客户');
+  await page.locator('#order-note').fill('请晚上交付');
+
+  // pick three items
+  await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
+  const picker = page.locator('.modal-card');
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('.picker-group-head', { hasText: '托管' })).toBeVisible();
+  await expect(picker.locator('.picker-item', { hasText: '普托' })).toContainText('¥0.00');
+  await picker.locator('.picker-item', { hasText: '普托' }).locator('input[type=checkbox]').check();
+  await picker.locator('.picker-item', { hasText: '主线任务' }).locator('input[type=checkbox]').check();
+  await picker.locator('.picker-item', { hasText: '基建毕业蓝图' }).locator('input[type=checkbox]').check();
+  await expect(picker.locator('.picker-foot-info')).toContainText('已选 3 项');
+  await picker.getByRole('button', { name: '添加所选项目' }).click();
+  await expect(picker).toBeHidden();
+
+  await expect(page.locator('.order-item-row')).toHaveCount(3);
+  const puRow = page.locator('.order-item-row', { hasText: '普托' });
+  const mainRow = page.locator('.order-item-row', { hasText: '主线任务' });
+  const freeRow = page.locator('.order-item-row', { hasText: '基建毕业蓝图' });
+  await expect(mainRow).toContainText('未填实际价，按 ¥0.00 计');
+  await expect(mainRow).toContainText('参考价 ¥0.00–¥0.00');
+  await expect(freeRow).toContainText('免费');
+  await expect(freeRow.locator('.oi-free-amount').first()).toHaveText('¥0.00');
+
+  // 普托: qty 2, actual unit price 50 -> subtotal 100
+  await page.getByLabel('普托 数量').fill('2');
+  await page.getByLabel('普托 数量').press('Tab');
+  await page.getByLabel('普托 实际单价').fill('50');
+  await page.getByLabel('普托 实际单价').press('Tab');
+  await expect(page.getByLabel('普托 小计')).toHaveValue('100.00');
+  await expect(page.getByTestId('summary-items-total')).toHaveText('¥100.00');
+
+  // 主线任务: fill actual price 20 -> subtotal 20; warning disappears
+  await page.getByLabel('主线任务 实际单价').fill('20');
+  await page.getByLabel('主线任务 实际单价').press('Tab');
+  await expect(page.getByLabel('主线任务 小计')).toHaveValue('20.00');
+  await expect(mainRow).not.toContainText('未填实际价');
+  await expect(page.getByTestId('summary-items-total')).toHaveText('¥120.00');
+
+  // free item quantity change stays 0
+  await page.getByLabel('基建毕业蓝图 数量').fill('3');
+  await page.getByLabel('基建毕业蓝图 数量').press('Tab');
+  await expect(freeRow.locator('.oi-free-amount').first()).toHaveText('¥0.00');
+  await expect(page.getByTestId('summary-items-total')).toHaveText('¥120.00');
+
+  // rush fee & discount auto total
+  await page.locator('#order-rush').fill('10');
+  await page.locator('#order-rush').press('Tab');
+  await page.locator('#order-discount').fill('5');
+  await page.locator('#order-discount').press('Tab');
+  await expect(page.getByTestId('summary-total')).toHaveText('¥125.00');
+
+  // manual subtotal for 普托: 90 -> items 110, auto total 115
+  await page.getByLabel('普托 小计').fill('90');
+  await page.getByLabel('普托 小计').press('Tab');
+  await expect(puRow).toContainText('小计手改');
+  await expect(page.getByLabel('普托 小计')).toHaveValue('90.00');
+  await expect(page.getByTestId('summary-items-total')).toHaveText('¥110.00');
+  await expect(page.getByTestId('summary-total')).toHaveText('¥115.00');
+
+  // manual total: 130, changing discount does not change it; restore auto
+  await page.locator('#order-total').fill('130');
+  await page.locator('#order-total').press('Tab');
+  await expect(page.getByTestId('summary-total')).toHaveText('¥130.00');
+  await expect(page.locator('.totals-inputs .badge', { hasText: '已手改' })).toBeVisible();
+  await expect(page.locator('.summary-flag')).toBeVisible();
+  await page.locator('#order-discount').fill('0');
+  await page.locator('#order-discount').press('Tab');
+  await expect(page.getByTestId('summary-total')).toHaveText('¥130.00');
+  await page.getByRole('button', { name: '恢复自动计算' }).click();
+  await expect(page.getByTestId('summary-total')).toHaveText('¥120.00');
+  await expect(page.locator('.summary-flag')).toHaveCount(0);
+  await page.locator('#order-discount').fill('5');
+  await page.locator('#order-discount').press('Tab');
+  await expect(page.getByTestId('summary-total')).toHaveText('¥115.00');
+
+  // save as pending
+  await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
+  await expect(page.locator('.topbar-title')).toHaveText('订单详情');
+  await expect(page.locator('.page-title')).toHaveText('测试客户');
+  await expect(page.locator('.page-head')).toContainText('待完成');
+  await expect(page.locator('.page-desc')).toContainText('终末地');
+  await expect(page.locator('.detail-side .summary-total')).toContainText('¥115.00');
+  const table = page.locator('.detail-table');
+  await expect(table).toContainText('普托');
+  await expect(table).toContainText('托管');
+  await expect(table).toContainText('小计手改');
+  await expect(table).toContainText('¥50.00');
+  await expect(table).toContainText('¥90.00');
+  await expect(table).toContainText('主线任务');
+  await expect(table).toContainText('¥20.00');
+  await expect(table).toContainText('基建毕业蓝图');
+  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('.detail-note')).toHaveText('请晚上交付');
+
+  // total row: 90 + 20 + 0 + 10 - 5 = 115
+  await expect(page.locator('.detail-side')).toContainText('明细合计');
+  await expect(page.locator('.detail-side')).toContainText('加急费');
+  await expect(page.locator('.detail-side')).toContainText('折扣');
+
+  // persistence after reload
+  await page.reload();
+  await expect(page.locator('.page-title')).toHaveText('测试客户');
+  await expect(page.locator('.detail-side .summary-total')).toContainText('¥115.00');
+  await expect(page.locator('.detail-table tbody tr')).toHaveCount(3);
+
+  // copy summary
+  await page.getByRole('button', { name: '复制摘要' }).click();
+  await expect(page.locator('.toast')).toContainText('订单摘要已复制到剪贴板');
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clip).toContain('【代肝订单】客户：测试客户');
+  expect(clip).toContain('托管/普托 ×2月  ¥50.00 = ¥90.00');
+  expect(clip).toContain('任务/主线任务 ×1进程  ¥20.00 = ¥20.00');
+  expect(clip).toContain('最终总价：¥115.00');
+  expect(clip).toContain('备注：请晚上交付');
+
+  // change price list -> historical order remains unchanged
+  await navTo(page, '价目表管理');
+  const priceRow = page.locator('.price-item-row', { hasText: '普托' });
+  await priceRow.getByRole('button', { name: '编辑项目' }).click();
+  const priceModal = page.locator('.modal-card');
+  await priceModal.locator('#item-name').fill('普托（新）');
+  await priceModal.locator('#item-price').fill('99');
+  await priceModal.getByRole('button', { name: '保存' }).click();
+  await expect(priceModal).toBeHidden();
+  await expect(page.locator('.price-item-row', { hasText: '普托（新）' })).toContainText('¥99.00');
+
+  await navTo(page, '代肝订单');
+  await page.locator('.order-row', { hasText: '测试客户' }).locator('.order-row-main').click();
+  await expect(page.locator('.topbar-title')).toHaveText('订单详情');
+  const tableAfter = page.locator('.detail-table');
+  await expect(tableAfter).toContainText('普托');
+  await expect(tableAfter).not.toContainText('普托（新）');
+  await expect(tableAfter).toContainText('¥50.00');
+  await expect(tableAfter).toContainText('¥90.00');
+  await expect(page.locator('.detail-side .summary-total')).toContainText('¥115.00');
+
+  // complete (with confirm), disappears from home, appears in completed list, reopen (with confirm)
+  await page.locator('.page-head').getByRole('button', { name: '标记完成' }).click();
+  await expect(page.locator('.confirm-card')).toContainText('测试客户');
+  await confirmDialogAction(page, '标记完成');
+  await expect(page.locator('.page-head')).toContainText('已完成');
+  await expect(page.locator('.page-desc')).toContainText('完成 ');
+  await navTo(page, '首页');
+  await expect(page.locator('.home-task-row', { hasText: '测试客户' })).toHaveCount(0);
+
+  await navTo(page, '代肝订单');
+  const orderRow = page.locator('.order-row', { hasText: '测试客户' });
+  await expect(orderRow).toContainText('已完成');
+  await orderRow.getByRole('button', { name: '改回待完成' }).click();
+  await expect(page.locator('.confirm-card')).toContainText('清空完成时间');
+  await confirmDialogAction(page, '改回待完成');
+  await expect(orderRow).toContainText('待完成');
+  await expect(orderRow).not.toContainText('已完成');
+
+  // filters
+  const search = page.getByLabel('按客户名称搜索');
+  await search.fill('不存在');
+  await expect(page.locator('.content')).toContainText('筛选无结果');
+  await page.locator('.content').getByRole('button', { name: '清空筛选' }).last().click();
+  await expect(orderRow).toBeVisible();
+  await page.getByLabel('按状态筛选').selectOption('done');
+  await expect(page.locator('.content')).toContainText('筛选无结果');
+  await page.getByLabel('按状态筛选').selectOption('pending');
+  await expect(orderRow).toBeVisible();
+  await page.getByLabel('按游戏分类筛选').selectOption({ label: '终末地' });
+  await expect(orderRow).toBeVisible();
+  await page.getByLabel('按状态筛选').selectOption('all');
+  await page.getByLabel('按游戏分类筛选').selectOption('all');
+  await search.fill('测试');
+  await expect(orderRow).toBeVisible();
+  await search.fill('');
+
+  // delete order
+  await orderRow.getByRole('button', { name: '删除订单 测试客户' }).click();
+  await expect(page.locator('.confirm-card')).toContainText('无法恢复');
+  await confirmDialogAction(page, '确认删除');
+  await expect(page.locator('.content')).toContainText('还没有代肝订单');
+});
+
+test('orders: form validation, range item unfilled warning, edit preserves status and snapshot on add', async ({ page }) => {
+  await page.goto('/#/orders/new');
+  await expect(page.locator('#order-game')).not.toHaveValue('');
+
+  // validation: missing customer
+  await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
+  await expect(page.locator('.form-error')).toContainText('请填写客户名称');
+  await expect(page.locator('.toast')).toContainText('请填写客户名称');
+
+  // validation: missing items
+  await page.locator('#order-customer').fill('校验客户');
+  await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
+  await expect(page.locator('.form-error')).toContainText('请至少选择一个代肝项目');
+
+  // add only range item (main quest), leave actual price empty -> saves with 0 and warning retained
+  await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
+  const picker = page.locator('.modal-card');
+  await picker.locator('.picker-item', { hasText: '主线任务' }).locator('input[type=checkbox]').check();
+  await picker.getByRole('button', { name: '添加所选项目' }).click();
+  await expect(picker).toBeHidden();
+  await expect(page.locator('.order-item-row')).toHaveCount(1);
+  await expect(page.locator('.order-item-row')).toContainText('未填实际价，按 ¥0.00 计');
+  await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
+  await expect(page.locator('.topbar-title')).toHaveText('订单详情');
+  await expect(page.locator('.page-title')).toHaveText('校验客户');
+  await expect(page.locator('.detail-table')).toContainText('未填实际价');
+  await expect(page.locator('.detail-side .summary-total')).toContainText('¥0.00');
+
+  // edit order: add fixed item after price change of 普托
+  await navTo(page, '价目表管理');
+  const priceRow = page.locator('.price-item-row', { hasText: '普托' });
+  await priceRow.getByRole('button', { name: '编辑项目' }).click();
+  let modal = page.locator('.modal-card');
+  await modal.locator('#item-price').fill('50');
+  await modal.getByRole('button', { name: '保存' }).click();
+  await expect(modal).toBeHidden();
+
+  await navTo(page, '代肝订单');
+  await page.locator('.order-row', { hasText: '校验客户' }).getByRole('button', { name: '编辑' }).click();
+  await expect(page.locator('.topbar-title')).toHaveText('编辑订单');
+  await expect(page.locator('.order-item-row')).toContainText('主线任务');
+  await expect(page.locator('.order-item-row')).not.toContainText('普托');
+  await page.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
+  const picker2 = page.locator('.modal-card');
+  await picker2.locator('.picker-item', { hasText: '普托' }).locator('input[type=checkbox]').check();
+  await picker2.getByRole('button', { name: '添加所选项目' }).click();
+  await expect(picker2).toBeHidden();
+  await expect(page.locator('.order-item-row')).toHaveCount(2);
+  await expect(page.locator('.order-item-row', { hasText: '普托' })).toContainText('参考价 ¥50.00');
+  await page.locator('.order-form').getByRole('button', { name: '保存修改' }).first().click();
+  await expect(page.locator('.topbar-title')).toHaveText('订单详情');
+  await expect(page.locator('.detail-table')).toContainText('普托');
+  await expect(page.locator('.detail-table')).toContainText('¥50.00');
+  await expect(page.locator('.detail-side .summary-total')).toContainText('¥50.00');
+  await expect(page.locator('.page-head')).toContainText('待完成');
+});

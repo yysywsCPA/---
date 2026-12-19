@@ -1,0 +1,305 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import type { GameCategory, PriceGroup, PriceItem } from '@/data/types';
+import { useAppStore } from '@/store/appStore';
+import { confirmDialog, toast } from '@/store/uiStore';
+import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
+import { priceLabel, sortBySort } from '@/domain/priceTree';
+import { GameFormModal, GroupFormModal, ItemFormModal } from './PriceModals';
+
+const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
+
+export function PricePage() {
+  const games = useAppStore((s) => s.games);
+  const groups = useAppStore((s) => s.groups);
+  const items = useAppStore((s) => s.items);
+  const toggleGame = useAppStore((s) => s.toggleGame);
+  const deleteGame = useAppStore((s) => s.deleteGame);
+  const moveGame = useAppStore((s) => s.moveGame);
+  const toggleGroup = useAppStore((s) => s.toggleGroup);
+  const deleteGroup = useAppStore((s) => s.deleteGroup);
+  const moveGroup = useAppStore((s) => s.moveGroup);
+  const toggleItem = useAppStore((s) => s.toggleItem);
+  const deleteItem = useAppStore((s) => s.deleteItem);
+  const moveItem = useAppStore((s) => s.moveItem);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const gameParam = searchParams.get('game');
+  const focus = searchParams.get('focus');
+  const sortedGames = useMemo(() => sortBySort(games), [games]);
+  const [selectedId, setSelectedId] = useState<string | null>(gameParam ?? sortedGames[0]?.id ?? null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (gameParam && games.some((g) => g.id === gameParam) && gameParam !== selectedId) setSelectedId(gameParam);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameParam, games]);
+
+  useEffect(() => {
+    if (selectedId && !games.some((g) => g.id === selectedId)) {
+      setSelectedId(sortedGames[0]?.id ?? null);
+    }
+  }, [games, selectedId, sortedGames]);
+
+  useEffect(() => {
+    if (!focus) return;
+    const item = items.find((i) => i.id === focus);
+    if (!item) return;
+    if (item.gameId !== selectedId) setSelectedId(item.gameId);
+    setHighlightId(focus);
+    const t = setTimeout(() => {
+      document.getElementById(`price-item-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 80);
+    const t2 = setTimeout(() => setHighlightId(null), 2600);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(t2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
+  const current = games.find((g) => g.id === selectedId) ?? null;
+  const currentGroups = useMemo(() => (current ? sortBySort(groups.filter((g) => g.gameId === current.id)) : []), [groups, current]);
+
+  const [gameModal, setGameModal] = useState<{ open: boolean; game: GameCategory | null }>({ open: false, game: null });
+  const [groupModal, setGroupModal] = useState<{ open: boolean; group: PriceGroup | null }>({ open: false, group: null });
+  const [itemModal, setItemModal] = useState<{ open: boolean; groupId: string | null; item: PriceItem | null }>({
+    open: false,
+    groupId: null,
+    item: null,
+  });
+
+  const selectGame = (id: string) => {
+    setSelectedId(id);
+    setSearchParams({ game: id });
+  };
+
+  const handleDeleteGame = async (game: GameCategory) => {
+    const gs = groups.filter((g) => g.gameId === game.id);
+    const its = items.filter((i) => i.gameId === game.id);
+    const ok = await confirmDialog({
+      title: `删除游戏分类「${game.name}」？`,
+      message: `将同时删除该游戏下的 ${gs.length} 个分组、${its.length} 个价目项目。\n历史订单已保留价格快照，不受影响。\n删除后无法撤销。`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+    deleteGame(game.id);
+    toast.success(`已删除游戏分类「${game.name}」`);
+  };
+
+  const handleDeleteGroup = async (group: PriceGroup) => {
+    const count = items.filter((i) => i.groupId === group.id).length;
+    const ok = await confirmDialog({
+      title: `删除价目分组「${group.name}」？`,
+      message: `该分组下的 ${count} 个价目项目会一并删除。\n历史订单已保留价格快照，不受影响。\n删除后无法撤销。`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+    deleteGroup(group.id);
+    toast.success(`已删除分组「${group.name}」`);
+  };
+
+  const handleDeleteItem = async (item: PriceItem) => {
+    const ok = await confirmDialog({
+      title: `删除价目项目「${item.name}」？`,
+      message: '历史订单已保留价格快照，不受影响。删除后无法撤销。',
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+    deleteItem(item.id);
+    toast.success(`已删除项目「${item.name}」`);
+  };
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h2 className="page-title">价目表管理</h2>
+          <p className="page-desc">按游戏分类维护独立价目表。修改只影响之后新加入订单的项目，历史订单保留保存时的价格快照。</p>
+        </div>
+        <div className="page-head-actions">
+          <Button variant="primary" icon="plus" onClick={() => setGameModal({ open: true, game: null })}>
+            新建游戏分类
+          </Button>
+        </div>
+      </div>
+
+      <div className="price-layout">
+        <GlassCard className="game-list-card">
+          <div className="section-head">
+            <h3 className="section-title">游戏分类</h3>
+            <span className="muted">{games.length} 个</span>
+          </div>
+          {sortedGames.length === 0 ? (
+            <EmptyState
+              icon="price"
+              title="还没有游戏分类"
+              description="新建游戏分类后，可为它添加独立的分组和价目项目。"
+              actions={
+                <Button variant="primary" icon="plus" onClick={() => setGameModal({ open: true, game: null })}>
+                  新建游戏分类
+                </Button>
+              }
+            />
+          ) : (
+            <div className="game-list">
+              {sortedGames.map((g, idx) => {
+                const groupCount = groups.filter((x) => x.gameId === g.id).length;
+                const itemCount = items.filter((x) => x.gameId === g.id).length;
+                return (
+                  <div key={g.id} className={`game-item ${selectedId === g.id ? 'active' : ''} ${g.enabled ? '' : 'is-disabled'}`}>
+                    <button type="button" className="game-item-select" onClick={() => selectGame(g.id)} aria-current={selectedId === g.id}>
+                      <span className="game-item-name">
+                        {g.name}
+                        {!g.enabled && <Badge tone="amber">已停用</Badge>}
+                      </span>
+                      <span className="game-item-meta">
+                        {groupCount} 个分组 · {itemCount} 个项目
+                      </span>
+                    </button>
+                    <div className="game-item-controls">
+                      <Toggle checked={g.enabled} onChange={(v) => toggleGame(g.id, v)} label={`启用游戏分类 ${g.name}`} />
+                      <IconButton icon="up" label="上移" disabled={idx === 0} onClick={() => moveGame(g.id, -1)} />
+                      <IconButton icon="down" label="下移" disabled={idx === sortedGames.length - 1} onClick={() => moveGame(g.id, 1)} />
+                      <IconButton icon="edit" label="编辑游戏分类" onClick={() => setGameModal({ open: true, game: g })} />
+                      <IconButton icon="trash" label="删除游戏分类" tone="danger" onClick={() => handleDeleteGame(g)} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </GlassCard>
+
+        <div className="price-detail stack">
+          {!current ? (
+            <GlassCard>
+              <EmptyState icon="price" title="请选择或新建一个游戏分类" description="每个游戏分类拥有独立价目分组和价目项目。" />
+            </GlassCard>
+          ) : (
+            <>
+              <GlassCard className="price-game-head">
+                <div className="grow">
+                  <div className="row row-wrap">
+                    <h3 className="section-title">{current.name}</h3>
+                    {current.enabled ? <Badge tone="green">启用中</Badge> : <Badge tone="amber">已停用</Badge>}
+                  </div>
+                  {current.note && <p className="page-desc">{current.note}</p>}
+                </div>
+                <Button variant="primary" icon="plus" onClick={() => setGroupModal({ open: true, group: null })}>
+                  新建分组
+                </Button>
+              </GlassCard>
+
+              {currentGroups.length === 0 ? (
+                <GlassCard>
+                  <EmptyState
+                    icon="price"
+                    title="该游戏还没有价目分组"
+                    description="先新建分组（如“托管”“任务”），再在分组下添加价目项目。"
+                    actions={
+                      <Button variant="primary" icon="plus" onClick={() => setGroupModal({ open: true, group: null })}>
+                        新建分组
+                      </Button>
+                    }
+                  />
+                </GlassCard>
+              ) : (
+                currentGroups.map((group, gi) => {
+                  const groupItems = sortBySort(items.filter((i) => i.groupId === group.id));
+                  return (
+                    <GlassCard key={group.id} className={`group-card ${group.enabled ? '' : 'is-disabled'}`}>
+                      <div className="group-head">
+                        <div className="grow">
+                          <div className="row row-wrap">
+                            <h4 className="group-title">{group.name}</h4>
+                            {!group.enabled && <Badge tone="amber">已停用</Badge>}
+                            <span className="muted group-count">{groupItems.length} 个项目</span>
+                          </div>
+                          {group.note && <div className="group-note">{group.note}</div>}
+                        </div>
+                        <div className="group-controls">
+                          <Toggle checked={group.enabled} onChange={(v) => toggleGroup(group.id, v)} label={`启用分组 ${group.name}`} />
+                          <IconButton icon="up" label="分组上移" disabled={gi === 0} onClick={() => moveGroup(group.id, -1)} />
+                          <IconButton icon="down" label="分组下移" disabled={gi === currentGroups.length - 1} onClick={() => moveGroup(group.id, 1)} />
+                          <IconButton icon="edit" label="编辑分组" onClick={() => setGroupModal({ open: true, group })} />
+                          <IconButton icon="trash" label="删除分组" tone="danger" onClick={() => handleDeleteGroup(group)} />
+                          <Button size="sm" icon="plus" onClick={() => setItemModal({ open: true, groupId: group.id, item: null })}>
+                            添加项目
+                          </Button>
+                        </div>
+                      </div>
+
+                      {groupItems.length === 0 ? (
+                        <div className="group-empty">该分组暂无价目项目，点击「添加项目」新建。</div>
+                      ) : (
+                        <div className="price-items">
+                          {groupItems.map((item, ii) => (
+                            <div
+                              key={item.id}
+                              id={`price-item-${item.id}`}
+                              className={`price-item-row ${item.enabled ? '' : 'is-disabled'} ${highlightId === item.id ? 'highlight' : ''}`}
+                            >
+                              <div className="price-item-main">
+                                <div className="row row-wrap">
+                                  <span className="price-item-name">{item.name}</span>
+                                  <Badge tone={item.priceType === 'free' ? 'green' : item.priceType === 'range' ? 'violet' : 'blue'}>
+                                    {PRICE_TYPE_LABEL[item.priceType]}
+                                  </Badge>
+                                  {!item.enabled && <Badge tone="amber">已停用</Badge>}
+                                </div>
+                                {(item.description || item.note) && (
+                                  <div className="price-item-desc">
+                                    {[item.description, item.note].filter(Boolean).join(' · ')}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="price-item-price mono-num">
+                                {priceLabel(item)}
+                                {item.unit && <span className="price-unit"> / {item.unit}</span>}
+                              </div>
+                              <div className="price-item-controls">
+                                <Toggle checked={item.enabled} onChange={(v) => toggleItem(item.id, v)} label={`启用项目 ${item.name}`} />
+                                <IconButton icon="up" label="项目上移" disabled={ii === 0} onClick={() => moveItem(item.id, -1)} />
+                                <IconButton icon="down" label="项目下移" disabled={ii === groupItems.length - 1} onClick={() => moveItem(item.id, 1)} />
+                                <IconButton icon="edit" label="编辑项目" onClick={() => setItemModal({ open: true, groupId: group.id, item })} />
+                                <IconButton icon="trash" label="删除项目" tone="danger" onClick={() => handleDeleteItem(item)} />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </GlassCard>
+                  );
+                })
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      <GameFormModal open={gameModal.open} game={gameModal.game} onClose={() => setGameModal({ open: false, game: null })} />
+      {current && (
+        <>
+          <GroupFormModal
+            open={groupModal.open}
+            group={groupModal.group}
+            gameId={current.id}
+            onClose={() => setGroupModal({ open: false, group: null })}
+          />
+          <ItemFormModal
+            open={itemModal.open}
+            item={itemModal.item}
+            defaultGroupId={itemModal.groupId}
+            gameId={current.id}
+            groups={groups}
+            onClose={() => setItemModal({ open: false, groupId: null, item: null })}
+          />
+        </>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,855 @@
+import { create } from 'zustand';
+import type {
+  AppData,
+  Cents,
+  GameCategory,
+  ID,
+  Message,
+  Order,
+  OrderItem,
+  Platform,
+  PriceGroup,
+  PriceItem,
+  PriceType,
+} from '@/data/types';
+import { STORAGE_KEY, loadData, saveData, estimateBytes, SIZE_WARN_BYTES } from '@/data/storage';
+import { buildSeed } from '@/data/seed';
+import { nextSort, reorderList, isNameTaken } from '@/domain/priceTree';
+import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
+import { buildBackup, backupFilename, parseBackupText, serializeBackup, type BackupFile } from '@/domain/backup';
+import { uid } from '@/lib/id';
+import { nowIso } from '@/lib/date';
+
+export type SaveState = 'saved' | 'error';
+
+export interface PlatformInput {
+  name: string;
+  url: string;
+  openMode: Platform['openMode'];
+  enabled: boolean;
+  note: string;
+  presetKey?: Platform['presetKey'];
+}
+
+export interface MessageInput {
+  platformId: string;
+  title?: string;
+  content?: string;
+  sourceUrl?: string;
+  receivedAt?: string;
+  sourceType?: 'manual' | 'paste';
+  pinned?: boolean;
+  note?: string;
+}
+
+export interface GameInput {
+  name: string;
+  enabled?: boolean;
+  note?: string;
+}
+
+export interface GroupInput {
+  gameId: string;
+  name: string;
+  enabled?: boolean;
+  note?: string;
+}
+
+export interface ItemInput {
+  gameId: string;
+  groupId: string;
+  name: string;
+  priceType: PriceType;
+  price: Cents | null;
+  minPrice: Cents | null;
+  maxPrice: Cents | null;
+  unit: string;
+  description: string;
+  note: string;
+  enabled?: boolean;
+}
+
+export interface OrderSaveInput {
+  customerName: string;
+  orderedAt: string;
+  gameId: ID | null;
+  status?: Order['status'];
+  completedAt?: string | null;
+  items: OrderItem[];
+  rushFee: Cents;
+  discount: Cents;
+  total: Cents;
+  totalOverridden: boolean;
+  note: string;
+}
+
+export type ActionResult<T = undefined> = { ok: true; id: T } | { ok: false; error: string };
+
+const emptyData = (): AppData => ({
+  platforms: [],
+  messages: [],
+  games: [],
+  groups: [],
+  items: [],
+  orders: [],
+  meta: { schemaVersion: 1, lastBackupAt: null },
+});
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function pickData(s: AppData): AppData {
+  return {
+    platforms: s.platforms,
+    messages: s.messages,
+    games: s.games,
+    groups: s.groups,
+    items: s.items,
+    orders: s.orders,
+    meta: s.meta,
+  };
+}
+
+function messageTitleFrom(title: string | undefined, content: string): string {
+  const t = (title ?? '').trim();
+  if (t) return t;
+  const first = content.split(/\r?\n/).find((l) => l.trim()) ?? '';
+  return first.trim().slice(0, 40) || '（无标题）';
+}
+
+export interface AppStore extends AppData {
+  initialized: boolean;
+  loadIssue: { raw: string; error: string } | null;
+  saveState: SaveState;
+  lastSavedAt: string | null;
+  saveError: string | null;
+  quotaWarning: boolean;
+
+  init: () => void;
+  resetCorrupt: () => boolean;
+  retrySave: () => boolean;
+  syncFromStorage: () => void;
+
+  addPlatform: (input: PlatformInput) => ActionResult<ID>;
+  updatePlatform: (id: ID, patch: Partial<PlatformInput>) => ActionResult;
+  togglePlatform: (id: ID, enabled: boolean) => void;
+  deletePlatform: (id: ID) => void;
+
+  addMessage: (input: MessageInput) => ActionResult<ID>;
+  updateMessage: (
+    id: ID,
+    patch: Partial<Pick<Message, 'platformId' | 'title' | 'content' | 'sourceUrl' | 'receivedAt' | 'note' | 'pinned' | 'sourceType' | 'read' | 'handled'>>,
+  ) => ActionResult;
+  deleteMessage: (id: ID) => void;
+  toggleMessagePin: (id: ID) => void;
+  setMessageRead: (id: ID, read: boolean) => void;
+  setMessageHandled: (id: ID, handled: boolean) => void;
+
+  addGame: (input: GameInput) => ActionResult<ID>;
+  updateGame: (id: ID, patch: Partial<GameInput>) => ActionResult;
+  toggleGame: (id: ID, enabled: boolean) => void;
+  deleteGame: (id: ID) => void;
+  moveGame: (id: ID, dir: -1 | 1) => void;
+
+  addGroup: (input: GroupInput) => ActionResult<ID>;
+  updateGroup: (id: ID, patch: Partial<GroupInput>) => ActionResult;
+  toggleGroup: (id: ID, enabled: boolean) => void;
+  deleteGroup: (id: ID) => void;
+  moveGroup: (id: ID, dir: -1 | 1) => void;
+
+  addItem: (input: ItemInput) => ActionResult<ID>;
+  updateItem: (id: ID, patch: Partial<ItemInput>) => ActionResult;
+  toggleItem: (id: ID, enabled: boolean) => void;
+  deleteItem: (id: ID) => void;
+  moveItem: (id: ID, dir: -1 | 1) => void;
+
+  createOrder: (input: OrderSaveInput) => ActionResult<ID>;
+  updateOrder: (id: ID, input: OrderSaveInput) => ActionResult;
+  completeOrder: (id: ID) => void;
+  reopenOrder: (id: ID) => void;
+  deleteOrder: (id: ID) => void;
+
+  exportBackup: () => { ok: true; filename: string; text: string; file: BackupFile } | { ok: false; error: string };
+  importBackupText: (text: string) => { ok: true } | { ok: false; error: string };
+}
+
+export const useAppStore = create<AppStore>()((set, get) => {
+  const commit = (patch: Partial<AppData>): boolean => {
+    const state = get();
+    const next: AppData = { ...pickData(state), ...patch };
+    const res = saveData(next);
+    set({
+      ...next,
+      saveState: res.ok ? 'saved' : 'error',
+      lastSavedAt: res.ok ? (res.savedAt ?? nowIso()) : state.lastSavedAt,
+      saveError: res.ok ? null : (res.error ?? '保存失败'),
+      quotaWarning: res.ok ? !!res.quotaWarning : state.quotaWarning,
+    });
+    return res.ok;
+  };
+
+  const validateOrderInput = (input: OrderSaveInput): { ok: true; order: Omit<Order, 'id' | 'createdAt' | 'updatedAt'> } | { ok: false; error: string } => {
+    const state = get();
+    const game = input.gameId ? state.games.find((g) => g.id === input.gameId) : undefined;
+    if (!game) return { ok: false, error: '请选择游戏分类' };
+    const base = {
+      customerName: input.customerName.trim(),
+      orderedAt: input.orderedAt,
+      gameId: game.id,
+      gameName: game.name,
+      status: input.status ?? ('pending' as const),
+      completedAt: input.completedAt ?? null,
+      items: input.items,
+      rushFee: input.rushFee,
+      discount: input.discount,
+      total: input.total,
+      totalOverridden: input.totalOverridden,
+      note: input.note ?? '',
+    };
+    const err = validateOrderDraft(base);
+    if (err) return { ok: false, error: err };
+    const normalized = normalizeOrder({
+      ...base,
+      itemsTotal: 0,
+      id: 'tmp',
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    });
+    return {
+      ok: true,
+      order: {
+        customerName: normalized.customerName,
+        orderedAt: normalized.orderedAt,
+        gameId: normalized.gameId,
+        gameName: normalized.gameName,
+        status: normalized.status,
+        completedAt: normalized.completedAt,
+        items: normalized.items,
+        itemsTotal: normalized.itemsTotal,
+        rushFee: normalized.rushFee,
+        discount: normalized.discount,
+        total: normalized.total,
+        totalOverridden: normalized.totalOverridden,
+        note: normalized.note,
+      },
+    };
+  };
+
+  return {
+    ...emptyData(),
+    initialized: false,
+    loadIssue: null,
+    saveState: 'saved',
+    lastSavedAt: null,
+    saveError: null,
+    quotaWarning: false,
+
+    init: () => {
+      if (get().initialized) return;
+      const result = loadData();
+      if (result.kind === 'empty') {
+        const data = buildSeed();
+        const res = saveData(data);
+        set({
+          ...data,
+          initialized: true,
+          loadIssue: null,
+          saveState: res.ok ? 'saved' : 'error',
+          lastSavedAt: res.ok ? (res.savedAt ?? nowIso()) : null,
+          saveError: res.ok ? null : (res.error ?? '保存失败'),
+          quotaWarning: res.ok ? !!res.quotaWarning : false,
+        });
+        return;
+      }
+      if (result.kind === 'ok') {
+        set({
+          ...result.data,
+          initialized: true,
+          loadIssue: null,
+          saveState: 'saved',
+          lastSavedAt: nowIso(),
+          saveError: null,
+          quotaWarning: estimateBytes(result.data) > SIZE_WARN_BYTES,
+        });
+        return;
+      }
+      set({
+        ...emptyData(),
+        initialized: true,
+        loadIssue: { raw: result.raw, error: result.error },
+        saveState: 'error',
+        saveError: result.error,
+      });
+    },
+
+    resetCorrupt: () => {
+      const data = buildSeed();
+      const res = saveData(data);
+      if (!res.ok) {
+        set({ saveState: 'error', saveError: res.error ?? '保存失败', lastSavedAt: get().lastSavedAt });
+        return false;
+      }
+      set({
+        ...data,
+        loadIssue: null,
+        saveState: 'saved',
+        lastSavedAt: res.savedAt ?? nowIso(),
+        saveError: null,
+        quotaWarning: !!res.quotaWarning,
+      });
+      return true;
+    },
+
+    retrySave: () => {
+      const state = get();
+      const res = saveData(pickData(state));
+      set({
+        saveState: res.ok ? 'saved' : 'error',
+        lastSavedAt: res.ok ? (res.savedAt ?? nowIso()) : state.lastSavedAt,
+        saveError: res.ok ? null : (res.error ?? '保存失败'),
+        quotaWarning: res.ok ? !!res.quotaWarning : state.quotaWarning,
+      });
+      return res.ok;
+    },
+
+    syncFromStorage: () => {
+      if (get().loadIssue) return;
+      const result = loadData();
+      if (result.kind === 'ok') {
+        set({
+          ...result.data,
+          saveState: 'saved',
+          lastSavedAt: nowIso(),
+          saveError: null,
+          quotaWarning: estimateBytes(result.data) > SIZE_WARN_BYTES,
+        });
+      }
+    },
+
+    // ---------- Platforms ----------
+    addPlatform: (input) => {
+      const state = get();
+      const name = input.name.trim();
+      if (!name) return { ok: false, error: '请填写平台名称' };
+      if (isNameTaken(state.platforms, name)) return { ok: false, error: '已存在同名平台' };
+      const url = input.url.trim();
+      if (input.openMode !== 'manual' && !isValidHttpUrl(url)) return { ok: false, error: '请填写以 http:// 或 https:// 开头的有效网页地址' };
+      if (url && !isValidHttpUrl(url)) return { ok: false, error: '网页地址需以 http:// 或 https:// 开头' };
+      const now = nowIso();
+      const platform: Platform = {
+        id: uid(),
+        name,
+        url,
+        openMode: input.openMode,
+        enabled: input.enabled,
+        note: input.note.trim(),
+        presetKey: input.presetKey,
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit({ platforms: [...state.platforms, platform] });
+      return { ok: true, id: platform.id };
+    },
+
+    updatePlatform: (id, patch) => {
+      const state = get();
+      const current = state.platforms.find((p) => p.id === id);
+      if (!current) return { ok: false, error: '平台不存在' };
+      const next: Platform = {
+        ...current,
+        ...patch,
+        name: patch.name !== undefined ? patch.name.trim() : current.name,
+        url: patch.url !== undefined ? patch.url.trim() : current.url,
+        note: patch.note !== undefined ? patch.note.trim() : current.note,
+        updatedAt: nowIso(),
+      };
+      if (!next.name) return { ok: false, error: '请填写平台名称' };
+      if (isNameTaken(state.platforms, next.name, id)) return { ok: false, error: '已存在同名平台' };
+      if (next.openMode !== 'manual' && !isValidHttpUrl(next.url)) return { ok: false, error: '请填写以 http:// 或 https:// 开头的有效网页地址' };
+      if (next.url && !isValidHttpUrl(next.url)) return { ok: false, error: '网页地址需以 http:// 或 https:// 开头' };
+      commit({ platforms: state.platforms.map((p) => (p.id === id ? next : p)) });
+      return { ok: true, id: undefined };
+    },
+
+    togglePlatform: (id, enabled) => {
+      const state = get();
+      commit({
+        platforms: state.platforms.map((p) => (p.id === id ? { ...p, enabled, updatedAt: nowIso() } : p)),
+      });
+    },
+
+    deletePlatform: (id) => {
+      const state = get();
+      const platform = state.platforms.find((p) => p.id === id);
+      if (!platform) return;
+      const now = nowIso();
+      commit({
+        platforms: state.platforms.filter((p) => p.id !== id),
+        messages: state.messages.map((m) =>
+          m.platformId === id ? { ...m, platformId: null, platformNameSnapshot: platform.name, updatedAt: now } : m,
+        ),
+      });
+    },
+
+    // ---------- Messages ----------
+    addMessage: (input) => {
+      const state = get();
+      const platform = state.platforms.find((p) => p.id === input.platformId);
+      if (!platform) return { ok: false, error: '请选择所属平台（如无平台，请先添加平台）' };
+      const title = (input.title ?? '').trim();
+      const content = (input.content ?? '').trim();
+      if (!title && !content) return { ok: false, error: '请填写标题或内容' };
+      const receivedAt = input.receivedAt ?? nowIso();
+      if (Number.isNaN(new Date(receivedAt).getTime())) return { ok: false, error: '接收时间格式不正确' };
+      const now = nowIso();
+      const message: Message = {
+        id: uid(),
+        platformId: platform.id,
+        platformNameSnapshot: platform.name,
+        title: messageTitleFrom(title, content),
+        content,
+        sourceUrl: (input.sourceUrl ?? '').trim(),
+        receivedAt,
+        read: false,
+        handled: false,
+        pinned: !!input.pinned,
+        sourceType: input.sourceType ?? 'manual',
+        note: (input.note ?? '').trim(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit({ messages: [...state.messages, message] });
+      return { ok: true, id: message.id };
+    },
+
+    updateMessage: (id, patch) => {
+      const state = get();
+      const current = state.messages.find((m) => m.id === id);
+      if (!current) return { ok: false, error: '消息不存在' };
+      const next: Message = { ...current, ...patch, updatedAt: nowIso() };
+      if (patch.platformId !== undefined) {
+        const platform = state.platforms.find((p) => p.id === patch.platformId);
+        if (!platform) return { ok: false, error: '所属平台不存在' };
+        next.platformId = platform.id;
+        next.platformNameSnapshot = platform.name;
+      }
+      if (patch.title !== undefined) next.title = patch.title.trim();
+      if (patch.content !== undefined) next.content = patch.content.trim();
+      if (patch.note !== undefined) next.note = patch.note.trim();
+      if (patch.sourceUrl !== undefined) next.sourceUrl = patch.sourceUrl.trim();
+      if (!next.title && !next.content) return { ok: false, error: '请填写标题或内容' };
+      if (!next.title) next.title = messageTitleFrom('', next.content);
+      if (patch.receivedAt !== undefined && Number.isNaN(new Date(patch.receivedAt).getTime())) {
+        return { ok: false, error: '接收时间格式不正确' };
+      }
+      commit({ messages: state.messages.map((m) => (m.id === id ? next : m)) });
+      return { ok: true, id: undefined };
+    },
+
+    deleteMessage: (id) => {
+      const state = get();
+      commit({ messages: state.messages.filter((m) => m.id !== id) });
+    },
+
+    toggleMessagePin: (id) => {
+      const state = get();
+      commit({
+        messages: state.messages.map((m) => (m.id === id ? { ...m, pinned: !m.pinned, updatedAt: nowIso() } : m)),
+      });
+    },
+
+    setMessageRead: (id, read) => {
+      const state = get();
+      commit({ messages: state.messages.map((m) => (m.id === id ? { ...m, read, updatedAt: nowIso() } : m)) });
+    },
+
+    setMessageHandled: (id, handled) => {
+      const state = get();
+      commit({ messages: state.messages.map((m) => (m.id === id ? { ...m, handled, updatedAt: nowIso() } : m)) });
+    },
+
+    // ---------- Games ----------
+    addGame: (input) => {
+      const state = get();
+      const name = input.name.trim();
+      if (!name) return { ok: false, error: '请填写游戏名称' };
+      if (isNameTaken(state.games, name)) return { ok: false, error: '已存在同名游戏分类' };
+      const now = nowIso();
+      const game: GameCategory = {
+        id: uid(),
+        name,
+        sort: nextSort(state.games),
+        enabled: input.enabled ?? true,
+        note: (input.note ?? '').trim(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit({ games: [...state.games, game] });
+      return { ok: true, id: game.id };
+    },
+
+    updateGame: (id, patch) => {
+      const state = get();
+      const current = state.games.find((g) => g.id === id);
+      if (!current) return { ok: false, error: '游戏分类不存在' };
+      const name = patch.name !== undefined ? patch.name.trim() : current.name;
+      if (!name) return { ok: false, error: '请填写游戏名称' };
+      if (patch.name !== undefined && isNameTaken(state.games, name, id)) return { ok: false, error: '已存在同名游戏分类' };
+      const next: GameCategory = {
+        ...current,
+        ...patch,
+        name,
+        note: patch.note !== undefined ? patch.note.trim() : current.note,
+        updatedAt: nowIso(),
+      };
+      commit({ games: state.games.map((g) => (g.id === id ? next : g)) });
+      return { ok: true, id: undefined };
+    },
+
+    toggleGame: (id, enabled) => {
+      const state = get();
+      commit({ games: state.games.map((g) => (g.id === id ? { ...g, enabled, updatedAt: nowIso() } : g)) });
+    },
+
+    deleteGame: (id) => {
+      const state = get();
+      if (!state.games.some((g) => g.id === id)) return;
+      const removedItemIds = new Set(state.items.filter((i) => i.gameId === id).map((i) => i.id));
+      const now = nowIso();
+      commit({
+        games: state.games.filter((g) => g.id !== id),
+        groups: state.groups.filter((g) => g.gameId !== id),
+        items: state.items.filter((i) => i.gameId !== id),
+        orders: state.orders.map((o) => {
+          const items = o.items.map((it) =>
+            it.priceItemId && removedItemIds.has(it.priceItemId) ? { ...it, priceItemId: null } : it,
+          );
+          return o.gameId === id || items.some((it, i) => it !== o.items[i])
+            ? { ...o, gameId: o.gameId === id ? null : o.gameId, items, updatedAt: now }
+            : o;
+        }),
+      });
+    },
+
+    moveGame: (id, dir) => {
+      const state = get();
+      const reordered = reorderList(state.games, id, dir);
+      const map = new Map(reordered.map((g) => [g.id, g.sort]));
+      commit({ games: state.games.map((g) => ({ ...g, sort: map.get(g.id) ?? g.sort })) });
+    },
+
+    // ---------- Groups ----------
+    addGroup: (input) => {
+      const state = get();
+      const name = input.name.trim();
+      if (!state.games.some((g) => g.id === input.gameId)) return { ok: false, error: '所属游戏分类不存在' };
+      if (!name) return { ok: false, error: '请填写分组名称' };
+      const siblings = state.groups.filter((g) => g.gameId === input.gameId);
+      if (isNameTaken(siblings, name)) return { ok: false, error: '该游戏下已存在同名分组' };
+      const now = nowIso();
+      const group: PriceGroup = {
+        id: uid(),
+        gameId: input.gameId,
+        name,
+        sort: nextSort(siblings),
+        enabled: input.enabled ?? true,
+        note: (input.note ?? '').trim(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit({ groups: [...state.groups, group] });
+      return { ok: true, id: group.id };
+    },
+
+    updateGroup: (id, patch) => {
+      const state = get();
+      const current = state.groups.find((g) => g.id === id);
+      if (!current) return { ok: false, error: '分组不存在' };
+      const name = patch.name !== undefined ? patch.name.trim() : current.name;
+      if (!name) return { ok: false, error: '请填写分组名称' };
+      const siblings = state.groups.filter((g) => g.gameId === current.gameId);
+      if (patch.name !== undefined && isNameTaken(siblings, name, id)) return { ok: false, error: '该游戏下已存在同名分组' };
+      const next: PriceGroup = {
+        ...current,
+        ...patch,
+        name,
+        note: patch.note !== undefined ? patch.note.trim() : current.note,
+        updatedAt: nowIso(),
+      };
+      commit({ groups: state.groups.map((g) => (g.id === id ? next : g)) });
+      return { ok: true, id: undefined };
+    },
+
+    toggleGroup: (id, enabled) => {
+      const state = get();
+      commit({ groups: state.groups.map((g) => (g.id === id ? { ...g, enabled, updatedAt: nowIso() } : g)) });
+    },
+
+    deleteGroup: (id) => {
+      const state = get();
+      if (!state.groups.some((g) => g.id === id)) return;
+      const removedItemIds = new Set(state.items.filter((i) => i.groupId === id).map((i) => i.id));
+      const now = nowIso();
+      commit({
+        groups: state.groups.filter((g) => g.id !== id),
+        items: state.items.filter((i) => i.groupId !== id),
+        orders: state.orders.map((o) => {
+          let changed = false;
+          const items = o.items.map((it) => {
+            if (it.priceItemId && removedItemIds.has(it.priceItemId)) {
+              changed = true;
+              return { ...it, priceItemId: null };
+            }
+            return it;
+          });
+          return changed ? { ...o, items, updatedAt: now } : o;
+        }),
+      });
+    },
+
+    moveGroup: (id, dir) => {
+      const state = get();
+      const current = state.groups.find((g) => g.id === id);
+      if (!current) return;
+      const siblings = state.groups.filter((g) => g.gameId === current.gameId);
+      const reordered = reorderList(siblings, id, dir);
+      const map = new Map(reordered.map((g) => [g.id, g.sort]));
+      commit({ groups: state.groups.map((g) => (map.has(g.id) ? { ...g, sort: map.get(g.id)! } : g)) });
+    },
+
+    // ---------- Items ----------
+    addItem: (input) => {
+      const state = get();
+      const name = input.name.trim();
+      if (!name) return { ok: false, error: '请填写项目名称' };
+      const group = state.groups.find((g) => g.id === input.groupId);
+      if (!group || group.gameId !== input.gameId) return { ok: false, error: '所属分组不存在' };
+      if (!state.games.some((g) => g.id === input.gameId)) return { ok: false, error: '所属游戏分类不存在' };
+      const siblings = state.items.filter((i) => i.groupId === input.groupId);
+      if (isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
+      const priceCheck = normalizePriceFields(input);
+      if (!priceCheck.ok) return { ok: false, error: priceCheck.error };
+      const now = nowIso();
+      const item: PriceItem = {
+        id: uid(),
+        gameId: input.gameId,
+        groupId: input.groupId,
+        name,
+        priceType: input.priceType,
+        price: priceCheck.price,
+        minPrice: priceCheck.minPrice,
+        maxPrice: priceCheck.maxPrice,
+        unit: input.unit.trim(),
+        description: input.description.trim(),
+        note: input.note.trim(),
+        enabled: input.enabled ?? true,
+        sort: nextSort(siblings),
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit({ items: [...state.items, item] });
+      return { ok: true, id: item.id };
+    },
+
+    updateItem: (id, patch) => {
+      const state = get();
+      const current = state.items.find((i) => i.id === id);
+      if (!current) return { ok: false, error: '价目项目不存在' };
+      const name = patch.name !== undefined ? patch.name.trim() : current.name;
+      if (!name) return { ok: false, error: '请填写项目名称' };
+      const groupId = patch.groupId ?? current.groupId;
+      const group = state.groups.find((g) => g.id === groupId);
+      if (!group) return { ok: false, error: '所属分组不存在' };
+      const gameId = patch.gameId ?? group.gameId;
+      if (gameId !== group.gameId) return { ok: false, error: '分组不属于所选游戏分类' };
+      const siblings = state.items.filter((i) => i.groupId === groupId && i.id !== id);
+      if (patch.name !== undefined && isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
+      const merged = {
+        priceType: patch.priceType ?? current.priceType,
+        price: patch.price !== undefined ? patch.price : current.price,
+        minPrice: patch.minPrice !== undefined ? patch.minPrice : current.minPrice,
+        maxPrice: patch.maxPrice !== undefined ? patch.maxPrice : current.maxPrice,
+      };
+      const priceCheck = normalizePriceFields(merged);
+      if (!priceCheck.ok) return { ok: false, error: priceCheck.error };
+      const next: PriceItem = {
+        ...current,
+        ...patch,
+        gameId,
+        groupId,
+        name,
+        priceType: merged.priceType,
+        price: priceCheck.price,
+        minPrice: priceCheck.minPrice,
+        maxPrice: priceCheck.maxPrice,
+        unit: patch.unit !== undefined ? patch.unit.trim() : current.unit,
+        description: patch.description !== undefined ? patch.description.trim() : current.description,
+        note: patch.note !== undefined ? patch.note.trim() : current.note,
+        updatedAt: nowIso(),
+      };
+      const sort = groupId !== current.groupId ? nextSort(state.items.filter((i) => i.groupId === groupId)) : current.sort;
+      next.sort = sort;
+      commit({ items: state.items.map((i) => (i.id === id ? next : i)) });
+      return { ok: true, id: undefined };
+    },
+
+    toggleItem: (id, enabled) => {
+      const state = get();
+      commit({ items: state.items.map((i) => (i.id === id ? { ...i, enabled, updatedAt: nowIso() } : i)) });
+    },
+
+    deleteItem: (id) => {
+      const state = get();
+      if (!state.items.some((i) => i.id === id)) return;
+      const now = nowIso();
+      commit({
+        items: state.items.filter((i) => i.id !== id),
+        orders: state.orders.map((o) => {
+          let changed = false;
+          const items = o.items.map((it) => {
+            if (it.priceItemId === id) {
+              changed = true;
+              return { ...it, priceItemId: null };
+            }
+            return it;
+          });
+          return changed ? { ...o, items, updatedAt: now } : o;
+        }),
+      });
+    },
+
+    moveItem: (id, dir) => {
+      const state = get();
+      const current = state.items.find((i) => i.id === id);
+      if (!current) return;
+      const siblings = state.items.filter((i) => i.groupId === current.groupId);
+      const reordered = reorderList(siblings, id, dir);
+      const map = new Map(reordered.map((i) => [i.id, i.sort]));
+      commit({ items: state.items.map((i) => (map.has(i.id) ? { ...i, sort: map.get(i.id)! } : i)) });
+    },
+
+    // ---------- Orders ----------
+    createOrder: (input) => {
+      const state = get();
+      const checked = validateOrderInput(input);
+      if (!checked.ok) return { ok: false, error: checked.error };
+      const now = nowIso();
+      const order: Order = { ...checked.order, id: uid(), createdAt: now, updatedAt: now } as Order;
+      commit({ orders: [...state.orders, order] });
+      return { ok: true, id: order.id };
+    },
+
+    updateOrder: (id, input) => {
+      const state = get();
+      const current = state.orders.find((o) => o.id === id);
+      if (!current) return { ok: false, error: '订单不存在' };
+      const checked = validateOrderInput({
+        ...input,
+        status: input.status ?? current.status,
+        completedAt: input.completedAt !== undefined ? input.completedAt : current.completedAt,
+      });
+      if (!checked.ok) return { ok: false, error: checked.error };
+      const next: Order = {
+        ...current,
+        ...checked.order,
+        id: current.id,
+        createdAt: current.createdAt,
+        updatedAt: nowIso(),
+      } as Order;
+      commit({ orders: state.orders.map((o) => (o.id === id ? next : o)) });
+      return { ok: true, id: undefined };
+    },
+
+    completeOrder: (id) => {
+      const state = get();
+      const now = nowIso();
+      commit({
+        orders: state.orders.map((o) => (o.id === id ? { ...o, status: 'done', completedAt: now, updatedAt: now } : o)),
+      });
+    },
+
+    reopenOrder: (id) => {
+      const state = get();
+      commit({
+        orders: state.orders.map((o) => (o.id === id ? { ...o, status: 'pending', completedAt: null, updatedAt: nowIso() } : o)),
+      });
+    },
+
+    deleteOrder: (id) => {
+      const state = get();
+      commit({ orders: state.orders.filter((o) => o.id !== id) });
+    },
+
+    // ---------- Backup ----------
+    exportBackup: () => {
+      const state = get();
+      try {
+        const now = new Date();
+        const exportedAt = now.toISOString();
+        const file = buildBackup(pickData(state), now);
+        const text = serializeBackup(file);
+        const filename = backupFilename(now);
+        commit({ meta: { ...state.meta, lastBackupAt: exportedAt } });
+        return { ok: true, filename, text, file };
+      } catch (e) {
+        return { ok: false, error: (e as Error).message || '导出失败' };
+      }
+    },
+
+    importBackupText: (text) => {
+      const parsed = parseBackupText(text);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const res = saveData(parsed.data);
+      if (!res.ok) {
+        set({ saveState: 'error', saveError: res.error ?? '保存失败' });
+        return { ok: false, error: `${res.error ?? '写入本地存储失败'}；当前数据未改变` };
+      }
+      set({
+        ...parsed.data,
+        loadIssue: null,
+        saveState: 'saved',
+        lastSavedAt: res.savedAt ?? nowIso(),
+        saveError: null,
+        quotaWarning: !!res.quotaWarning,
+      });
+      return { ok: true };
+    },
+  };
+});
+
+function normalizePriceFields(input: {
+  priceType: PriceType;
+  price: Cents | null;
+  minPrice: Cents | null;
+  maxPrice: Cents | null;
+}): { ok: true; price: Cents | null; minPrice: Cents | null; maxPrice: Cents | null } | { ok: false; error: string } {
+  if (input.priceType === 'free') return { ok: true, price: null, minPrice: null, maxPrice: null };
+  if (input.priceType === 'fixed') {
+    if (input.price === null || !Number.isFinite(input.price) || input.price < 0) return { ok: false, error: '请填写有效的固定价格' };
+    return { ok: true, price: Math.round(input.price), minPrice: null, maxPrice: null };
+  }
+  if (input.minPrice === null || input.maxPrice === null || !Number.isFinite(input.minPrice) || !Number.isFinite(input.maxPrice)) {
+    return { ok: false, error: '请填写有效的最低价和最高价' };
+  }
+  if (input.minPrice < 0 || input.maxPrice < 0) return { ok: false, error: '价格不能为负数' };
+  if (input.minPrice > input.maxPrice) return { ok: false, error: '最低价不能高于最高价' };
+  return { ok: true, price: null, minPrice: Math.round(input.minPrice), maxPrice: Math.round(input.maxPrice) };
+}
+
+export function initAppStore(): void {
+  useAppStore.getState().init();
+  if (typeof window !== 'undefined') {
+    const handler = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) {
+        useAppStore.getState().syncFromStorage();
+      }
+    };
+    window.addEventListener('storage', handler);
+  }
+}

@@ -1,0 +1,45 @@
+:root {
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --text: #162033;
+  --text-2: #44516b;
+  --muted: #58657f;
+  --accent: #3560f0;
+  --accent-strong: #2749c9;
+  --accent-soft: #e8eeff;
+  --green: #147a52;
+  --green-soft: #e2f6ec;
+  --amber: #925b06;
+  --amber-soft: #fff0d6;
+  --red: #b02a30;
+  --red-soft: #ffe6e6;
+  --violet: #5b3fc4;
+  --violet-soft: #eee9ff;
+  --glass-bg: rgba(255, 255, 255, 0.6);
+  --glass-strong-bg: rgba(255, 255, 255, 0.78);
+  --glass-soft-bg: rgba(255, 255, 255, 0.5);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-shadow: 0 18px 44px rgba(35, 60, 120, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --soft-border: rgba(30, 45, 80, 0.1);
+  --radius-xl: 26px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --blur: blur(26px) saturate(165%);
+  --z-topbar: 10;
+  --z-sidebar: 20;
+  --z-drawer: 100;
+  --z-modal: 200;
+  --z-toast: 300;
+  --success-text: #0f6845;
+  --danger-text: #a12026;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-bg: rgba(255, 255, 255, 0.97);
+    --glass-strong-bg: #ffffff;
+    --glass-soft-bg: #ffffff;
+    --glass-border: #d9e1ef;
+    --glass-shadow: 0 10px 28px rgba(35, 60, 120, 0.12);
+  }
+}

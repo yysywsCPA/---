@@ -1,0 +1,436 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import type { Cents, OrderItem, OrderStatus } from '@/data/types';
+import { useAppStore } from '@/store/appStore';
+import { confirmDialog, toast } from '@/store/uiStore';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  GlassCard,
+  MoneyInput,
+  Select,
+  TextArea,
+  TextInput,
+} from '@/components/ui';
+import { computeAutoTotals } from '@/domain/orderCalc';
+import { validateOrderDraft } from '@/domain/orderCalc';
+import { sortBySort } from '@/domain/priceTree';
+import { formatCents } from '@/domain/money';
+import { fromLocalInput, nowIso, toLocalInput } from '@/lib/date';
+import { ItemPicker } from './ItemPicker';
+import { OrderItemRow } from './OrderItemRow';
+
+interface FormState {
+  customerName: string;
+  orderedAt: string;
+  gameId: string;
+  status: OrderStatus;
+  completedAt: string | null;
+  items: OrderItem[];
+  rushFee: Cents;
+  discount: Cents;
+  total: Cents;
+  totalOverridden: boolean;
+  note: string;
+}
+
+function initialState(): FormState {
+  return {
+    customerName: '',
+    orderedAt: nowIso(),
+    gameId: '',
+    status: 'pending',
+    completedAt: null,
+    items: [],
+    rushFee: 0,
+    discount: 0,
+    total: 0,
+    totalOverridden: false,
+    note: '',
+  };
+}
+
+export function OrderFormPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const games = useAppStore((s) => s.games);
+  const groups = useAppStore((s) => s.groups);
+  const items = useAppStore((s) => s.items);
+  const orders = useAppStore((s) => s.orders);
+  const createOrder = useAppStore((s) => s.createOrder);
+  const updateOrder = useAppStore((s) => s.updateOrder);
+  const existing = id ? orders.find((o) => o.id === id) : undefined;
+  const isEdit = !!id;
+
+  const [form, setForm] = useState<FormState>(initialState);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const loadedId = useRef<string>('__init__');
+
+  // Reset the form when switching between new/edit or target order changes.
+  useEffect(() => {
+    const currentKey = id ?? '__new__';
+    if (loadedId.current === currentKey) return;
+    loadedId.current = currentKey;
+    if (existing) {
+      setForm({
+        customerName: existing.customerName,
+        orderedAt: existing.orderedAt,
+        gameId: existing.gameId ?? '',
+        status: existing.status,
+        completedAt: existing.completedAt,
+        items: existing.items.map((it) => ({ ...it })),
+        rushFee: existing.rushFee,
+        discount: existing.discount,
+        total: existing.total,
+        totalOverridden: existing.totalOverridden,
+        note: existing.note,
+      });
+    } else {
+      const firstEnabled = sortBySort(games.filter((g) => g.enabled))[0];
+      setForm({ ...initialState(), gameId: firstEnabled?.id ?? '' });
+    }
+    setSubmitted(false);
+    setFormError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const enabledGames = useMemo(() => sortBySort(games.filter((g) => g.enabled)), [games]);
+  const selectedGame = games.find((g) => g.id === form.gameId) ?? null;
+  const gameOptionMissing =
+    existing && existing.gameId && !enabledGames.some((g) => g.id === existing.gameId) && selectedGame
+      ? selectedGame
+      : null;
+
+  const auto = computeAutoTotals(form.items, form.rushFee, form.discount);
+  const effectiveTotal = form.totalOverridden ? form.total : auto.autoTotal;
+  const addedIds = useMemo(() => new Set(form.items.map((it) => it.priceItemId).filter((x): x is string => !!x)), [form.items]);
+
+  const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setFormError(null);
+  };
+
+  const handleGameChange = async (newGameId: string) => {
+    if (newGameId === form.gameId) return;
+    if (form.items.length > 0) {
+      const ok = await confirmDialog({
+        title: '切换游戏分类？',
+        message: `切换游戏分类会清空当前已选的 ${form.items.length} 条明细，确定继续吗？`,
+        confirmText: '切换并清空明细',
+        danger: true,
+      });
+      if (!ok) return;
+      setForm((prev) => ({
+        ...prev,
+        gameId: newGameId,
+        items: [],
+        totalOverridden: false,
+        total: 0,
+      }));
+      return;
+    }
+    setForm((prev) => ({ ...prev, gameId: newGameId }));
+  };
+
+  const replaceItem = (idx: number, next: OrderItem) => {
+    setForm((prev) => ({ ...prev, items: prev.items.map((it, i) => (i === idx ? next : it)) }));
+    setFormError(null);
+  };
+
+  const removeItem = (idx: number) => {
+    setForm((prev) => ({ ...prev, items: prev.items.filter((_, i) => i !== idx) }));
+  };
+
+  const handleRushChange = (cents: Cents | null) => {
+    setForm((prev) => ({ ...prev, rushFee: cents ?? 0 }));
+    setFormError(null);
+  };
+
+  const handleDiscountChange = (cents: Cents | null) => {
+    setForm((prev) => ({ ...prev, discount: cents ?? 0 }));
+    setFormError(null);
+  };
+
+  const handleTotalChange = (cents: Cents | null) => {
+    setForm((prev) => ({ ...prev, total: cents ?? 0, totalOverridden: true }));
+    setFormError(null);
+  };
+
+  const restoreAutoTotal = () => {
+    setForm((prev) => ({ ...prev, totalOverridden: false, total: computeAutoTotals(prev.items, prev.rushFee, prev.discount).autoTotal }));
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    const orderedAt = fromLocalInput(toLocalInput(form.orderedAt));
+    if (!orderedAt) {
+      setFormError('请选择有效的下单时间');
+      toast.error('请选择有效的下单时间');
+      return;
+    }
+    const draftForCheck = {
+      customerName: form.customerName,
+      orderedAt,
+      gameId: form.gameId || null,
+      items: form.items,
+    };
+    const checkErr = validateOrderDraft(draftForCheck);
+    if (checkErr) {
+      setFormError(checkErr);
+      toast.error(checkErr);
+      return;
+    }
+    const input = {
+      customerName: form.customerName,
+      orderedAt,
+      gameId: form.gameId || null,
+      status: existing?.status ?? ('pending' as const),
+      completedAt: existing?.completedAt ?? null,
+      items: form.items,
+      rushFee: form.rushFee,
+      discount: form.discount,
+      total: form.totalOverridden ? form.total : auto.autoTotal,
+      totalOverridden: form.totalOverridden,
+      note: form.note,
+    };
+    if (existing) {
+      const res = updateOrder(existing.id, input);
+      if (!res.ok) {
+        setFormError(res.error);
+        toast.error(res.error);
+        return;
+      }
+      toast.success('订单已保存');
+      navigate(`/orders/${existing.id}`);
+    } else {
+      const res = createOrder(input);
+      if (!res.ok) {
+        setFormError(res.error);
+        toast.error(res.error);
+        return;
+      }
+      toast.success('订单已保存为待完成');
+      navigate(`/orders/${res.id}`);
+    }
+  };
+
+  if (isEdit && !existing) {
+    return (
+      <GlassCard>
+        <EmptyState
+          icon="orders"
+          title="订单不存在或已被删除"
+          actions={<Button onClick={() => navigate('/orders')}>返回订单列表</Button>}
+        />
+      </GlassCard>
+    );
+  }
+
+  return (
+    <form className="order-form stack" onSubmit={submit} noValidate>
+      <div className="page-head">
+        <div>
+          <h2 className="page-title">{isEdit ? '编辑订单' : '新建订单'}</h2>
+          <p className="page-desc">选择游戏分类和代肝项目，填写数量与价格。保存时会写入价格快照，后续改价不影响本订单。</p>
+        </div>
+        <div className="page-head-actions">
+          <Button onClick={() => navigate(existing ? `/orders/${existing.id}` : '/orders')}>取消</Button>
+          <Button variant="primary" icon="check" type="submit">
+            {isEdit ? '保存修改' : '保存为待完成'}
+          </Button>
+        </div>
+      </div>
+
+      <GlassCard className="stack">
+        <h3 className="section-title">基本信息</h3>
+        <div className="form-grid-3">
+          <Field
+            label="客户名称"
+            required
+            htmlFor="order-customer"
+            error={submitted && !form.customerName.trim() ? '请填写客户名称' : null}
+          >
+            <TextInput
+              id="order-customer"
+              data-autofocus
+              value={form.customerName}
+              maxLength={60}
+              placeholder="例如：张三"
+              onChange={(e) => updateForm('customerName', e.target.value)}
+            />
+          </Field>
+          <Field label="下单时间" required htmlFor="order-time">
+            <TextInput
+              id="order-time"
+              type="datetime-local"
+              value={toLocalInput(form.orderedAt)}
+              onChange={(e) => {
+                const iso = fromLocalInput(e.target.value);
+                if (iso) updateForm('orderedAt', iso);
+              }}
+            />
+          </Field>
+          <Field label="游戏分类" required htmlFor="order-game">
+            <Select id="order-game" value={form.gameId} onChange={(e) => handleGameChange(e.target.value)}>
+              {!form.gameId && <option value="">请选择游戏分类</option>}
+              {enabledGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+              {gameOptionMissing && (
+                <option value={gameOptionMissing.id}>{gameOptionMissing.name}（已停用）</option>
+              )}
+            </Select>
+          </Field>
+        </div>
+        <Field label="订单备注" htmlFor="order-note">
+          <TextArea id="order-note" rows={2} value={form.note} placeholder="可选：客户要求、交付时间等" onChange={(e) => updateForm('note', e.target.value)} />
+        </Field>
+      </GlassCard>
+
+      <GlassCard className="stack">
+        <div className="section-head">
+          <div>
+            <h3 className="section-title">代肝项目明细</h3>
+            <p className="page-desc">范围价项目请手填实际单价；免费项目金额为 0 并保留记录。可直接手改单价或小计。</p>
+          </div>
+          <Button
+            variant="primary"
+            icon="plus"
+            disabled={!form.gameId}
+            onClick={() => setPickerOpen(true)}
+          >
+            添加代肝项目
+          </Button>
+        </div>
+        {!form.gameId && <div className="hint-box">请先在上面选择游戏分类，再从该游戏的价目表选择代肝项目。</div>}
+        {form.gameId && form.items.length === 0 && (
+          <EmptyState
+            icon="orders"
+            title="还没有添加代肝项目"
+            description="点击「添加代肝项目」，从当前游戏分类的价目表中选择（可多选）。"
+            actions={
+              <Button variant="primary" icon="plus" onClick={() => setPickerOpen(true)}>
+                添加代肝项目
+              </Button>
+            }
+          />
+        )}
+        {form.items.length > 0 && (
+          <div className="order-items">
+            <div className="order-items-head">
+              <span>项目</span>
+              <span>数量 / 单位</span>
+              <span>实际单价</span>
+              <span>小计</span>
+              <span />
+            </div>
+            {form.items.map((it, idx) => (
+              <OrderItemRow key={it.id} item={it} index={idx} onChange={(next) => replaceItem(idx, next)} onRemove={() => removeItem(idx)} />
+            ))}
+          </div>
+        )}
+        {submitted && form.items.length === 0 && <div className="field-error">请至少选择一个代肝项目</div>}
+      </GlassCard>
+
+      <GlassCard className="stack">
+        <h3 className="section-title">费用汇总</h3>
+        <div className="totals-layout">
+          <div className="totals-inputs stack">
+            <div className="form-grid-2">
+              <Field label="加急费（元）" htmlFor="order-rush">
+                <MoneyInput id="order-rush" value={form.rushFee} allowEmpty={false} onChange={handleRushChange} />
+              </Field>
+              <Field label="折扣（元）" htmlFor="order-discount" hint="填写减免金额">
+                <MoneyInput id="order-discount" value={form.discount} allowEmpty={false} onChange={handleDiscountChange} />
+              </Field>
+            </div>
+            <Field
+              label="最终总价（元）"
+              htmlFor="order-total"
+              hint={
+                form.totalOverridden
+                  ? '总价已手改，修改明细 / 加急费 / 折扣不会自动更新总价；可点击右侧恢复自动计算。'
+                  : '自动计算 = 明细合计 + 加急费 − 折扣。直接修改这里即视为手动改总价。'
+              }
+            >
+              <div className="row">
+                <MoneyInput
+                  id="order-total"
+                  className="grow"
+                  value={effectiveTotal}
+                  allowEmpty={false}
+                  onChange={handleTotalChange}
+                />
+                {form.totalOverridden && (
+                  <>
+                    <Badge tone="amber">已手改</Badge>
+                    <Button size="sm" onClick={restoreAutoTotal}>
+                      恢复自动计算
+                    </Button>
+                  </>
+                )}
+              </div>
+            </Field>
+            {auto.discountExcess && (
+              <div className="hint-box warn">折扣金额大于「明细合计 + 加急费」，自动总价按 ¥0.00 计。</div>
+            )}
+          </div>
+          <div className="totals-summary glass-soft">
+            <div className="summary-row">
+              <span>明细合计</span>
+              <span className="mono-num" data-testid="summary-items-total">
+                {formatCents(auto.itemsTotal)}
+              </span>
+            </div>
+            <div className="summary-row">
+              <span>加急费</span>
+              <span className="mono-num">+ {formatCents(form.rushFee)}</span>
+            </div>
+            <div className="summary-row">
+              <span>折扣</span>
+              <span className="mono-num">− {formatCents(form.discount)}</span>
+            </div>
+            <div className="summary-row summary-total">
+              <span>最终总价</span>
+              <span className="mono-num" data-testid="summary-total">
+                {formatCents(effectiveTotal)}
+              </span>
+            </div>
+            {form.totalOverridden && <div className="summary-flag">总价已手动修改，不随明细自动变化</div>}
+          </div>
+        </div>
+        {formError && (
+          <div className="field-error form-error" role="alert">
+            {formError}
+          </div>
+        )}
+        <div className="form-actions">
+          <Button onClick={() => navigate(existing ? `/orders/${existing.id}` : '/orders')}>取消</Button>
+          <Button variant="primary" icon="check" type="submit">
+            {isEdit ? '保存修改' : '保存为待完成'}
+          </Button>
+        </div>
+      </GlassCard>
+
+      <ItemPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onConfirm={(picked) => {
+          setForm((prev) => ({ ...prev, items: [...prev.items, ...picked] }));
+          toast.success(`已添加 ${picked.length} 个项目`);
+        }}
+        game={selectedGame}
+        groups={groups}
+        items={items}
+        addedIds={addedIds}
+      />
+    </form>
+  );
+}

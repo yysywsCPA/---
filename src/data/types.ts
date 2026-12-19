@@ -1,0 +1,150 @@
+export type Cents = number;
+export type ISODate = string;
+export type ID = string;
+
+export type OpenMode = 'embed' | 'external' | 'manual';
+export type PlatformPresetKey = 'bilibili' | 'xianyu' | 'xiaoheihe' | 'custom';
+
+export interface Platform {
+  id: ID;
+  name: string;
+  url: string;
+  openMode: OpenMode;
+  enabled: boolean;
+  note: string;
+  presetKey?: PlatformPresetKey;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export type MessageSource = 'web' | 'manual' | 'paste';
+
+export interface Message {
+  id: ID;
+  platformId: ID | null;
+  platformNameSnapshot: string;
+  title: string;
+  content: string;
+  sourceUrl: string;
+  receivedAt: ISODate;
+  read: boolean;
+  handled: boolean;
+  pinned: boolean;
+  sourceType: MessageSource;
+  note: string;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface GameCategory {
+  id: ID;
+  name: string;
+  sort: number;
+  enabled: boolean;
+  note: string;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface PriceGroup {
+  id: ID;
+  gameId: ID;
+  name: string;
+  sort: number;
+  enabled: boolean;
+  note: string;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export type PriceType = 'fixed' | 'range' | 'free';
+
+export interface PriceItem {
+  id: ID;
+  gameId: ID;
+  groupId: ID;
+  name: string;
+  priceType: PriceType;
+  price: Cents | null;
+  minPrice: Cents | null;
+  maxPrice: Cents | null;
+  unit: string;
+  description: string;
+  note: string;
+  enabled: boolean;
+  sort: number;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface OrderItem {
+  id: ID;
+  priceItemId: ID | null;
+  name: string;
+  groupName: string;
+  gameName: string;
+  quantity: number;
+  unit: string;
+  referenceType: PriceType;
+  referencePrice: Cents | null;
+  referenceMinPrice: Cents | null;
+  referenceMaxPrice: Cents | null;
+  actualUnitPrice: Cents;
+  actualPriceFilled: boolean;
+  subtotal: Cents;
+  subtotalOverridden: boolean;
+  note: string;
+}
+
+export type OrderStatus = 'pending' | 'done';
+
+export interface Order {
+  id: ID;
+  customerName: string;
+  orderedAt: ISODate;
+  gameId: ID | null;
+  gameName: string;
+  status: OrderStatus;
+  completedAt: ISODate | null;
+  items: OrderItem[];
+  itemsTotal: Cents;
+  rushFee: Cents;
+  discount: Cents;
+  total: Cents;
+  totalOverridden: boolean;
+  note: string;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface AppMeta {
+  schemaVersion: 1;
+  lastBackupAt: ISODate | null;
+}
+
+export interface AppData {
+  platforms: Platform[];
+  messages: Message[];
+  games: GameCategory[];
+  groups: PriceGroup[];
+  items: PriceItem[];
+  orders: Order[];
+  meta: AppMeta;
+}
+
+export type OrderItemInput = Omit<OrderItem, 'id'>;
+
+export interface OrderDraft {
+  customerName: string;
+  orderedAt: ISODate;
+  gameId: ID | null;
+  gameName: string;
+  status: OrderStatus;
+  completedAt: ISODate | null;
+  items: OrderItem[];
+  rushFee: Cents;
+  discount: Cents;
+  total: Cents;
+  totalOverridden: boolean;
+  note: string;
+}
