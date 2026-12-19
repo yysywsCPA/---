@@ -10,6 +10,16 @@ test('home shows empty states on a fresh profile', async ({ page }) => {
   await expect(page.getByTestId('home-tasks')).toContainText('新建订单');
 });
 
+test('home task section is titled 待完成任务', async ({ page }) => {
+  await page.goto('/');
+  const tasks = page.getByTestId('home-tasks');
+  await expect(tasks.locator('.section-title')).toHaveText('待完成任务');
+  await expect(tasks).not.toContainText('待完成代肝任务');
+  const desc = page.locator('.home-page > .page-head .page-desc');
+  await expect(desc).toContainText('待完成任务');
+  await expect(desc).not.toContainText('待完成代肝任务');
+});
+
 test('home messages: mark read/handled updates status and removes from home', async ({ page }) => {
   await page.goto('/');
   await addManualMessage(page, { title: '客户催单', content: '客户说希望今晚完成' });

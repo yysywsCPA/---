@@ -201,7 +201,7 @@ function HomeTasks() {
     <GlassCard className="home-section" data-testid="home-tasks">
       <div className="section-head">
         <div className="row row-wrap">
-          <h3 className="section-title">待完成代肝任务</h3>
+          <h3 className="section-title">待完成任务</h3>
           <span className="count-pill">{pending.length} 单待完成</span>
         </div>
         <div className="row row-wrap">
@@ -268,7 +268,7 @@ export function HomePage() {
       <div className="page-head">
         <div>
           <h2 className="page-title">工作台</h2>
-          <p className="page-desc">先看未读 / 待处理消息和待完成代肝任务。所有数据保存在当前电脑本地。</p>
+          <p className="page-desc">先看未读 / 待处理消息和待完成任务。所有数据保存在当前电脑本地。</p>
         </div>
       </div>
       <div className="home-grid">
