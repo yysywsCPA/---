@@ -108,8 +108,13 @@ export function validateSyncConfig(config: SyncConfig): string | null {
 
 export function isNativePlatform(): boolean {
   if (typeof window === 'undefined') return false;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  return !!cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform();
+  const w = window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean };
+    AndroidBridge?: { davRequest?: unknown };
+  };
+  const cap = w.Capacitor;
+  if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) return true;
+  return !!w.AndroidBridge && typeof w.AndroidBridge.davRequest === 'function';
 }
 
 export function currentDeviceName(): string {
@@ -157,9 +162,24 @@ async function localProxy(path: string, body: unknown): Promise<unknown> {
 
 async function nativeDavRequest(method: 'GET' | 'PUT', config: SyncConfig, data?: unknown): Promise<RawDavResult> {
   try {
-    const { CapacitorHttp } = await import('@capacitor/core');
     const headers: Record<string, string> = { Authorization: basicAuth(config.username.trim(), config.password) };
     if (method === 'PUT') headers['Content-Type'] = 'application/json; charset=utf-8';
+    const bridge = (window as unknown as { AndroidBridge?: { davRequest?: (m: string, url: string, headersJson: string, body: string) => string } })
+      .AndroidBridge;
+    if (bridge && typeof bridge.davRequest === 'function') {
+      const raw = bridge.davRequest(
+        method,
+        remoteFileUrl(config),
+        JSON.stringify(headers),
+        method === 'PUT' ? JSON.stringify(data) : '',
+      );
+      const parsed = JSON.parse(raw) as { status?: number; body?: string; error?: string };
+      if (parsed.error && !parsed.status) {
+        return { ok: false, error: `连接云端同步服务失败：${parsed.error}。请检查手机网络与 WebDAV 地址。` };
+      }
+      return { ok: true, status: Number(parsed.status) || 0, text: String(parsed.body ?? '') };
+    }
+    const { CapacitorHttp } = await import('@capacitor/core');
     const response = await CapacitorHttp.request({
       url: remoteFileUrl(config),
       method,

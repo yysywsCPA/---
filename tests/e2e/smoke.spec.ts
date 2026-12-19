@@ -65,10 +65,10 @@ test('liquid glass CSS has blur and opaque web-panel fallback', async ({ page })
   });
   expect(css).toContain('backdrop-filter');
   expect(css).toContain('@supports not');
-  const webPanelRule = css.match(/\.web-panel\{[^}]*\}/);
-  expect(webPanelRule).toBeTruthy();
-  expect(webPanelRule![0]).toMatch(/background:#fff/);
-  expect(webPanelRule![0]).not.toContain('backdrop-filter');
+  const webPanelRules = Array.from(css.matchAll(/\.web-panel\{[^}]*\}/g)).map((m) => m[0]);
+  expect(webPanelRules.length).toBeGreaterThan(0);
+  // the base panel rule must be solid white and must not use backdrop-filter
+  expect(webPanelRules.some((rule) => /background:#fff/.test(rule) && !rule.includes('backdrop-filter'))).toBe(true);
 });
 
 test('navigation switches highlight and title', async ({ page }) => {

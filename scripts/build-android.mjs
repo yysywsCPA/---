@@ -1,0 +1,288 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const ANDROID = path.join(ROOT, 'android');
+const APP_MAIN = path.join(ANDROID, 'app', 'src', 'main');
+// 构建过程放在纯 ASCII 临时目录中，避免 aapt2 等原生工具在中文路径下无法打开目录/文件
+const BUILD = path.join(os.tmpdir(), 'game-backend-android-build');
+const RELEASE = path.join(ROOT, 'release');
+const APK_NAME = 'game-backend-android-debug.apk';
+
+function fail(message) {
+  console.error(`\n[Android 构建失败] ${message}`);
+  process.exit(1);
+}
+
+function run(cmd, args, options = {}) {
+  console.log(`> ${path.basename(cmd)} ${args.join(' ').slice(0, 240)}`);
+  const res = spawnSync(cmd, args, {
+    cwd: options.cwd || ROOT,
+    stdio: 'inherit',
+    shell: options.shell ?? false,
+    env: process.env,
+  });
+  if (res.error) fail(`无法执行 ${cmd}：${res.error.message}`);
+  if (res.status !== 0) fail(`${path.basename(cmd)} 退出码 ${res.status}`);
+}
+
+function findSdk() {
+  const candidates = [
+    process.env.ANDROID_HOME,
+    process.env.ANDROID_SDK_ROOT,
+    'D:\\Android\\android-sdk',
+    path.join(os.homedir(), 'AppData', 'Local', 'Android', 'Sdk'),
+    'C:\\Android\\Sdk',
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'platforms')) && fs.existsSync(path.join(dir, 'build-tools'))) {
+      return dir;
+    }
+  }
+  fail('未找到 Android SDK。请设置 ANDROID_HOME，或把 Android SDK 放到 D:\\Android\\android-sdk。');
+}
+
+function versionNumber(name) {
+  const m = name.match(/(\d+)(?:\.(\d+))?/);
+  return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : 0;
+}
+
+function findBuildTools(sdk) {
+  const dir = path.join(sdk, 'build-tools');
+  const versions = fs
+    .readdirSync(dir)
+    .filter((v) => fs.existsSync(path.join(dir, v, 'aapt2.exe')) && fs.existsSync(path.join(dir, v, 'lib', 'd8.jar')))
+    .sort((a, b) => versionNumber(b) - versionNumber(a));
+  if (!versions.length) fail(`未在 ${dir} 找到可用的 build-tools（需要 aapt2.exe 与 lib/d8.jar）。`);
+  return path.join(dir, versions[0]);
+}
+
+function findPlatform(sdk) {
+  const dir = path.join(sdk, 'platforms');
+  const versions = fs
+    .readdirSync(dir)
+    .map((name) => {
+      const m = name.match(/^android-(\d+)$/);
+      return m ? { name, api: Number(m[1]) } : null;
+    })
+    .filter(Boolean)
+    .filter((x) => x.api >= 29 && fs.existsSync(path.join(dir, x.name, 'android.jar')))
+    .sort((a, b) => b.api - a.api);
+  if (!versions.length) fail(`未在 ${dir} 找到 API ≥ 29 的平台（android.jar）。`);
+  return { dir: path.join(dir, versions[0].name), api: versions[0].api, jar: path.join(dir, versions[0].name, 'android.jar') };
+}
+
+function findJdk() {
+  const candidates = [process.env.JAVA_HOME];
+  try {
+    const res = spawnSync('java', ['-XshowSettings:properties', '-version'], { encoding: 'utf8' });
+    const out = `${res.stdout || ''}\n${res.stderr || ''}`;
+    const m = out.match(/java\.home\s*=\s*(.+)/);
+    if (m) candidates.push(m[1].trim());
+  } catch {
+    // ignore
+  }
+  for (const home of candidates.filter(Boolean)) {
+    const bin = path.join(home, 'bin');
+    if (['javac.exe', 'jar.exe', 'keytool.exe'].every((f) => fs.existsSync(path.join(bin, f)))) {
+      return { home, javac: path.join(bin, 'javac.exe'), jar: path.join(bin, 'jar.exe'), keytool: path.join(bin, 'keytool.exe') };
+    }
+  }
+  fail('未找到可用 JDK（需要 javac / jar / keytool；请安装 JDK 11+ 并设置 JAVA_HOME）。');
+}
+
+function collectFiles(dir, ext) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...collectFiles(p, ext));
+    else if (entry.name.endsWith(ext)) out.push(p);
+  }
+  return out;
+}
+
+const sdk = findSdk();
+const buildTools = findBuildTools(sdk);
+const platform = findPlatform(sdk);
+const jdk = findJdk();
+console.log(`使用 SDK：${sdk}`);
+console.log(`build-tools：${buildTools}`);
+console.log(`platform：${platform.dir}`);
+console.log(`JDK：${jdk.home}`);
+
+// 1. 构建前端并复制到 Android assets
+const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+run(npmCmd, ['run', 'build'], { shell: process.platform === 'win32' });
+const www = path.join(APP_MAIN, 'assets', 'www');
+fs.rmSync(BUILD, { recursive: true, force: true });
+fs.rmSync(www, { recursive: true, force: true });
+fs.mkdirSync(www, { recursive: true });
+fs.cpSync(path.join(ROOT, 'dist'), www, { recursive: true });
+fs.mkdirSync(path.join(BUILD, 'assets', 'www'), { recursive: true });
+fs.cpSync(path.join(ROOT, 'dist'), path.join(BUILD, 'assets', 'www'), { recursive: true });
+console.log(`前端资源已复制到 ${www} 与 ${path.join(BUILD, 'assets', 'www')}`);
+
+// 2. 编译并链接 Android 资源（源码复制到 ASCII 临时构建目录）
+const stagedMain = path.join(BUILD, 'src', 'main');
+fs.mkdirSync(path.join(stagedMain, 'java'), { recursive: true });
+fs.cpSync(path.join(APP_MAIN, 'res'), path.join(stagedMain, 'res'), { recursive: true });
+fs.copyFileSync(path.join(APP_MAIN, 'AndroidManifest.xml'), path.join(stagedMain, 'AndroidManifest.xml'));
+fs.cpSync(path.join(APP_MAIN, 'java'), path.join(stagedMain, 'java'), { recursive: true });
+fs.mkdirSync(path.join(BUILD, 'compiled'), { recursive: true });
+fs.mkdirSync(path.join(BUILD, 'gen'), { recursive: true });
+fs.mkdirSync(path.join(BUILD, 'classes'), { recursive: true });
+fs.mkdirSync(path.join(BUILD, 'dex'), { recursive: true });
+fs.mkdirSync(RELEASE, { recursive: true });
+
+const resDir = path.join(stagedMain, 'res');
+const manifest = path.join(stagedMain, 'AndroidManifest.xml');
+const assetsRoot = path.join(BUILD, 'assets');
+const compiledRes = path.join(BUILD, 'compiled', 'res.zip');
+const unsignedApk = path.join(BUILD, 'unsigned.apk');
+
+run(path.join(buildTools, 'aapt2.exe'), ['compile', '--dir', resDir, '-o', compiledRes]);
+run(path.join(buildTools, 'aapt2.exe'), [
+  'link',
+  '-o',
+  unsignedApk,
+  '-I',
+  platform.jar,
+  '--manifest',
+  manifest,
+  '-R',
+  compiledRes,
+  '--java',
+  path.join(BUILD, 'gen'),
+  '--min-sdk-version',
+  '29',
+  '--target-sdk-version',
+  String(Math.min(platform.api, 35)),
+  '--version-code',
+  '1',
+  '--version-name',
+  '1.0.0',
+  '--auto-add-overlay',
+]);
+
+// 3. 编译 Java 源码
+const javaSources = [...collectFiles(path.join(BUILD, 'gen'), '.java'), path.join(stagedMain, 'java', 'com', 'gamebackend', 'personal', 'MainActivity.java')];
+run(jdk.javac, [
+  '-encoding',
+  'UTF-8',
+  '-source',
+  '8',
+  '-target',
+  '8',
+  '-Xlint:-options',
+  '-classpath',
+  platform.jar,
+  '-d',
+  path.join(BUILD, 'classes'),
+  ...javaSources,
+]);
+
+// 4. 转换为 dex
+const classFiles = collectFiles(path.join(BUILD, 'classes'), '.class');
+run('java', [
+  '-cp',
+  path.join(buildTools, 'lib', 'd8.jar'),
+  'com.android.tools.r8.D8',
+  '--release',
+  '--lib',
+  platform.jar,
+  '--min-api',
+  '29',
+  '--output',
+  path.join(BUILD, 'dex'),
+  ...classFiles,
+]);
+if (!fs.existsSync(path.join(BUILD, 'dex', 'classes.dex'))) fail('d8 未生成 classes.dex');
+
+// 5. 将前端资源与 classes.dex 加入 APK（使用 .NET ZipArchive 确保 zip 内路径使用正斜杠）
+const assetFiles = collectFiles(assetsRoot, '').map((p) => ({
+  src: p,
+  name: `assets/${path.relative(assetsRoot, p).split(path.sep).join('/')}`,
+}));
+if (assetFiles.length === 0) fail('未找到要打包的前端资源文件');
+addZipEntries(unsignedApk, [...assetFiles, { src: path.join(BUILD, 'dex', 'classes.dex'), name: 'classes.dex' }]);
+
+// 6. 对齐
+const alignedApk = path.join(BUILD, 'aligned.apk');
+run(path.join(buildTools, 'zipalign.exe'), ['-f', '4', unsignedApk, alignedApk]);
+
+// 7. 生成（或复用）调试签名并签名
+const projectKeystore = path.join(ANDROID, 'keystore', 'debug.keystore');
+const keystore = path.join(BUILD, 'debug.keystore');
+if (fs.existsSync(projectKeystore)) fs.copyFileSync(projectKeystore, keystore);
+if (!fs.existsSync(keystore)) {
+  run(jdk.keytool, [
+    '-genkeypair',
+    '-keystore',
+    keystore,
+    '-storepass',
+    'android',
+    '-alias',
+    'androiddebugkey',
+    '-keypass',
+    'android',
+    '-dname',
+    'CN=Android Debug,O=Android,C=US',
+    '-keyalg',
+    'RSA',
+    '-keysize',
+    '2048',
+    '-validity',
+    '10000',
+  ]);
+  fs.mkdirSync(path.dirname(projectKeystore), { recursive: true });
+  fs.copyFileSync(keystore, projectKeystore);
+}
+const outputApk = path.join(BUILD, 'signed.apk');
+run('java', [
+  '-jar',
+  path.join(buildTools, 'lib', 'apksigner.jar'),
+  'sign',
+  '--ks',
+  keystore,
+  '--ks-pass',
+  'pass:android',
+  '--key-pass',
+  'pass:android',
+  '--ks-key-alias',
+  'androiddebugkey',
+  '--out',
+  outputApk,
+  alignedApk,
+]);
+run('java', ['-jar', path.join(buildTools, 'lib', 'apksigner.jar'), 'verify', '--verbose', outputApk]);
+run(path.join(buildTools, 'aapt2.exe'), ['dump', 'badging', outputApk]);
+const finalApk = path.join(RELEASE, APK_NAME);
+fs.mkdirSync(RELEASE, { recursive: true });
+fs.copyFileSync(outputApk, finalApk);
+const size = (fs.statSync(finalApk).size / 1024 / 1024).toFixed(2);
+console.log(`\n[Android 构建成功] APK：${finalApk}（${size} MB）`);
+
+function addZipEntries(apkPath, entries) {
+  const scriptPath = path.join(BUILD, 'add-zip-entries.ps1');
+  const lines = [
+    '$ErrorActionPreference = "Stop"',
+    'Add-Type -AssemblyName System.IO.Compression',
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+    `$zip = [System.IO.Compression.ZipFile]::Open('${apkPath.replace(/'/g, "''")}', [System.IO.Compression.ZipArchiveMode]::Update)`,
+  ];
+  for (const e of entries) {
+    const src = e.src.replace(/'/g, "''");
+    const name = e.name.replace(/'/g, "''");
+    lines.push(`$old = $zip.GetEntry('${name}'); if ($old) { $old.Delete() }`);
+    lines.push(
+      `[System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, '${src}', '${name}', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null`,
+    );
+  }
+  lines.push('$zip.Dispose()');
+  fs.writeFileSync(scriptPath, lines.join('\r\n'), 'utf8');
+  run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath]);
+}
