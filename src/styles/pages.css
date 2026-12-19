@@ -376,6 +376,139 @@
   }
 }
 
+/* Daily revenue on home */
+.revenue-card {
+  min-width: 0;
+}
+
+.revenue-head {
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.revenue-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.revenue-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  min-width: 0;
+}
+
+.revenue-metric-primary {
+  background: linear-gradient(160deg, rgba(232, 238, 255, 0.92), rgba(255, 255, 255, 0.58));
+  border-color: rgba(53, 96, 240, 0.2);
+}
+
+.revenue-metric-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.revenue-metric-value {
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.revenue-metric-primary .revenue-metric-value {
+  color: var(--accent-strong);
+}
+
+.revenue-metric-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.revenue-chart-wrap {
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.revenue-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 100%;
+  min-height: 190px;
+  padding: 10px 4px 0;
+  border-top: 1px dashed rgba(30, 45, 80, 0.1);
+}
+
+.revenue-bar-col {
+  flex: 1 1 0;
+  min-width: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.revenue-bar-value {
+  min-height: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.revenue-bar-track {
+  flex: 1;
+  width: 100%;
+  max-width: 46px;
+  min-height: 128px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.revenue-bar-fill {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #4f7dff, #2c52d8);
+  transition: height 0.25s ease;
+}
+
+.revenue-bar-col.has-revenue .revenue-bar-fill {
+  box-shadow: 0 4px 10px rgba(44, 82, 216, 0.25);
+}
+
+.revenue-bar-label {
+  min-height: 16px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.revenue-bar-col.has-revenue .revenue-bar-label {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+@media (max-width: 1100px) {
+  .revenue-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ============ Price list ============ */
 .price-layout {
   display: grid;

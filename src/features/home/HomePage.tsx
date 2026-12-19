@@ -14,6 +14,7 @@ import {
 } from '@/domain/selectors';
 import { formatCents } from '@/domain/money';
 import { formatDateTime, formatTime } from '@/lib/date';
+import { HomeRevenue } from './HomeRevenue';
 
 const MAX_HOME_MESSAGES = 50;
 const MAX_HOME_ORDERS = 200;
@@ -274,6 +275,7 @@ export function HomePage() {
         <HomeMessages />
         <HomeTasks />
       </div>
+      <HomeRevenue />
     </>
   );
 }
