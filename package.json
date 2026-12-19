@@ -1,9 +1,10 @@
 {
-  "name": "work-life-app",
+  "name": "game-boosting-personal-backend",
+  "productName": "游戏代肝个人后台",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "工作生活专属本地应用：消息聚合 + 代肝订单",
+  "description": "游戏代肝个人后台：本地桌面应用（消息聚合 + 游戏代肝订单 / 价目表 / 每日收入）",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

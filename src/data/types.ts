@@ -140,6 +140,11 @@ export interface AppMeta {
   lastBackupAt: ISODate | null;
 }
 
+export interface AppSettings {
+  /** 页面左上角与浏览器标签页显示的项目标题 */
+  appTitle: string;
+}
+
 export interface AppData {
   platforms: Platform[];
   messages: Message[];
@@ -148,6 +153,7 @@ export interface AppData {
   items: PriceItem[];
   orders: Order[];
   meta: AppMeta;
+  settings: AppSettings;
 }
 
 export type OrderItemInput = Omit<OrderItem, 'id'>;

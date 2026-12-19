@@ -18,13 +18,14 @@ export function BackupPage() {
   const items = useAppStore((s) => s.items);
   const orders = useAppStore((s) => s.orders);
   const meta = useAppStore((s) => s.meta);
+  const settings = useAppStore((s) => s.settings);
   const exportBackup = useAppStore((s) => s.exportBackup);
   const importBackupText = useAppStore((s) => s.importBackupText);
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
-  const stats = getDataStats({ platforms, messages, games, groups, items, orders, meta });
-  const bytes = estimateBytes({ platforms, messages, games, groups, items, orders, meta });
+  const stats = getDataStats({ platforms, messages, games, groups, items, orders, meta, settings });
+  const bytes = estimateBytes({ platforms, messages, games, groups, items, orders, meta, settings });
 
   const handleExport = () => {
     const res = exportBackup();

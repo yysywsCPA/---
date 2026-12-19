@@ -93,6 +93,83 @@
   letter-spacing: 0.02em;
 }
 
+.brand-name-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.brand-name-btn:hover .brand-edit-icon {
+  color: var(--accent-strong);
+  opacity: 1;
+}
+
+.brand-name-text {
+  display: block;
+  max-width: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-edit-icon {
+  color: var(--muted);
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.brand-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.brand-name-input {
+  width: 122px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  padding: 3px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: #fff;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(53, 96, 240, 0.16);
+}
+
+.brand-mini-btn {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid rgba(30, 45, 80, 0.14);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--text-2);
+}
+
+.brand-mini-btn:hover {
+  background: #fff;
+  color: var(--text);
+}
+
+.brand-mini-save {
+  color: var(--success-text);
+  border-color: rgba(20, 122, 82, 0.25);
+}
+
 .brand-sub {
   font-size: 11.5px;
   color: var(--muted);

@@ -11,6 +11,7 @@ import type {
 } from './types';
 import { uid } from '@/lib/id';
 import { nowIso } from '@/lib/date';
+import { DEFAULT_APP_TITLE } from './appInfo';
 
 export interface PlatformPreset {
   key: 'bilibili' | 'xianyu' | 'xiaoheihe';
@@ -246,5 +247,6 @@ export function buildSeed(now = nowIso()): AppData {
     items,
     orders,
     meta: { schemaVersion: 1, lastBackupAt: null },
+    settings: { appTitle: DEFAULT_APP_TITLE },
   };
 }

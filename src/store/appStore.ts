@@ -21,6 +21,7 @@ import { buildBackup, backupFilename, parseBackupText, serializeBackup, type Bac
 import { uid } from '@/lib/id';
 import { nowIso } from '@/lib/date';
 import { parseReaderTime, type ReaderNotification } from '@/domain/localReader';
+import { APP_TITLE_MAX_LENGTH, DEFAULT_APP_TITLE } from '@/data/appInfo';
 
 export type SaveState = 'saved' | 'error';
 
@@ -99,6 +100,7 @@ const emptyData = (): AppData => ({
   items: [],
   orders: [],
   meta: { schemaVersion: 1, lastBackupAt: null },
+  settings: { appTitle: DEFAULT_APP_TITLE },
 });
 
 function isValidHttpUrl(value: string): boolean {
@@ -152,6 +154,7 @@ function pickData(s: AppData): AppData {
     items: s.items,
     orders: s.orders,
     meta: s.meta,
+    settings: s.settings,
   };
 }
 
@@ -174,6 +177,7 @@ export interface AppStore extends AppData {
   resetCorrupt: () => boolean;
   retrySave: () => boolean;
   syncFromStorage: () => void;
+  setAppTitle: (title: string) => { ok: true } | { ok: false; error: string };
 
   addPlatform: (input: PlatformInput) => ActionResult<ID>;
   updatePlatform: (id: ID, patch: Partial<PlatformInput>) => ActionResult;
@@ -374,6 +378,16 @@ export const useAppStore = create<AppStore>()((set, get) => {
           quotaWarning: estimateBytes(result.data) > SIZE_WARN_BYTES,
         });
       }
+    },
+
+    setAppTitle: (title) => {
+      const trimmed = title.trim();
+      if (!trimmed) return { ok: false, error: '项目标题不能为空' };
+      if (trimmed.length > APP_TITLE_MAX_LENGTH) return { ok: false, error: `项目标题不能超过 ${APP_TITLE_MAX_LENGTH} 个字符` };
+      const state = get();
+      if (state.settings.appTitle === trimmed) return { ok: true };
+      commit({ settings: { ...state.settings, appTitle: trimmed } });
+      return { ok: true };
     },
 
     // ---------- Platforms ----------

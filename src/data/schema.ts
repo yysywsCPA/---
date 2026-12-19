@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AppData } from './types';
+import { DEFAULT_APP_TITLE } from './appInfo';
 
 export const centsSchema = z.number().int().min(0);
 const iso = z.string().min(1);
@@ -129,6 +130,10 @@ export const metaSchema = z.object({
   lastBackupAt: iso.nullable(),
 });
 
+export const settingsSchema = z.object({
+  appTitle: z.string().min(1).max(30).default(DEFAULT_APP_TITLE),
+});
+
 export const appDataSchema = z.object({
   platforms: z.array(platformSchema),
   messages: z.array(messageSchema),
@@ -137,6 +142,7 @@ export const appDataSchema = z.object({
   items: z.array(priceItemSchema),
   orders: z.array(orderSchema),
   meta: metaSchema,
+  settings: settingsSchema.default({ appTitle: DEFAULT_APP_TITLE }),
 });
 
 export const backupFileSchema = z.object({

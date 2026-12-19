@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '@/store/appStore';
 import { useUiStore, toast, confirmDialog } from '@/store/uiStore';
@@ -8,6 +9,7 @@ import { downloadText } from '@/lib/download';
 import { getPendingOrders } from '@/domain/selectors';
 import { cx } from '@/lib/cls';
 import { GlobalManualMessageModal } from '@/features/messages/MessageFormModal';
+import { APP_TITLE_MAX_LENGTH } from '@/data/appInfo';
 
 const NAV: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/home', label: '首页', icon: 'home' },
@@ -67,6 +69,79 @@ function SaveIndicator() {
   );
 }
 
+function BrandTitle() {
+  const appTitle = useAppStore((s) => s.settings.appTitle);
+  const setAppTitle = useAppStore((s) => s.setAppTitle);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(appTitle);
+
+  useEffect(() => {
+    if (!editing) setDraft(appTitle);
+  }, [appTitle, editing]);
+
+  const startEdit = () => {
+    setDraft(appTitle);
+    setEditing(true);
+  };
+  const save = () => {
+    const res = setAppTitle(draft);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success('项目标题已更新');
+    setEditing(false);
+  };
+  const cancel = () => {
+    setDraft(appTitle);
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <div className="brand-edit-row">
+        <input
+          className="brand-name-input"
+          aria-label="项目标题"
+          data-testid="app-title-input"
+          autoFocus
+          value={draft}
+          maxLength={APP_TITLE_MAX_LENGTH}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              save();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              cancel();
+            }
+          }}
+        />
+        <button type="button" className="brand-mini-btn brand-mini-save" aria-label="保存项目标题" title="保存（回车）" onClick={save}>
+          <Icon name="check" size={13} />
+        </button>
+        <button type="button" className="brand-mini-btn" aria-label="取消修改项目标题" title="取消（Esc）" onClick={cancel}>
+          <Icon name="close" size={13} />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="brand-name brand-name-btn"
+      onClick={startEdit}
+      title="点击修改项目标题"
+      aria-label={`修改项目标题：${appTitle}`}
+      data-testid="app-title-button"
+    >
+      <span className="brand-name-text">{appTitle}</span>
+      <Icon name="edit" size={12} className="brand-edit-icon" />
+    </button>
+  );
+}
+
 function RecoveryScreen() {
   const issue = useAppStore((s) => s.loadIssue);
   const resetCorrupt = useAppStore((s) => s.resetCorrupt);
@@ -119,6 +194,11 @@ export function AppShell() {
   const isOrderForm = location.pathname === '/orders/new' || /^\/orders\/[^/]+\/edit$/.test(location.pathname);
   const pendingOrders = getPendingOrders(orders).length;
   const pendingMessages = messages.filter((m) => !m.read || !m.handled).length;
+  const appTitle = useAppStore((s) => s.settings.appTitle);
+
+  useEffect(() => {
+    document.title = `${meta.title} · ${appTitle}`;
+  }, [meta.title, appTitle]);
 
   if (loadIssue) {
     return (
@@ -147,7 +227,7 @@ export function AppShell() {
               <Icon name="note" size={21} />
             </div>
             <div>
-              <div className="brand-name">工作生活</div>
+              <BrandTitle />
               <div className="brand-sub">本地专属工作台</div>
             </div>
           </div>
