@@ -410,3 +410,138 @@ export function ItemFormModal({
     </Modal>
   );
 }
+
+// ---------- Inline hint / note editor ----------
+export type HintTarget =
+  | { kind: 'game'; game: GameCategory }
+  | { kind: 'group'; group: PriceGroup }
+  | { kind: 'item'; item: PriceItem };
+
+export function HintFormModal({
+  open,
+  onClose,
+  target,
+}: {
+  open: boolean;
+  onClose: () => void;
+  target: HintTarget | null;
+}) {
+  const updateGame = useAppStore((s) => s.updateGame);
+  const updateGroup = useAppStore((s) => s.updateGroup);
+  const updateItem = useAppStore((s) => s.updateItem);
+  const [primary, setPrimary] = useState('');
+  const [secondary, setSecondary] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !target) return;
+    if (target.kind === 'item') {
+      setPrimary(target.item.description);
+      setSecondary(target.item.note);
+    } else if (target.kind === 'game') {
+      setPrimary(target.game.note);
+      setSecondary('');
+    } else {
+      setPrimary(target.group.note);
+      setSecondary('');
+    }
+    setError(null);
+  }, [open, target]);
+
+  const name = target ? (target.kind === 'game' ? target.game.name : target.kind === 'group' ? target.group.name : target.item.name) : '';
+  const title = target
+    ? target.kind === 'game'
+      ? `编辑游戏提示 · ${name}`
+      : target.kind === 'group'
+        ? `编辑分组提示 · ${name}`
+        : `编辑项目提示 · ${name}`
+    : '编辑提示';
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!target) return;
+    let res: { ok: true; id: undefined } | { ok: false; error: string };
+    if (target.kind === 'game') res = updateGame(target.game.id, { note: primary });
+    else if (target.kind === 'group') res = updateGroup(target.group.id, { note: primary });
+    else res = updateItem(target.item.id, { description: primary, note: secondary });
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    toast.success('价目提示已更新');
+    onClose();
+  };
+
+  return (
+    <Modal
+      open={open && !!target}
+      onClose={onClose}
+      title={title}
+      size="sm"
+      footer={
+        <>
+          <Button onClick={onClose}>取消</Button>
+          <Button variant="primary" type="submit" form="hint-form">
+            保存提示
+          </Button>
+        </>
+      }
+    >
+      <form id="hint-form" className="stack" onSubmit={submit}>
+        {target?.kind === 'item' ? (
+          <>
+            <Field label="包含内容说明" htmlFor="hint-primary" hint="显示在项目名称下方，例如具体包含哪些服务内容">
+              <TextArea
+                id="hint-primary"
+                data-autofocus
+                rows={3}
+                value={primary}
+                placeholder="例如：日常+物资调度+信用商店+帝江号收菜"
+                onChange={(e) => {
+                  setPrimary(e.target.value);
+                  setError(null);
+                }}
+              />
+            </Field>
+            <Field label="备注 / 提示" htmlFor="hint-secondary" hint="显示在包含内容说明之后，例如「需据点升满」「按月计价」">
+              <TextArea
+                id="hint-secondary"
+                rows={2}
+                value={secondary}
+                placeholder="例如：需据点升满；按月计价"
+                onChange={(e) => {
+                  setSecondary(e.target.value);
+                  setError(null);
+                }}
+              />
+            </Field>
+          </>
+        ) : (
+          <Field
+            label={target?.kind === 'game' ? '游戏提示' : '分组提示'}
+            htmlFor="hint-primary"
+            hint={target?.kind === 'game' ? '显示在游戏名称下方' : '显示在分组标题下方，例如「按月计价，包含内容说明…」'}
+          >
+            <TextArea
+              id="hint-primary"
+              data-autofocus
+              rows={3}
+              value={primary}
+              placeholder={target?.kind === 'game' ? '例如：《明日方舟：终末地》代肝价目说明' : '例如：按月计价，包含内容说明见各项目'}
+              onChange={(e) => {
+                setPrimary(e.target.value);
+                setError(null);
+              }}
+            />
+          </Field>
+        )}
+        <div className="hint-box">提示文字会立即显示在价目表中，并随本地数据一起保存与备份；留空即清除该提示。</div>
+        {error && (
+          <div className="field-error" role="alert">
+            {error}
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}

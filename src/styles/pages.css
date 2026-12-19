@@ -636,6 +636,23 @@
   color: var(--muted);
 }
 
+.group-note-row,
+.price-game-note-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.group-note-row .group-note {
+  margin-top: 2px;
+}
+
+.hint-edit-link {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .group-controls {
   display: flex;
   align-items: center;

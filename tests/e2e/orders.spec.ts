@@ -135,7 +135,7 @@ test('orders: create with fixed/range/free items, manual subtotal/total, snapsho
 
   // copy summary
   await page.getByRole('button', { name: '复制摘要' }).click();
-  await expect(page.locator('.toast')).toContainText('订单摘要已复制到剪贴板');
+  await expect(page.locator('.toast').filter({ hasText: '订单摘要已复制到剪贴板' })).toBeVisible();
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toContain('【代肝订单】客户：测试客户');
   expect(clip).toContain('托管/普托 ×2月  ¥50.00 = ¥90.00');
@@ -215,7 +215,7 @@ test('orders: form validation, range item unfilled warning, edit preserves statu
   // validation: missing customer
   await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
   await expect(page.locator('.form-error')).toContainText('请填写客户名称');
-  await expect(page.locator('.toast')).toContainText('请填写客户名称');
+  await expect(page.locator('.toast').filter({ hasText: '请填写客户名称' })).toBeVisible();
 
   // validation: missing items
   await page.locator('#order-customer').fill('校验客户');

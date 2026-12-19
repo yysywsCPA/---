@@ -6,7 +6,7 @@ import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { getChildItems, getItemMapName, getMapOptions, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
-import { GameFormModal, GroupFormModal, ItemFormModal } from './PriceModals';
+import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
 
@@ -82,6 +82,7 @@ export function PricePage() {
     item: PriceItem | null;
     parent: PriceItem | null;
   }>({ open: false, groupId: null, item: null, parent: null });
+  const [hintModal, setHintModal] = useState<{ open: boolean; target: HintTarget | null }>({ open: false, target: null });
 
   const selectGame = (id: string) => {
     setSelectedId(id);
@@ -209,7 +210,17 @@ export function PricePage() {
                     <h3 className="section-title">{current.name}</h3>
                     {current.enabled ? <Badge tone="green">启用中</Badge> : <Badge tone="amber">已停用</Badge>}
                   </div>
-                  {current.note && <p className="page-desc">{current.note}</p>}
+                  <div className="price-game-note-row">
+                    {current.note && <p className="page-desc">{current.note}</p>}
+                    <button
+                      type="button"
+                      className="link-btn hint-edit-link"
+                      aria-label={`编辑游戏提示 ${current.name}`}
+                      onClick={() => setHintModal({ open: true, target: { kind: 'game', game: current } })}
+                    >
+                      {current.note ? '编辑提示' : '添加提示'}
+                    </button>
+                  </div>
                 </div>
                 <Button variant="primary" icon="plus" onClick={() => setGroupModal({ open: true, group: null })}>
                   新建分组
@@ -243,7 +254,17 @@ export function PricePage() {
                             {!group.enabled && <Badge tone="amber">已停用</Badge>}
                             <span className="muted group-count">{groupItems.length} 个项目</span>
                           </div>
-                          {group.note && <div className="group-note">{group.note}</div>}
+                          <div className="group-note-row">
+                            {group.note && <div className="group-note">{group.note}</div>}
+                            <button
+                              type="button"
+                              className="link-btn hint-edit-link"
+                              aria-label={`编辑分组提示 ${group.name}`}
+                              onClick={() => setHintModal({ open: true, target: { kind: 'group', group } })}
+                            >
+                              {group.note ? '编辑提示' : '添加提示'}
+                            </button>
+                          </div>
                         </div>
                         <div className="group-controls">
                           <Toggle checked={group.enabled} onChange={(v) => toggleGroup(group.id, v)} label={`启用分组 ${group.name}`} />
@@ -327,6 +348,11 @@ export function PricePage() {
                                       {addChildLabel}
                                     </Button>
                                     <IconButton
+                                      icon="note"
+                                      label={`编辑提示 ${item.name}`}
+                                      onClick={() => setHintModal({ open: true, target: { kind: 'item', item } })}
+                                    />
+                                    <IconButton
                                       icon="edit"
                                       label="编辑项目"
                                       onClick={() => setItemModal({ open: true, groupId: group.id, item, parent: null })}
@@ -382,6 +408,11 @@ export function PricePage() {
                                               onClick={() => moveItem(child.id, 1)}
                                             />
                                             <IconButton
+                                              icon="note"
+                                              label={`编辑提示 ${child.name}`}
+                                              onClick={() => setHintModal({ open: true, target: { kind: 'item', item: child } })}
+                                            />
+                                            <IconButton
                                               icon="edit"
                                               label="编辑项目"
                                               onClick={() => setItemModal({ open: true, groupId: group.id, item: child, parent: item })}
@@ -428,6 +459,11 @@ export function PricePage() {
           />
         </>
       )}
+      <HintFormModal
+        open={hintModal.open}
+        target={hintModal.target}
+        onClose={() => setHintModal({ open: false, target: null })}
+      />
     </>
   );
 }
