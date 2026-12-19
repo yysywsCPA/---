@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createFreeOrder } from './helpers';
+import { addManualMessage, createFreeOrder } from './helpers';
 
 async function expectNoHorizontalOverflow(page: Page, label: string) {
   const info = await page.evaluate(() => ({
@@ -29,6 +29,11 @@ test('mobile layout: Android phone viewport keeps every page usable without hori
   const navOverflow = await page.locator('.nav-list').evaluate((el) => getComputedStyle(el).overflowX);
   expect(['auto', 'scroll']).toContain(navOverflow);
   await expect(page.getByTestId('home-revenue')).toBeVisible();
+  // portrait touch targets and input sizing
+  const navItemHeight = await page.locator('.nav-item').first().evaluate((el) => el.getBoundingClientRect().height);
+  expect(navItemHeight).toBeGreaterThanOrEqual(40);
+  const topButtonHeight = await page.locator('.topbar-actions .btn').first().evaluate((el) => el.getBoundingClientRect().height);
+  expect(topButtonHeight).toBeGreaterThanOrEqual(42);
 
   // manual message modal fits the phone screen and manual entry works
   await page.locator('.topbar').getByRole('button', { name: '手动录入消息' }).click();
@@ -37,6 +42,7 @@ test('mobile layout: Android phone viewport keeps every page usable without hori
   const modalBox = (await modal.boundingBox())!;
   expect(modalBox.x).toBeGreaterThanOrEqual(0);
   expect(modalBox.x + modalBox.width).toBeLessThanOrEqual(390 + 1);
+  expect(await modal.locator('#msg-title').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
   await modal.locator('#msg-title').fill('手机端消息');
   await modal.locator('#msg-content').fill('在手机宽度下录入的消息');
   await modal.getByRole('button', { name: '保存消息' }).click();
@@ -49,14 +55,47 @@ test('mobile layout: Android phone viewport keeps every page usable without hori
   await expect(page.locator('.topbar-title')).toHaveText('消息聚合');
   await expect(page.locator('.msg-row')).toHaveCount(1);
   await expectNoHorizontalOverflow(page, 'messages');
+  // platform groups work in portrait: add a second platform message, then collapse/expand its group
+  await addManualMessage(page, { title: '手机端闲鱼消息', content: '来自闲鱼的消息', platformLabel: '闲鱼' });
+  await expect(page.locator('.msg-group')).toHaveCount(2);
+  const biliGroup = page.locator('.msg-group').nth(0);
+  const xianyuGroup = page.locator('.msg-group').nth(1);
+  await expect(biliGroup.locator('.msg-group-name')).toHaveText('B站');
+  await expect(xianyuGroup.locator('.msg-group-name')).toHaveText('闲鱼');
+  await expect(biliGroup.locator('.msg-row')).toHaveCount(1);
+  await expect(xianyuGroup.locator('.msg-row')).toHaveCount(1);
+  const groupHeadHeight = await biliGroup.locator('.msg-group-head').evaluate((el) => el.getBoundingClientRect().height);
+  expect(groupHeadHeight).toBeGreaterThanOrEqual(40);
+  await biliGroup.getByRole('button', { name: '收起平台分组 B站' }).click();
+  await expect(biliGroup.locator('.msg-row')).toHaveCount(0);
+  await expect(xianyuGroup.locator('.msg-row')).toHaveCount(1);
+  await expectNoHorizontalOverflow(page, 'messages grouped');
+  await biliGroup.getByRole('button', { name: '展开平台分组 B站' }).click();
+  await expect(biliGroup.locator('.msg-row')).toHaveCount(1);
 
   // price page
   await page.locator('.nav-item', { hasText: '价目表管理' }).click();
   await expect(page.locator('.topbar-title')).toHaveText('价目表管理');
   await expect(page.locator('.group-card').first()).toBeVisible();
   await expectNoHorizontalOverflow(page, 'price');
+  // game categories sit above projects in portrait
+  const priceLayout = await page.evaluate(() => {
+    const game = document.querySelector<HTMLElement>('.game-list-card')!.getBoundingClientRect();
+    const detail = document.querySelector<HTMLElement>('.price-detail')!.getBoundingClientRect();
+    return { gameBottom: game.bottom, detailTop: detail.top, gameX: game.x, detailX: detail.x, gameWidth: game.width, detailWidth: detail.width };
+  });
+  expect(priceLayout.gameBottom).toBeLessThanOrEqual(priceLayout.detailTop + 1);
+  expect(priceLayout.gameX).toBeCloseTo(priceLayout.detailX, 0);
+  expect(priceLayout.gameWidth).toBeCloseTo(priceLayout.detailWidth, 0);
+  // item / sub-item hints are hidden with edit buttons kept
+  await expect(page.locator('.price-item-desc')).toHaveCount(0);
+  const editHintBtn = page.locator('.price-item-row', { hasText: '普托' }).getByRole('button', { name: '编辑提示 普托' });
+  await expect(editHintBtn).toBeVisible();
+  expect((await editHintBtn.boundingBox())!.height).toBeGreaterThanOrEqual(34);
   await page.locator('.group-card', { hasText: '地图收集' }).locator('.price-item-row', { hasText: '四号谷地' }).getByRole('button', { name: '展开子项 四号谷地' }).click();
   await expect(page.locator('.price-item-row.child-row').first()).toBeVisible();
+  await expect(page.locator('.price-item-row.child-row').first().getByRole('button', { name: '编辑提示 枢纽区' })).toBeVisible();
+  await expect(page.locator('.price-item-desc')).toHaveCount(0);
   await expectNoHorizontalOverflow(page, 'price expanded');
 
   // orders page & order creation flow

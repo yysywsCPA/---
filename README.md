@@ -64,8 +64,8 @@ npm run dev
 
 ```powershell
 npm run typecheck   # TypeScript 严格类型检查
-npm test            # Vitest 单元测试（120 项）
-npm run test:e2e    # 构建后用 Playwright 跑真实 Chrome 端到端测试（35 项）
+npm test            # Vitest 单元测试（121 项）
+npm run test:e2e    # 构建后用 Playwright 跑真实 Chrome 端到端测试（37 项）
 ```
 
 E2E 默认使用本机已安装的 Chrome（`channel: 'chrome'`）。如需用 Playwright 自带 Chromium：
@@ -80,9 +80,9 @@ E2E 会自动在 `http://127.0.0.1:4180` 启动 `scripts/serve.mjs`（复用 `di
 
 ## 安卓版（手机使用）
 
-已封装为原生 WebView 安卓 App（包名 `com.gamebackend.personal`，应用名「游戏代肝个人后台」，最低 Android 10 / API 29，目标 API 35）。
+已封装为原生 WebView 安卓 App（包名 `com.gamebackend.personal`，应用名「游戏代肝个人后台」，版本 1.1.0，最低 Android 10 / API 29，目标 API 34，锁定竖屏）。
 
-- **安装包**：[release/game-backend-android-debug.apk](./release/game-backend-android-debug.apk)（约 0.18 MB，调试签名）。
+- **安装包**：[release/game-backend-android-debug.apk](./release/game-backend-android-debug.apk)（约 0.18 MB，调试签名；已包含价目表提示隐藏、游戏分类上移横向布局、消息平台分组、竖屏触摸与布局优化）。
 - **安装方式**：把 APK 传到手机（微信/数据线/网盘均可）→ 点击安装（首次需允许「安装未知来源应用」）；或连接开启 USB 调试的手机执行 `adb install -r release/game-backend-android-debug.apk`。
 - **手机端功能**：首页、消息聚合（手动录入 / 粘贴、平台管理、内嵌网页）、代肝订单（含组合项子项选择与实时计算）、价目表管理（含大区 / 任务 / 地图分类 / 可编辑提示）、数据备份（导出保存到手机 `下载/游戏代肝个人后台/`，导入通过系统文件选择器）、每日收入，以及**坚果云 WebDAV 云同步**（安卓端通过原生 `AndroidBridge.davRequest` 直连 WebDAV，设备名显示「手机端」）。
 - **说明**：自动读取通知的独立登录窗口依赖电脑本地 Node 服务（`npm start`），安卓端不提供该本地服务，请使用手动录入 / 粘贴或内嵌网页；同步配置与手机端本地数据保存在 App 的 WebView 存储中。

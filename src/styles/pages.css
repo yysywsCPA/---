@@ -2953,3 +2953,526 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ============ Android portrait optimization (highest priority mobile overrides) ============ */
+@media (max-width: 820px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  .app-shell {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .sidebar {
+    padding: 6px 8px 8px;
+    gap: 5px;
+    border-radius: 16px;
+  }
+
+  .brand {
+    padding: 2px;
+  }
+
+  .brand-logo {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+    border-radius: 9px;
+  }
+
+  .brand-name {
+    font-size: 14.5px;
+  }
+
+  .nav-item {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 13.5px;
+    border-radius: 12px;
+  }
+
+  .topbar {
+    padding: 8px 10px;
+    gap: 8px;
+    border-radius: 16px;
+  }
+
+  .topbar-title {
+    font-size: 18px;
+  }
+
+  .topbar-actions {
+    gap: 6px;
+  }
+
+  .topbar-actions .btn {
+    min-height: 42px;
+    font-size: 14px;
+  }
+
+  .save-indicator {
+    min-height: 30px;
+  }
+
+  .btn:not(.btn-sm) {
+    min-height: 44px;
+  }
+
+  .btn-sm {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+    border-radius: 11px;
+  }
+
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .textarea {
+    min-height: 88px;
+  }
+
+  .money-field,
+  .qty-field {
+    min-height: 40px;
+  }
+
+  .qty-btn {
+    width: 34px;
+    height: 36px;
+  }
+
+  .search-field {
+    min-height: 42px;
+  }
+
+  .segmented {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .segmented-item {
+    min-height: 34px;
+    padding: 6px 12px;
+  }
+
+  .chip {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .content {
+    gap: 10px;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .modal-overlay {
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .modal-card {
+    max-height: 90vh;
+    border-radius: 20px 20px 16px 16px;
+  }
+
+  .modal-footer .btn {
+    min-height: 44px;
+  }
+
+  .drawer {
+    height: 100dvh;
+  }
+
+  .toast-host {
+    top: calc(8px + env(safe-area-inset-top));
+  }
+
+  /* Home */
+  .home-page {
+    gap: 10px;
+  }
+
+  .home-page .home-section {
+    padding: 12px;
+  }
+
+  .home-page .section-head {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .home-page .home-platform-row {
+    padding: 7px 8px;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+
+  .platform-pill {
+    min-height: 36px;
+  }
+
+  .home-list-scroll {
+    max-height: 300px;
+  }
+
+  .home-msg-row,
+  .home-task-row {
+    padding: 9px;
+    gap: 6px;
+  }
+
+  .home-msg-actions .btn,
+  .home-task-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .home-task-amount {
+    font-size: 16px;
+  }
+
+  .home-page .revenue-card {
+    padding: 12px;
+  }
+
+  .home-page .revenue-metrics {
+    gap: 6px;
+  }
+
+  .home-page .revenue-metric {
+    padding: 8px 10px;
+  }
+
+  .home-page .revenue-metric-value {
+    font-size: 17px;
+  }
+
+  .home-page .revenue-chart {
+    min-height: 104px;
+  }
+
+  /* Price list: categories above projects; item rows stack cleanly */
+  .price-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .game-list-card {
+    position: static;
+    padding: 12px;
+  }
+
+  .game-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .game-item {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 9px 10px;
+    gap: 6px;
+  }
+
+  .game-item-select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .game-item-controls {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+
+  .price-game-head {
+    padding: 12px;
+  }
+
+  .group-head {
+    padding: 11px 12px;
+  }
+
+  .group-controls {
+    gap: 3px;
+  }
+
+  .group-controls .btn {
+    margin-left: 0;
+  }
+
+  .price-item-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 10px;
+  }
+
+  .price-item-row.child-row {
+    padding-left: 26px;
+  }
+
+  .price-item-main {
+    flex: 1 1 100%;
+  }
+
+  .price-item-price {
+    order: 2;
+    margin-left: 0;
+  }
+
+  .price-item-controls {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    gap: 3px;
+  }
+
+  .group-empty,
+  .price-child-empty {
+    padding-left: 12px;
+  }
+
+  /* Messages: grouped platform cards + stacked message actions */
+  .platform-bar {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .platform-bar-title {
+    font-size: 12.5px;
+  }
+
+  .platform-pills {
+    gap: 5px;
+  }
+
+  .notice-bar {
+    align-items: flex-start;
+    padding: 9px 10px;
+    gap: 7px;
+  }
+
+  .notice-bar .btn {
+    flex-shrink: 0;
+  }
+
+  .inbox-panel {
+    padding: 12px;
+  }
+
+  .filter-bar {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .msg-groups {
+    gap: 8px;
+  }
+
+  .msg-group-head {
+    min-height: 44px;
+    padding: 9px 10px;
+    gap: 6px;
+  }
+
+  .msg-group-name {
+    font-size: 14.5px;
+  }
+
+  .msg-group-list {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .msg-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 8px;
+    gap: 4px;
+  }
+
+  .msg-row-main {
+    flex: 1 1 100%;
+    padding: 2px 2px 4px;
+  }
+
+  .msg-title {
+    font-size: 14.5px;
+  }
+
+  .msg-row-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+
+  .msg-row-actions .icon-btn {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+  }
+
+  .web-panel {
+    height: 62vh;
+    min-height: 360px;
+    border-radius: 16px;
+  }
+
+  .web-toolbar {
+    padding: 7px 8px 7px 10px;
+  }
+
+  .web-url {
+    max-width: 110px;
+  }
+
+  /* Orders */
+  .orders-layout {
+    gap: 10px;
+  }
+
+  .order-game-nav {
+    padding: 10px;
+  }
+
+  .order-game-list {
+    gap: 5px;
+  }
+
+  .order-game-select {
+    min-width: 126px;
+    min-height: 48px;
+    padding: 8px 10px;
+  }
+
+  .filters-card {
+    padding: 10px;
+  }
+
+  .filter-field {
+    flex: 1 1 100%;
+  }
+
+  .order-row {
+    padding: 11px;
+    gap: 8px;
+  }
+
+  .order-customer {
+    font-size: 15.5px;
+  }
+
+  .order-actions {
+    gap: 5px;
+  }
+
+  .order-actions .btn {
+    flex: 1 1 auto;
+    min-height: 38px;
+  }
+
+  .order-item-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .order-items {
+    gap: 7px;
+  }
+
+  .form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .form-actions .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .picker-item {
+    padding: 8px 9px;
+  }
+
+  .picker-expand-btn {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+
+  .picker-item-price {
+    font-size: 13px;
+  }
+
+  .detail-items-card {
+    padding: 12px;
+  }
+
+  .detail-table th,
+  .detail-table td {
+    padding: 8px 7px;
+    font-size: 12.5px;
+  }
+
+  /* Backup & sync */
+  .sync-panel {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .sync-toggles {
+    width: 100%;
+    gap: 8px 14px;
+  }
+
+  .sync-form-grid {
+    gap: 10px;
+  }
+
+  .sync-actions {
+    gap: 6px;
+  }
+
+  .sync-actions .btn {
+    min-height: 44px;
+  }
+
+  .sync-help {
+    font-size: 12px;
+  }
+
+  .reminder-card {
+    padding: 12px;
+  }
+
+  .stat-grid {
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 10px 12px;
+  }
+
+  .backup-notes {
+    padding-left: 16px;
+  }
+}

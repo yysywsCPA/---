@@ -160,11 +160,11 @@ run(path.join(buildTools, 'aapt2.exe'), [
   '--min-sdk-version',
   '29',
   '--target-sdk-version',
-  String(Math.min(platform.api, 35)),
+  '34',
   '--version-code',
-  '1',
+  '2',
   '--version-name',
-  '1.0.0',
+  '1.1.0',
   '--auto-add-overlay',
 ]);
 
