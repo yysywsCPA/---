@@ -221,10 +221,9 @@ export function ItemFormModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item, defaultGroupId, parent]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const buildPayload = () => {
     const isBundle = !parent && bundle;
-    const payload = {
+    return {
       gameId,
       groupId: parent ? parent.groupId : groupId,
       parentId: parent ? parent.id : null,
@@ -240,13 +239,52 @@ export function ItemFormModal({
       note,
       enabled,
     };
+  };
+
+  const save = (): boolean => {
+    const payload = buildPayload();
     const res = item ? updateItem(item.id, payload) : addItem(payload);
+    if (!res.ok) {
+      setError(res.error);
+      return false;
+    }
+    toast.success(item ? '价目项目已更新' : '价目项目已新建');
+    return true;
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!save()) return;
+    onClose();
+  };
+
+  // 新建项目 / 子项后不关闭弹窗，重置输入继续创建下一个
+  const submitContinue = () => {
+    if (item) return;
+    const payload = buildPayload();
+    const res = addItem(payload);
     if (!res.ok) {
       setError(res.error);
       return;
     }
-    toast.success(item ? '价目项目已更新' : '价目项目已新建');
-    onClose();
+    const kindLabel = parent ? (parentGroup?.name.includes('地图') ? '子区域' : parentGroup?.name.includes('任务') ? '具体任务' : '子项') : '项目';
+    toast.success(`已保存${parent ? kindLabel : '价目项目'}「${name.trim()}」，可继续添加下一个`);
+    setName('');
+    setPrice(null);
+    setMinPrice(null);
+    setMaxPrice(null);
+    setDescription('');
+    setNote('');
+    if (!parent) {
+      setBundle(false);
+      setMapId('');
+    }
+    setPriceType('fixed');
+    setError(null);
+    setTimeout(() => {
+      const el = document.getElementById('item-name') as HTMLInputElement | null;
+      el?.focus();
+    }, 0);
   };
 
   return (
@@ -257,6 +295,11 @@ export function ItemFormModal({
       footer={
         <>
           <Button onClick={onClose}>取消</Button>
+          {!item && (
+            <Button data-testid="item-save-continue" onClick={submitContinue}>
+              保存并继续添加
+            </Button>
+          )}
           <Button variant="primary" type="submit" form="item-form">
             保存
           </Button>
