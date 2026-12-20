@@ -3565,3 +3565,34 @@
 
 /* 去掉消息功能后首页仅保留待完成任务：单列占满整行 */
 .home-page .home-grid.home-grid--single { grid-template-columns: minmax(0, 1fr); }
+
+/* ============ 订单明细：组合项子项折叠分组 ============ */
+.order-item-group { display: flex; flex-direction: column; gap: 8px; }
+.order-item-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 14px; }
+.order-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.order-group-toggle:hover .order-group-name { color: var(--accent-strong); }
+.order-group-name { font-size: 13px; }
+.order-group-sum { font-size: 13px; font-weight: 650; color: var(--accent-strong); font-variant-numeric: tabular-nums; }
+.order-item-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 2px solid rgba(53, 96, 240, 0.16);
+}
+@media (max-width: 760px) {
+  .order-item-group-body { margin-left: 6px; padding-left: 8px; }
+}

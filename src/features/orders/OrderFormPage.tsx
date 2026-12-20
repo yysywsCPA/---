@@ -14,6 +14,7 @@ import {
   TextArea,
   TextInput,
 } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import { computeAutoTotals } from '@/domain/orderCalc';
 import { validateOrderDraft } from '@/domain/orderCalc';
 import { sortBySort } from '@/domain/priceTree';
@@ -80,6 +81,7 @@ export function OrderFormPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const loadedId = useRef<string>('__init__');
 
   // Reset the form when switching between new/edit or target order changes.
@@ -137,6 +139,43 @@ export function OrderFormPage() {
       })
     : null;
   const addedIds = useMemo(() => new Set(form.items.map((it) => it.priceItemId).filter((x): x is string => !!x)), [form.items]);
+  // 已选项目按“组合项父项目”分组：有子项目的项目可折叠/展开（与安卓端一致的体验）
+  const itemDisplayGroups = useMemo(() => {
+    type DisplayGroup = {
+      type: 'group';
+      key: string;
+      parentId: string;
+      parentName: string;
+      children: Array<{ item: OrderItem; idx: number }>;
+    };
+    type DisplayEntry = { type: 'single'; key: string; item: OrderItem; idx: number } | DisplayGroup;
+    const catalogById = new Map(items.map((it) => [it.id, it]));
+    const entries: DisplayEntry[] = [];
+    const groupByParent = new Map<string, DisplayGroup>();
+    form.items.forEach((it, idx) => {
+      const catalogItem = it.priceItemId ? catalogById.get(it.priceItemId) : undefined;
+      const parentId = catalogItem?.parentId ?? null;
+      if (!parentId) {
+        entries.push({ type: 'single', key: it.id, item: it, idx });
+        return;
+      }
+      let group = groupByParent.get(parentId);
+      if (!group) {
+        const parent = catalogById.get(parentId);
+        group = {
+          type: 'group',
+          key: `group-${parentId}`,
+          parentId,
+          parentName: parent?.name ?? '组合项',
+          children: [],
+        };
+        groupByParent.set(parentId, group);
+        entries.push(group);
+      }
+      group.children.push({ item: it, idx });
+    });
+    return entries;
+  }, [form.items, items]);
 
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -436,9 +475,51 @@ export function OrderFormPage() {
               <span>小计</span>
               <span />
             </div>
-            {form.items.map((it, idx) => (
-              <OrderItemRow key={it.id} item={it} index={idx} onChange={(next) => replaceItem(idx, next)} onRemove={() => removeItem(idx)} />
-            ))}
+            {itemDisplayGroups.map((entry) =>
+              entry.type === 'single' ? (
+                <OrderItemRow
+                  key={entry.key}
+                  item={entry.item}
+                  index={entry.idx}
+                  onChange={(next) => replaceItem(entry.idx, next)}
+                  onRemove={() => removeItem(entry.idx)}
+                />
+              ) : (
+                <div key={entry.key} className="order-item-group" data-testid={`order-item-group-${entry.parentId}`}>
+                  <div className="order-item-group-head">
+                    <button
+                      type="button"
+                      className="order-group-toggle"
+                      aria-expanded={!collapsedGroups[entry.parentId]}
+                      aria-label={`${collapsedGroups[entry.parentId] ? '展开' : '收起'}子项 ${entry.parentName}`}
+                      onClick={() =>
+                        setCollapsedGroups((prev) => ({ ...prev, [entry.parentId]: !prev[entry.parentId] }))
+                      }
+                    >
+                      <Icon name={collapsedGroups[entry.parentId] ? 'chevronRight' : 'down'} size={15} />
+                      <span className="order-group-name">{entry.parentName}</span>
+                      <Badge tone="violet">组合项 · 已选 {entry.children.length} 项</Badge>
+                    </button>
+                    <span className="mono-num order-group-sum">
+                      {formatCents(entry.children.reduce((sum, c) => sum + c.item.subtotal, 0))}
+                    </span>
+                  </div>
+                  {!collapsedGroups[entry.parentId] && (
+                    <div className="order-item-group-body">
+                      {entry.children.map((child) => (
+                        <OrderItemRow
+                          key={child.item.id}
+                          item={child.item}
+                          index={child.idx}
+                          onChange={(next) => replaceItem(child.idx, next)}
+                          onRemove={() => removeItem(child.idx)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ),
+            )}
           </div>
         )}
         {submitted && form.items.length === 0 && <div className="field-error">请至少选择一个代肝项目</div>}
