@@ -363,6 +363,177 @@
     };
   }
 
+  /* ==================== 价目表数据（按游戏分类） ==================== */
+  function emptyPriceData() {
+    return { endfield: [], wuthering: [], starrail: [] };
+  }
+
+  function seedPriceData() {
+    return {
+      endfield: [
+        {
+          id: 'care',
+          title: '托管养护',
+          collapsed: true,
+          kind: '',
+          items: [
+            { id: 'putuo', name: '普托', meta: '按月 · 每日清体力', price: '68', unit: '月', unitDefault: '月', free: false },
+            { id: 'jingtu', name: '精托', meta: '按月 · 清体力 + 日常 + 周常', price: '128', unit: '月', unitDefault: '月', free: false },
+            { id: 'quantuo', name: '全托', meta: '按月 · 含活动与养成规划', price: '248', unit: '月', unitDefault: '月', free: false }
+          ]
+        },
+        {
+          id: 'map',
+          title: '地图收集',
+          collapsed: false,
+          kind: 'map',
+          parents: [
+            {
+              id: 'sihaogudi',
+              name: '四号谷地',
+              kindLabel: '大地图',
+              childLabel: '小地图',
+              childUnit: '张',
+              collapsed: false,
+              children: [
+                { id: 'map-mine', name: '四号谷地·主矿区', price: '40', unit: '张' },
+                { id: 'map-factory', name: '四号谷地·旧厂区', price: '30', unit: '张' },
+                { id: 'map-forest', name: '四号谷地·边缘林地', price: '20', unit: '张' }
+              ]
+            },
+            {
+              id: 'wuling',
+              name: '武陵',
+              kindLabel: '大地图',
+              childLabel: '小地图',
+              childUnit: '张',
+              collapsed: false,
+              children: [
+                { id: 'map-outer', name: '武陵·外城', price: '35', unit: '张' },
+                { id: 'map-inner', name: '武陵·内城', price: '25', unit: '张' }
+              ]
+            }
+          ]
+        },
+        {
+          id: 'task',
+          title: '任务',
+          collapsed: false,
+          kind: 'task',
+          parents: [
+            {
+              id: 'main',
+              name: '主线任务',
+              kindLabel: '任务类型',
+              childLabel: '具体任务',
+              childUnit: '个',
+              collapsed: false,
+              children: [
+                { id: 'task-main-1', name: '主线·第一章矿脉', price: '25', unit: '个' },
+                { id: 'task-main-2', name: '主线·第二章旧城', price: '35', unit: '个' }
+              ]
+            },
+            {
+              id: 'side',
+              name: '支线任务',
+              kindLabel: '任务类型',
+              childLabel: '具体任务',
+              childUnit: '个',
+              collapsed: false,
+              children: [
+                { id: 'task-side-1', name: '支线·失踪的向导', price: '15', unit: '个' },
+                { id: 'task-side-2', name: '支线·矿石样本采集', price: '10', unit: '个' }
+              ]
+            },
+            {
+              id: 'char',
+              name: '角色任务',
+              kindLabel: '任务类型',
+              childLabel: '具体任务',
+              childUnit: '个',
+              collapsed: false,
+              children: [
+                { id: 'task-char-1', name: '角色·阿达希尔', price: '35', unit: '个' },
+                { id: 'task-char-2', name: '角色·佩丽卡', price: '35', unit: '个' }
+              ]
+            }
+          ]
+        },
+        {
+          id: 'base',
+          title: '基建',
+          collapsed: true,
+          kind: '',
+          items: [
+            { id: 'blueprint', name: '基建毕业蓝图', meta: '按图 · 需据点升满', price: '', unit: '', unitDefault: '', free: true }
+          ]
+        }
+      ],
+      wuthering: [],
+      starrail: []
+    };
+  }
+
+  function normalizePriceData(raw) {
+    var out = emptyPriceData();
+    if (!raw || typeof raw !== 'object') return out;
+    GAMES.forEach(function (g) {
+      if (Array.isArray(raw[g.key])) out[g.key] = raw[g.key];
+    });
+    return out;
+  }
+
+  function getPriceData(store) {
+    var s = store || loadStore();
+    if (s.priceData && typeof s.priceData === 'object') return normalizePriceData(s.priceData);
+    var c = s.dataCleared || {};
+    if (c.price) return emptyPriceData();
+    return seedPriceData();
+  }
+
+  function writePriceData(store, data) {
+    store.priceData = normalizePriceData(data);
+    ensureCleared(store).price = false;
+  }
+
+  function priceDataCleared(store, priceData) {
+    var c = (store && store.dataCleared) || {};
+    var data = priceData || getPriceData(store);
+    var total = 0;
+    GAMES.forEach(function (g) { total += (data[g.key] || []).length; });
+    return !!c.price && total === 0;
+  }
+
+  function gameByKey(key) {
+    for (var i = 0; i < GAMES.length; i++) {
+      if (GAMES[i].key === key) return GAMES[i];
+    }
+    return GAMES[0];
+  }
+
+  function countGroupItems(group) {
+    var count = 0;
+    if (!group) return 0;
+    if (group.kind && Array.isArray(group.parents)) {
+      group.parents.forEach(function (p) {
+        count += 1 + (p.children ? p.children.length : 0);
+      });
+    } else if (Array.isArray(group.items)) {
+      count += group.items.length;
+    }
+    return count;
+  }
+
+  function priceStats(groups) {
+    var groupCount = 0;
+    var itemCount = 0;
+    (groups || []).forEach(function (g) {
+      groupCount++;
+      itemCount += countGroupItems(g);
+    });
+    return { groups: groupCount, items: itemCount };
+  }
+
   window.DaiganData = {
     STORE_KEY: STORE_KEY,
     GAMES: GAMES,
@@ -393,6 +564,14 @@
     formatDetailTime: formatDetailTime,
     formatClock: formatClock,
     orderTitle: orderTitle,
-    computeRevenue: computeRevenue
+    computeRevenue: computeRevenue,
+    emptyPriceData: emptyPriceData,
+    seedPriceData: seedPriceData,
+    getPriceData: getPriceData,
+    writePriceData: writePriceData,
+    priceDataCleared: priceDataCleared,
+    gameByKey: gameByKey,
+    countGroupItems: countGroupItems,
+    priceStats: priceStats
   };
 })();

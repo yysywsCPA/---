@@ -290,6 +290,60 @@ test('android mini: price list item and sub-item units are editable and persiste
   await expect(addedUnit).toHaveValue('张');
 });
 
+test('android mini: game categories stay switchable on orders and price pages even after data is cleared', async ({ page }) => {
+  // 清除订单后，订单页的游戏分类仍可切换
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-orders"]').click();
+  await page.locator('#confirm-ok').click();
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('.game-card.is-active')).toContainText('全部订单');
+  await expect(page.locator('.order-empty')).toHaveText('订单数据已清空，可在设置中重置恢复。');
+  await page.locator('.game-card', { hasText: '终末地' }).click();
+  await expect(page.locator('.game-card.is-active')).toContainText('终末地');
+  await expect(page.locator('.game-card', { hasText: '终末地' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.order-empty')).toBeVisible();
+  await page.locator('.game-card', { hasText: '鸣潮' }).click();
+  await expect(page.locator('.game-card.is-active')).toContainText('鸣潮');
+  await page.locator('.game-card', { hasText: '全部订单' }).click();
+  await expect(page.locator('.game-card.is-active')).toContainText('全部订单');
+  await expect(page.locator('.order-card')).toHaveCount(0);
+
+  // 价目表：默认即可点击切到后面的游戏分组（无数据时显示空态）
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.price-head h1')).toHaveText('终末地');
+  await expect(page.locator('.group')).toHaveCount(4);
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('4 组 · 20 项');
+  await page.locator('.game-card', { hasText: '鸣潮' }).click();
+  await expect(page.locator('.game-card.is-active')).toContainText('鸣潮');
+  await expect(page.locator('.price-head h1')).toHaveText('鸣潮');
+  await expect(page.locator('.group')).toHaveCount(0);
+  await expect(page.locator('.android-empty-card')).toContainText('该游戏还没有价目分组');
+  await expect(page.locator('.add-group')).toBeVisible();
+  await page.locator('.game-card', { hasText: '崩铁' }).click();
+  await expect(page.locator('.price-head h1')).toHaveText('崩铁');
+  await expect(page.locator('.group')).toHaveCount(0);
+  await page.locator('.game-card', { hasText: '终末地' }).click();
+  await expect(page.locator('.price-head h1')).toHaveText('终末地');
+  await expect(page.locator('.group')).toHaveCount(4);
+
+  // 清除价目表后，仍可切换游戏分组，且「新增分组」入口保留
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-price"]').click();
+  await page.locator('#confirm-ok').click();
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('0 组 · 0 项');
+  await expect(page.locator('.group')).toHaveCount(0);
+  await expect(page.locator('.android-empty-card')).toContainText('价目表数据已清空');
+  await expect(page.locator('.add-group')).toBeVisible();
+  await page.locator('.game-card', { hasText: '鸣潮' }).click();
+  await expect(page.locator('.game-card.is-active')).toContainText('鸣潮');
+  await expect(page.locator('.price-head h1')).toHaveText('鸣潮');
+  await expect(page.locator('.android-empty-card')).toBeVisible();
+  await page.locator('.game-card', { hasText: '终末地' }).click();
+  await expect(page.locator('.price-head h1')).toHaveText('终末地');
+  await expect(page.locator('.android-empty-card')).toContainText('价目表数据已清空');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');

@@ -26,7 +26,7 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     }
     expect(fs.existsSync(path.join(WWW, 'messages.html'))).toBe(false);
     expect(fs.existsSync(path.join(WWW, 'index.html'))).toBe(true);
-    for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android-data.js', 'android.js']) {
+    for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android-data.js', 'android-price.js', 'android.js']) {
       expect(fs.existsSync(path.join(WWW, asset)), asset).toBe(true);
     }
     // index.html is a copy of the home screen
@@ -43,7 +43,9 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
       expect(html, name).toContain('<link rel="stylesheet" href="android-extra.css">');
       expect(html, name).toContain('<script src="android.js"></script>');
       expect(html, name).toContain('<script src="android-data.js"></script>');
+      expect(html, name).toContain('<script src="android-price.js"></script>');
       expect(html.indexOf('src="android-data.js"'), name).toBeLessThan(html.indexOf('src="android.js"'));
+      expect(html.indexOf('src="android-price.js"'), name).toBeLessThan(html.indexOf('src="android.js"'));
       expect(html, name).toContain('class="mp-nav"');
     }
   });
@@ -105,15 +107,15 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
 
   it('makes price-list units editable and persists them (web source copied into assets/www)', () => {
     const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
-    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    const js = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
     expect(css).toContain('.unit-input');
     expect(css).toContain('.sub-unit-input');
-    expect(js).toContain('upgradePriceUnits');
-    expect(js).toContain('priceUnits');
+    expect(js).toContain('onUnitInput');
     expect(js).toContain('单位已更新');
     expect(js).toContain('sub-unit-input');
+    expect(js).toContain('sumChildren');
     // 源文件位于 android-mini/web，构建时原样复制
-    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android.js'), 'utf8')).toBe(js);
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-price.js'), 'utf8')).toBe(js);
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
   });
 
@@ -146,6 +148,21 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     const orders = readScreen('orders.html');
     // 订单页不再保留设计稿的静态内联脚本（旧计数逻辑），改由 android.js 数据渲染
     expect(orders).not.toMatch(/<script>[\s\S]*?<\/script>/);
+  });
+
+  it('renders the price list per game from price data so game categories stay switchable after clearing', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    for (const fn of ['seedPriceData', 'getPriceData', 'writePriceData', 'priceDataCleared', 'priceStats']) {
+      expect(dataJs, fn).toContain(fn);
+    }
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    expect(priceJs).toContain('DaiganPrice');
+    expect(priceJs).toContain('data-price-game');
+    expect(priceJs).toContain('该游戏还没有价目分组');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-price.js'), 'utf8')).toBe(priceJs);
+    const priceHtml = readScreen('price.html');
+    expect(priceHtml).toContain('<script src="android-price.js"></script>');
+    expect(priceHtml).not.toMatch(/<script>[\s\S]*?<\/script>/);
   });
 
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {

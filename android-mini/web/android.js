@@ -144,151 +144,17 @@
     var c = clearedState();
     var page = location.pathname.split('/').pop() || 'home.html';
 
-    if (c.price) {
-      if (page === 'price.html') {
-        Array.prototype.slice.call(document.querySelectorAll('.group')).forEach(function (g) { g.remove(); });
-        var add = document.querySelector('.add-group');
-        if (add) add.hidden = true;
-        var sub = document.querySelector('.price-head .sub');
-        if (sub) sub.textContent = '0 个分组 · 0 个项目';
-        var head = document.querySelector('.price-head');
-        if (head && head.parentNode) {
-          var card = document.createElement('div');
-          card.className = 'android-empty-card';
-          card.textContent = '价目表数据已清空，可在设置中重置恢复。';
-          head.parentNode.insertBefore(card, head.nextSibling);
-        }
-      } else if (page === 'order-new.html') {
-        var pkBody = document.getElementById('pk-body');
-        if (pkBody) pkBody.innerHTML = '<div class="pk-empty">价目表数据已清空，可在设置中重置恢复。</div>';
-      }
+    if (c.price && page === 'order-new.html') {
+      var pkBody = document.getElementById('pk-body');
+      if (pkBody) pkBody.innerHTML = '<div class="pk-empty">价目表数据已清空，可在设置中重置恢复。</div>';
     }
-  }
-
-  /* ==================== 价目表：单位可编辑 ==================== */
-  function textOf(root, selector) {
-    var el = root ? root.querySelector(selector) : null;
-    if (!el) return '';
-    return el.textContent.replace(/\s+/g, ' ').trim();
-  }
-
-  function parentNameOf(parentRow) {
-    var nameEl = parentRow ? parentRow.querySelector('.pi-name') : null;
-    if (!nameEl) return '';
-    var clone = nameEl.cloneNode(true);
-    Array.prototype.slice.call(clone.querySelectorAll('.kind-badge')).forEach(function (b) { b.remove(); });
-    return clone.textContent.replace(/\s+/g, ' ').trim();
-  }
-
-  function groupTitleOf(el) {
-    var group = el ? el.closest('.group') : null;
-    return textOf(group, '.group-title');
-  }
-
-  function indexAmong(list, el) {
-    for (var i = 0; i < list.length; i++) {
-      if (list[i] === el) return i;
-    }
-    return -1;
-  }
-
-  function normalUnitKey(itemEl) {
-    return 'normal|' + groupTitleOf(itemEl) + '|' + textOf(itemEl, '.pi-name');
-  }
-
-  function childUnitKey(subItemEl) {
-    var parentRow = null;
-    var list = subItemEl.closest('.sub-list');
-    if (list) parentRow = list.previousElementSibling;
-    var nameInput = subItemEl.querySelector('.sub-name');
-    var childName = nameInput ? nameInput.value.trim() : '';
-    return 'child|' + parentNameOf(parentRow) + '|' + childName;
-  }
-
-  function makeUnitInput(className, key, fallback, ariaLabel) {
-    var store = loadStore();
-    var units = store.priceUnits || {};
-    var current = typeof units[key] === 'string' && units[key] !== '' ? units[key] : fallback;
-    var wrap = document.createElement('span');
-    wrap.className = 'unit-edit';
-    var sep = document.createElement('span');
-    sep.className = className === 'unit-input' ? 'unit-sep' : 'sub-unit-sep';
-    sep.textContent = '/';
-    var input = document.createElement('input');
-    input.className = className;
-    input.type = 'text';
-    input.maxLength = 4;
-    input.value = current;
-    input.setAttribute('aria-label', ariaLabel);
-    input.setAttribute('data-default', fallback);
-    input.setAttribute('data-unit-key', key);
-    wrap.appendChild(sep);
-    wrap.appendChild(input);
-    return wrap;
-  }
-
-  function bindUnitInput(input) {
-    var sync = function (showFeedback) {
-      var key = input.getAttribute('data-unit-key');
-      var def = input.getAttribute('data-default') || '';
-      var val = input.value.replace(/\s+/g, '').slice(0, 4);
-      if (val === '') {
-        val = def;
-        input.value = val;
-      }
-      updateStore(function (store) {
-        if (!store.priceUnits) store.priceUnits = {};
-        store.priceUnits[key] = val;
-      });
-      if (showFeedback) showToast('单位已更新：/' + val);
-    };
-    input.addEventListener('input', function () { sync(false); });
-    input.addEventListener('change', function () { sync(true); });
-  }
-
-  function upgradeNormalUnits() {
-    var items = document.querySelectorAll('.price-item:not(.price-item--parent)');
-    Array.prototype.slice.call(items).forEach(function (item) {
-      var price = item.querySelector('.pi-price');
-      if (!price || price.querySelector('.unit-input')) return;
-      var unitSpan = price.querySelector('.unit');
-      if (!unitSpan) return;
-      var fallback = unitSpan.textContent.replace(/^\/\s*/, '').trim() || '月';
-      var key = normalUnitKey(item);
-      var name = textOf(item, '.pi-name');
-      var wrap = makeUnitInput('unit-input', key, fallback, name + ' 单位');
-      unitSpan.parentNode.replaceChild(wrap, unitSpan);
-      bindUnitInput(wrap.querySelector('.unit-input'));
-    });
-  }
-
-  function upgradeSubUnits() {
-    var subs = document.querySelectorAll('.sub-item');
-    Array.prototype.slice.call(subs).forEach(function (sub) {
-      if (sub.querySelector('.sub-unit-input')) return;
-      var unitSpan = sub.querySelector('.sub-unit');
-      if (!unitSpan) return;
-      var fallback = unitSpan.textContent.replace(/^\/\s*/, '').trim() || '张';
-      var key = childUnitKey(sub);
-      var nameInput = sub.querySelector('.sub-name');
-      var childName = nameInput ? nameInput.value.trim() : '';
-      var wrap = makeUnitInput('sub-unit-input', key, fallback, childName + ' 单位');
-      unitSpan.parentNode.replaceChild(wrap, unitSpan);
-      bindUnitInput(wrap.querySelector('.sub-unit-input'));
-    });
-  }
-
-  function upgradePriceUnits() {
-    if (!document.querySelector('.price-head')) return;
-    upgradeNormalUnits();
-    upgradeSubUnits();
   }
 
   applyDataState();
   wireSettingsEntry();
   applyAppearance();
   applyUsername();
-  upgradePriceUnits();
+  if (window.DaiganPrice) window.DaiganPrice.init();
   initHome();
   initOrders();
   applyTabBadge();
@@ -568,29 +434,4 @@
     });
   }
 
-  if (document.querySelector('.price-head') && !clearedState().price) {
-    // 新增子项后，设计稿脚本会插入带 /张、/个 的 span，这里自动升级为单位输入框
-    var observer = new MutationObserver(function (mutations) {
-      var need = false;
-      for (var i = 0; i < mutations.length && !need; i++) {
-        var m = mutations[i];
-        if (m.addedNodes && m.addedNodes.length) {
-          for (var j = 0; j < m.addedNodes.length; j++) {
-            var node = m.addedNodes[j];
-            if (node.nodeType !== 1) continue;
-            if (node.matches && (node.matches('.sub-item') || node.matches('.price-item')) ||
-                node.querySelector && node.querySelector('.sub-unit, .unit')) {
-              need = true;
-              break;
-            }
-          }
-        }
-      }
-      if (need) {
-        upgradeNormalUnits();
-        upgradeSubUnits();
-      }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
 })();

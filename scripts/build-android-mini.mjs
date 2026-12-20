@@ -153,13 +153,19 @@ function buildWww(destDir) {
     if (file === 'orders.html') {
       html = html.replace(/\s*<script>[\s\S]*?<\/script>\n?/, '\n');
     }
+    if (file === 'price.html') {
+      html = html.replace(/\s*<script>[\s\S]*?<\/script>\n?/, '\n');
+    }
     if (/messages\.html/.test(html)) fail(`${file} 仍引用了已移除的消息页面`);
     // 3) 追加安卓适配样式与脚本
     html = html.replace(
       /(<link rel="stylesheet" href="app\.css">)/,
       '$1\n  <link rel="stylesheet" href="android-extra.css">',
     );
-    html = html.replace(/<\/body>/, '  <script src="android-data.js"></script>\n  <script src="android.js"></script>\n</body>');
+    html = html.replace(
+      /<\/body>/,
+      '  <script src="android-data.js"></script>\n  <script src="android-price.js"></script>\n  <script src="android.js"></script>\n</body>',
+    );
     if (/<c-mp-/.test(html)) fail(`${file} 仍有未展开的自定义元素`);
     html = html.replace(/\s*<meta name="dsh-[^>]*>/g, '');
     fs.writeFileSync(path.join(destDir, file), html, 'utf8');
