@@ -23,6 +23,7 @@ import { nowIso } from '@/lib/date';
 import { parseReaderTime, type ReaderNotification } from '@/domain/localReader';
 import { APP_TITLE_MAX_LENGTH, DEFAULT_APP_TITLE } from '@/data/appInfo';
 import { addDaysIso, DEFAULT_HOSTING_DAYS, isHostingOrder, MAX_HOSTING_DAYS, startOfDayIso } from '@/domain/hosting';
+import { MAX_PROOF_IMAGES } from '@/lib/imageProof';
 
 export type SaveState = 'saved' | 'error';
 
@@ -227,6 +228,21 @@ export interface AppStore extends AppData {
   completeOrder: (id: ID) => void;
   reopenOrder: (id: ID) => void;
   deleteOrder: (id: ID) => void;
+  setOrderItemCompleted: (orderId: ID, itemId: ID, completed: boolean) => void;
+  addOrderItemProofImages: (
+    orderId: ID,
+    itemId: ID,
+    dataUrls: string[],
+  ) => { ok: true; count: number } | { ok: false; error: string };
+  removeOrderItemProofImage: (orderId: ID, itemId: ID, index: number) => void;
+  confirmHostingDay: (orderId: ID, date: string, dataUrls?: string[]) => { ok: true } | { ok: false; error: string };
+  removeHostingDayConfirmation: (orderId: ID, date: string) => void;
+  addHostingDayProofImages: (
+    orderId: ID,
+    date: string,
+    dataUrls: string[],
+  ) => { ok: true; count: number } | { ok: false; error: string };
+  removeHostingDayProofImage: (orderId: ID, date: string, index: number) => void;
 
   exportBackup: () => { ok: true; filename: string; text: string; file: BackupFile } | { ok: false; error: string };
   importBackupText: (text: string) => { ok: true } | { ok: false; error: string };
@@ -999,6 +1015,146 @@ export const useAppStore = create<AppStore>()((set, get) => {
     deleteOrder: (id) => {
       const state = get();
       commit({ orders: state.orders.filter((o) => o.id !== id) });
+    },
+
+    setOrderItemCompleted: (orderId, itemId, completed) => {
+      const state = get();
+      const now = nowIso();
+      let found = false;
+      const orders = state.orders.map((o) => {
+        if (o.id !== orderId) return o;
+        const items = o.items.map((it) => {
+          if (it.id !== itemId) return it;
+          found = true;
+          return {
+            ...it,
+            completed,
+            completedAt: completed ? now : null,
+            proofImages: it.proofImages ?? [],
+          };
+        });
+        return { ...o, items, updatedAt: now };
+      });
+      if (!found) return;
+      commit({ orders });
+    },
+
+    addOrderItemProofImages: (orderId, itemId, dataUrls) => {
+      const clean = (dataUrls || []).filter((u) => typeof u === 'string' && u.startsWith('data:image/'));
+      if (clean.length === 0) return { ok: false, error: '没有有效的图片凭证' };
+      const state = get();
+      const order = state.orders.find((o) => o.id === orderId);
+      const item = order?.items.find((it) => it.id === itemId);
+      if (!order || !item) return { ok: false, error: '订单项目不存在' };
+      const existing = item.proofImages ?? [];
+      if (existing.length + clean.length > MAX_PROOF_IMAGES) {
+        return { ok: false, error: `每个项目最多保存 ${MAX_PROOF_IMAGES} 张完成凭证` };
+      }
+      const nextImages = [...existing, ...clean];
+      const now = nowIso();
+      commit({
+        orders: state.orders.map((o) =>
+          o.id !== orderId
+            ? o
+            : {
+                ...o,
+                items: o.items.map((it) => (it.id === itemId ? { ...it, proofImages: nextImages } : it)),
+                updatedAt: now,
+              },
+        ),
+      });
+      return { ok: true, count: nextImages.length };
+    },
+
+    removeOrderItemProofImage: (orderId, itemId, index) => {
+      const state = get();
+      commit({
+        orders: state.orders.map((o) =>
+          o.id !== orderId
+            ? o
+            : {
+                ...o,
+                items: o.items.map((it) =>
+                  it.id === itemId
+                    ? { ...it, proofImages: (it.proofImages ?? []).filter((_, i) => i !== index) }
+                    : it,
+                ),
+                updatedAt: nowIso(),
+              },
+        ),
+      });
+    },
+
+    confirmHostingDay: (orderId, date, dataUrls = []) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: '日期格式无效' };
+      const clean = (dataUrls || []).filter((u) => typeof u === 'string' && u.startsWith('data:image/'));
+      if (clean.length > MAX_PROOF_IMAGES) return { ok: false, error: `每天最多保存 ${MAX_PROOF_IMAGES} 张完成凭证` };
+      const state = get();
+      const order = state.orders.find((o) => o.id === orderId);
+      if (!order) return { ok: false, error: '订单不存在' };
+      if (!isHostingOrder(order)) return { ok: false, error: '非托管订单不支持每日托管确认' };
+      const logs = order.hostingLogs ?? [];
+      if (logs.some((l) => l.date === date)) return { ok: false, error: '当天托管任务已确认完成' };
+      const nextLogs = [...logs, { date, confirmedAt: nowIso(), images: clean }].sort((a, b) => a.date.localeCompare(b.date));
+      commit({
+        orders: state.orders.map((o) => (o.id === orderId ? { ...o, hostingLogs: nextLogs, updatedAt: nowIso() } : o)),
+      });
+      return { ok: true };
+    },
+
+    removeHostingDayConfirmation: (orderId, date) => {
+      const state = get();
+      commit({
+        orders: state.orders.map((o) =>
+          o.id === orderId
+            ? { ...o, hostingLogs: (o.hostingLogs ?? []).filter((l) => l.date !== date), updatedAt: nowIso() }
+            : o,
+        ),
+      });
+    },
+
+    addHostingDayProofImages: (orderId, date, dataUrls) => {
+      const clean = (dataUrls || []).filter((u) => typeof u === 'string' && u.startsWith('data:image/'));
+      if (clean.length === 0) return { ok: false, error: '没有有效的图片凭证' };
+      const state = get();
+      const order = state.orders.find((o) => o.id === orderId);
+      if (!order) return { ok: false, error: '订单不存在' };
+      const logs = order.hostingLogs ?? [];
+      const log = logs.find((l) => l.date === date);
+      if (!log) return { ok: false, error: '请先确认当日托管完成' };
+      if (log.images.length + clean.length > MAX_PROOF_IMAGES) {
+        return { ok: false, error: `每天最多保存 ${MAX_PROOF_IMAGES} 张完成凭证` };
+      }
+      const nextImages = [...log.images, ...clean];
+      commit({
+        orders: state.orders.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                hostingLogs: logs.map((l) => (l.date === date ? { ...l, images: nextImages } : l)),
+                updatedAt: nowIso(),
+              }
+            : o,
+        ),
+      });
+      return { ok: true, count: nextImages.length };
+    },
+
+    removeHostingDayProofImage: (orderId, date, index) => {
+      const state = get();
+      commit({
+        orders: state.orders.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                hostingLogs: (o.hostingLogs ?? []).map((l) =>
+                  l.date === date ? { ...l, images: l.images.filter((_, i) => i !== index) } : l,
+                ),
+                updatedAt: nowIso(),
+              }
+            : o,
+        ),
+      });
     },
 
     // ---------- Backup ----------

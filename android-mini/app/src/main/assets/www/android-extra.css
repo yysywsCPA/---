@@ -537,3 +537,67 @@ html[data-theme="eye"] .hosting-progress-track { background: rgba(20, 30, 50, 0.
 /* 价目表子项：独立编辑按钮与更紧凑布局 */
 .sub-item .icon-btn { flex: none; width: 32px; height: 32px; padding: 0; }
 .sub-item .sub-name { flex: 1 1 auto; min-width: 0; }
+
+/* 订单详情：任务完成进度、完成凭证与每日托管确认 */
+.android-progress-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.android-progress-item {
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--color-line-subtle);
+  background: var(--color-surface-2);
+}
+.android-progress-item.is-done { border-color: rgba(90, 200, 140, 0.4); }
+.android-progress-row { display: flex; align-items: center; gap: 8px; }
+.progress-check {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  border: 1.5px solid var(--color-line);
+  background: var(--color-surface);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.progress-check.is-done { background: #2e9d6c; border-color: #2e9d6c; }
+.android-progress-name { font-size: 14px; font-weight: 650; color: var(--color-text); }
+.android-progress-meta { margin-top: 2px; font-size: 12px; color: var(--color-muted); line-height: 1.5; }
+.android-inline-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.hosting-today-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.hosting-today-title { font-size: 14px; font-weight: 650; color: var(--color-text); }
+.proof-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.proof-thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--color-line-subtle);
+  background: var(--color-surface);
+}
+.proof-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.proof-del {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: none;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.hosting-log-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.hosting-log-row {
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--color-line-subtle);
+  background: var(--color-surface-2);
+}

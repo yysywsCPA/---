@@ -254,6 +254,131 @@
     return order;
   }
 
+  /* ==================== 订单任务完成进度 / 完成凭证 / 每日托管确认 ==================== */
+  var MAX_PROOF_IMAGES = 4;
+
+  function ensureItemProgress(item) {
+    if (typeof item.completed !== 'boolean') item.completed = false;
+    if (typeof item.completedAt === 'undefined') item.completedAt = null;
+    if (!Array.isArray(item.proofImages)) item.proofImages = [];
+    return item;
+  }
+
+  function todayKey(nowDate) {
+    return dayKey(nowDate || new Date());
+  }
+
+  function cleanProofImages(images) {
+    return (images || []).filter(function (u) { return typeof u === 'string' && u.indexOf('data:image/') === 0; });
+  }
+
+  function setItemCompleted(store, orderId, index, completed) {
+    var list = getOrders(store);
+    var order = findOrder(list, orderId);
+    if (!order || !order.items || !order.items[index]) return null;
+    var item = ensureItemProgress(order.items[index]);
+    item.completed = !!completed;
+    item.completedAt = completed ? new Date().toISOString() : null;
+    writeOrders(store, list);
+    return order;
+  }
+
+  function addItemProofImages(store, orderId, index, images) {
+    var clean = cleanProofImages(images);
+    if (!clean.length) return { ok: false, error: '没有有效的图片凭证' };
+    var list = getOrders(store);
+    var order = findOrder(list, orderId);
+    if (!order || !order.items || !order.items[index]) return { ok: false, error: '订单项目不存在' };
+    var item = ensureItemProgress(order.items[index]);
+    if (item.proofImages.length + clean.length > MAX_PROOF_IMAGES) {
+      return { ok: false, error: '每个项目最多保存 ' + MAX_PROOF_IMAGES + ' 张完成凭证' };
+    }
+    item.proofImages = item.proofImages.concat(clean);
+    writeOrders(store, list);
+    return { ok: true, count: item.proofImages.length };
+  }
+
+  function removeItemProofImage(store, orderId, index, imgIndex) {
+    var list = getOrders(store);
+    var order = findOrder(list, orderId);
+    if (!order || !order.items || !order.items[index]) return false;
+    var item = ensureItemProgress(order.items[index]);
+    item.proofImages = item.proofImages.filter(function (_, i) { return i !== imgIndex; });
+    writeOrders(store, list);
+    return true;
+  }
+
+  function getHostingLogs(order) {
+    if (!Array.isArray(order.hostingLogs)) order.hostingLogs = [];
+    return order.hostingLogs;
+  }
+
+  function confirmHostingDay(store, orderId, date, images) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return { ok: false, error: '日期格式无效' };
+    var clean = cleanProofImages(images);
+    if (clean.length > MAX_PROOF_IMAGES) return { ok: false, error: '每天最多保存 ' + MAX_PROOF_IMAGES + ' 张完成凭证' };
+    var list = getOrders(store);
+    var order = findOrder(list, orderId);
+    if (!order) return { ok: false, error: '订单不存在' };
+    if (!isHostingOrder(order)) return { ok: false, error: '非托管订单不支持每日托管确认' };
+    var logs = getHostingLogs(order);
+    for (var i = 0; i < logs.length; i++) {
+      if (logs[i].date === date) return { ok: false, error: '当天托管任务已确认完成' };
+    }
+    logs.push({ date: date, confirmedAt: new Date().toISOString(), images: clean });
+    logs.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    writeOrders(store, list);
+    return { ok: true };
+  }
+
+  function removeHostingDayConfirmation(store, orderId, date) {
+    var list = getOrders(store);
+    var order = findOrder(list, orderId);
+    if (!order) return false;
+    var logs = getHostingLogs(order);
+    var next = logs.filter(function (l) { return l.date !== date; });
+    if (next.length === logs.length) return false;
+    order.hostingLogs = next;
+    writeOrders(store, list);
+    return true;
+  }
+
+  function addHostingDayProofImages(store, orderId, date, images) {
+    var clean = cleanProofImages(images);
+    if (!clean.length) return { ok: false, error: '没有有效的图片凭证' };
+    var list = getOrders(store);
+    var order = findOrder(list, orderId);
+    if (!order) return { ok: false, error: '订单不存在' };
+    var logs = getHostingLogs(order);
+    var log = null;
+    for (var i = 0; i < logs.length; i++) {
+      if (logs[i].date === date) { log = logs[i]; break; }
+    }
+    if (!log) return { ok: false, error: '请先确认当日托管完成' };
+    if (!Array.isArray(log.images)) log.images = [];
+    if (log.images.length + clean.length > MAX_PROOF_IMAGES) {
+      return { ok: false, error: '每天最多保存 ' + MAX_PROOF_IMAGES + ' 张完成凭证' };
+    }
+    log.images = log.images.concat(clean);
+    writeOrders(store, list);
+    return { ok: true, count: log.images.length };
+  }
+
+  function removeHostingDayProofImage(store, orderId, date, imgIndex) {
+    var list = getOrders(store);
+    var order = findOrder(list, orderId);
+    if (!order) return false;
+    var logs = getHostingLogs(order);
+    var log = null;
+    for (var i = 0; i < logs.length; i++) {
+      if (logs[i].date === date) { log = logs[i]; break; }
+    }
+    if (!log || !Array.isArray(log.images)) return false;
+    log.images = log.images.filter(function (_, i) { return i !== imgIndex; });
+    writeOrders(store, list);
+    return true;
+  }
+
   /* ==================== 订单统计与时间显示 ==================== */
   function orderStats(orders, nowDate) {
     var now = nowDate || new Date();
@@ -685,6 +810,15 @@
     completeOrder: completeOrder,
     deleteOrder: deleteOrder,
     addOrder: addOrder,
+    MAX_PROOF_IMAGES: MAX_PROOF_IMAGES,
+    todayKey: todayKey,
+    setItemCompleted: setItemCompleted,
+    addItemProofImages: addItemProofImages,
+    removeItemProofImage: removeItemProofImage,
+    confirmHostingDay: confirmHostingDay,
+    removeHostingDayConfirmation: removeHostingDayConfirmation,
+    addHostingDayProofImages: addHostingDayProofImages,
+    removeHostingDayProofImage: removeHostingDayProofImage,
     orderStats: orderStats,
     gameCounts: gameCounts,
     formatOrderTime: formatOrderTime,

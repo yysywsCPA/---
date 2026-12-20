@@ -610,13 +610,30 @@
           qty: qty,
           unit: String(it.unit || ''),
           unitPrice: unitPrice,
-          amount: amount
+          amount: amount,
+          completed: it.completed === true,
+          completedAt: isValidIsoDate(it.completedAt) ? it.completedAt : null,
+          proofImages: Array.isArray(it.proofImages)
+            ? it.proofImages.filter(function (u) { return typeof u === 'string'; })
+            : []
         };
       });
       var hostingDays = typeof o.hostingDays === 'number' && isFinite(o.hostingDays) && o.hostingDays >= 1 ? Math.round(o.hostingDays) : null;
       var startAt = isValidIsoDate(o.hostingStartAt) ? o.hostingStartAt : null;
       var endAt = isValidIsoDate(o.hostingEndAt) ? o.hostingEndAt : null;
       var hasHosting = !!hostingDays && !!startAt && !!endAt;
+      var hostingLogs = (Array.isArray(o.hostingLogs) ? o.hostingLogs : [])
+        .filter(function (log) { return log && typeof log.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(log.date); })
+        .map(function (log) {
+          var entry = {
+            date: String(log.date),
+            confirmedAt: isValidIsoDate(log.confirmedAt) ? log.confirmedAt : orderedAt,
+            images: Array.isArray(log.images) ? log.images.filter(function (u) { return typeof u === 'string'; }) : []
+          };
+          if (typeof log.note === 'string' && log.note) entry.note = log.note;
+          return entry;
+        })
+        .sort(function (a, b) { return a.date.localeCompare(b.date); });
       return {
         id: 'pc-' + (o.id || oi),
         customer: customer,
@@ -637,7 +654,8 @@
         hostingStartAt: hasHosting ? startAt : null,
         hostingEndAt: hasHosting ? endAt : null,
         account: String(o.account || ''),
-        password: String(o.password || '')
+        password: String(o.password || ''),
+        hostingLogs: hostingLogs
       };
     });
 

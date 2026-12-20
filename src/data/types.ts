@@ -112,6 +112,20 @@ export interface OrderItem {
   subtotal: Cents;
   subtotalOverridden: boolean;
   note: string;
+  /** 完成进度确认：每个项目/子项可单独确认完成并保存凭证图片 */
+  completed?: boolean;
+  completedAt?: ISODate | null;
+  proofImages?: string[];
+}
+
+/** 托管类订单的每日完成确认记录 */
+export interface HostingDailyLog {
+  /** 本地日期 YYYY-MM-DD */
+  date: string;
+  confirmedAt: ISODate;
+  /** 完成凭证图片（压缩后的 data URL） */
+  images: string[];
+  note?: string;
 }
 
 export type OrderStatus = 'pending' | 'done';
@@ -138,6 +152,8 @@ export interface Order {
   /** 客户游戏账号与密码（方便完成订单；仅保存在本机并随备份导出） */
   account?: string;
   password?: string;
+  /** 托管类订单的每日完成确认记录 */
+  hostingLogs?: HostingDailyLog[];
   createdAt: ISODate;
   updatedAt: ISODate;
 }

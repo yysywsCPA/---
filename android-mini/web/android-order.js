@@ -39,6 +39,58 @@
     return Math.round(yuan * 100);
   }
 
+  /* ==================== 完成凭证图片：压缩为 data URL ==================== */
+  function compressProofFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || (file.type && file.type.indexOf('image/') !== 0)) {
+        reject(new Error('仅支持图片文件：' + ((file && file.name) || '')));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var max = 1200;
+            var w = img.naturalWidth || img.width || 1;
+            var h = img.naturalHeight || img.height || 1;
+            if (Math.max(w, h) > max) {
+              var scale = max / Math.max(w, h);
+              w = Math.max(1, Math.round(w * scale));
+              h = Math.max(1, Math.round(h * scale));
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            var url = canvas.toDataURL('image/jpeg', 0.78);
+            resolve(url && url.indexOf('data:image/') === 0 ? url : String(reader.result || ''));
+          } catch (e) {
+            reject(new Error('图片处理失败'));
+          }
+        };
+        img.onerror = function () { reject(new Error('图片解析失败')); };
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = function () { reject(new Error('读取图片失败')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function compressProofFiles(files) {
+    var out = [];
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        return compressProofFile(file).then(function (url) { out.push(url); });
+      });
+    });
+    return chain.then(function () { return out; });
+  }
+
   /* ==================== 新建订单 ==================== */
   var newView = null;
 
@@ -470,7 +522,17 @@
       var qty = selected[id] || 0;
       if (!leaf || qty <= 0) return;
       var unitPrice = toCents(leaf.price);
-      items.push({ name: leaf.name, groupName: leaf.groupTitle || '', qty: qty, unit: leaf.unit, unitPrice: unitPrice, amount: unitPrice * qty });
+      items.push({
+        name: leaf.name,
+        groupName: leaf.groupTitle || '',
+        qty: qty,
+        unit: leaf.unit,
+        unitPrice: unitPrice,
+        amount: unitPrice * qty,
+        completed: false,
+        completedAt: null,
+        proofImages: []
+      });
     });
     (newView.customItems || []).forEach(function (it) {
       items.push({
@@ -479,7 +541,10 @@
         qty: Number(it.qty) > 0 ? Number(it.qty) : 1,
         unit: it.unit || '',
         unitPrice: Math.max(0, Math.round(Number(it.unitPrice) || 0)),
-        amount: Math.max(0, Math.round(Number(it.amount) || 0))
+        amount: Math.max(0, Math.round(Number(it.amount) || 0)),
+        completed: false,
+        completedAt: null,
+        proofImages: []
       });
     });
     if (!items.length) {
@@ -548,6 +613,28 @@
       Object.keys(prev).forEach(function (k) { updated[k] = prev[k]; });
       Object.keys(fields).forEach(function (k) { updated[k] = fields[k]; });
       updated.avatar = customer.charAt(0).toUpperCase();
+      // 编辑已有订单时按项目名称/分组保留原有的完成进度与凭证图片
+      var prevItems = Array.isArray(prev.items) ? prev.items : [];
+      var used = {};
+      updated.items = items.map(function (newIt) {
+        var match = -1;
+        prevItems.forEach(function (oi, i) {
+          if (match < 0 && !used[i] && oi.name === newIt.name && (oi.groupName || '') === (newIt.groupName || '')) match = i;
+        });
+        if (match < 0) {
+          prevItems.forEach(function (oi, i) {
+            if (match < 0 && !used[i] && oi.name === newIt.name) match = i;
+          });
+        }
+        if (match < 0) return newIt;
+        used[match] = true;
+        var old = prevItems[match];
+        return Object.assign({}, newIt, {
+          completed: !!old.completed,
+          completedAt: old.completedAt || null,
+          proofImages: Array.isArray(old.proofImages) ? old.proofImages.slice() : []
+        });
+      });
       newView.saved = true;
       D.updateStore(function (store) {
         var list = D.getOrders(store);
@@ -585,7 +672,8 @@
       password: fields.password,
       hostingDays: fields.hostingDays,
       hostingStartAt: fields.hostingStartAt,
-      hostingEndAt: fields.hostingEndAt
+      hostingEndAt: fields.hostingEndAt,
+      hostingLogs: []
     };
     newView.saved = true;
     D.updateStore(function (store) {
@@ -887,6 +975,89 @@
         '<div class="hint-box">账号密码仅保存在本机，请勿在公共设备上展示。</div>' +
         '</section>';
     }
+    var orderItems = Array.isArray(order.items) ? order.items : [];
+    var doneCount = 0;
+    orderItems.forEach(function (it) { if (it.completed) doneCount++; });
+    var itemPercent = orderItems.length ? Math.round((doneCount / orderItems.length) * 100) : 0;
+    var progressRows = orderItems.map(function (it, idx) {
+      var imgs = Array.isArray(it.proofImages) ? it.proofImages : [];
+      var row =
+        '<div class="android-progress-item' + (it.completed ? ' is-done' : '') + '" data-testid="progress-item-' + idx + '">' +
+        '<div class="android-progress-row">' +
+        '<button class="progress-check' + (it.completed ? ' is-done' : '') + '" type="button" role="checkbox" aria-checked="' + (it.completed ? 'true' : 'false') + '" aria-label="确认完成 ' + esc(it.name) + '" data-toggle-item data-index="' + idx + '">' +
+        (it.completed ? ICONS.check : '') +
+        '</button>' +
+        '<div class="grow">' +
+        '<div class="android-progress-name">' + esc(it.name) + '</div>' +
+        '<div class="android-progress-meta">' + esc(it.groupName || '项目') + ' · ' +
+        (it.completed
+          ? '已完成' + (it.completedAt ? ' · ' + esc(D.formatDetailTime(it.completedAt)) : '')
+          : '待确认') +
+        '</div></div>' +
+        '<button class="cred-copy" type="button" data-add-proof="item" data-index="' + idx + '" aria-label="添加凭证 ' + esc(it.name) + '">凭证</button>' +
+        '</div>';
+      if (imgs.length) {
+        row += '<div class="proof-list">' + imgs.map(function (src, i) {
+          return '<div class="proof-thumb"><img src="' + src + '" alt="' + esc(it.name) + ' 完成凭证 ' + (i + 1) + '">' +
+            '<button type="button" class="proof-del" data-remove-proof="item" data-index="' + idx + '" data-img-index="' + i + '" aria-label="删除凭证 ' + esc(it.name) + ' ' + (i + 1) + '">×</button></div>';
+        }).join('') + '</div>';
+      }
+      row += '</div>';
+      return row;
+    }).join('');
+    var progressHtml =
+      '<section class="card detail-card android-progress" data-testid="order-progress">' +
+      '<div class="card-label android-host-label"><span>任务完成进度</span><span class="tag ' + (orderItems.length && doneCount === orderItems.length ? 'tag--done' : 'tag--muted') + '">已完成 ' + doneCount + ' / ' + orderItems.length + ' 项</span></div>' +
+      '<div class="hosting-progress-line"><span class="hosting-progress-day">已完成 ' + doneCount + ' / ' + orderItems.length + ' 项</span><span class="android-host-remaining">' + itemPercent + '%</span></div>' +
+      '<div class="hosting-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + itemPercent + '" aria-label="任务完成进度"><div class="hosting-progress-fill" style="width:' + itemPercent + '%"></div></div>' +
+      '<div class="android-progress-list">' + (progressRows || '<div class="android-progress-meta">订单没有可确认的项目</div>') + '</div>' +
+      '<div class="hint-box">每完成一个项目/子项即可单独确认，并可导入图片作为完成凭证（每个项目最多 ' + D.MAX_PROOF_IMAGES + ' 张）。</div>' +
+      '</section>';
+    var dailyHtml = '';
+    if (hp) {
+      var logs = Array.isArray(order.hostingLogs) ? order.hostingLogs : [];
+      var today = D.todayKey ? D.todayKey() : D.dateInputFromDate(new Date());
+      var todayLog = null;
+      logs.forEach(function (l) { if (l.date === today) todayLog = l; });
+      var historyLogs = logs.filter(function (l) { return l.date !== today; }).slice().sort(function (a, b) {
+        return String(b.date).localeCompare(String(a.date));
+      });
+      dailyHtml =
+        '<section class="card detail-card android-hosting-daily" data-testid="hosting-daily">' +
+        '<div class="card-label android-host-label"><span>每日托管确认</span><span class="tag ' + (todayLog ? 'tag--done' : 'tag--lime') + '">已确认 ' + logs.length + ' 天</span></div>' +
+        '<div class="hosting-today-row" data-testid="hosting-today">' +
+        '<div class="grow"><div class="hosting-today-title">今日托管（' + esc(today) + '）</div>' +
+        '<div class="android-progress-meta">' + (todayLog ? '已确认完成 · ' + esc(D.formatDetailTime(todayLog.confirmedAt)) : '完成今天的托管任务后点击右侧按钮确认') + '</div></div>' +
+        (todayLog
+          ? '<div class="android-inline-actions"><button class="cred-copy" type="button" data-add-proof="hosting" data-date="' + esc(today) + '" aria-label="添加今日托管凭证">添加凭证</button>' +
+            '<button class="cred-copy" type="button" data-hosting-unconfirm="' + esc(today) + '" aria-label="取消今日托管确认">取消确认</button></div>'
+          : '<button class="btn btn--primary" type="button" data-hosting-confirm="' + esc(today) + '">确认今日托管完成</button>') +
+        '</div>';
+      if (todayLog && todayLog.images && todayLog.images.length) {
+        dailyHtml += '<div class="proof-list">' + todayLog.images.map(function (src, i) {
+          return '<div class="proof-thumb"><img src="' + src + '" alt="今日托管凭证 ' + (i + 1) + '">' +
+            '<button type="button" class="proof-del" data-remove-proof="hosting" data-date="' + esc(today) + '" data-img-index="' + i + '" aria-label="删除托管凭证 ' + (i + 1) + '">×</button></div>';
+        }).join('') + '</div>';
+      }
+      if (historyLogs.length) {
+        dailyHtml += '<div class="hosting-log-list" data-testid="hosting-log-list">' + historyLogs.map(function (log) {
+          var imgs = Array.isArray(log.images) ? log.images : [];
+          var row = '<div class="hosting-log-row" data-testid="hosting-log-' + esc(log.date) + '">' +
+            '<div class="row row-wrap"><span class="tag tag--done">' + esc(log.date) + '</span>' +
+            '<span class="android-progress-meta">已确认 ' + esc(D.formatDetailTime(log.confirmedAt)) + ' · ' + imgs.length + ' 张凭证</span></div>' +
+            '<div class="android-inline-actions"><button class="cred-copy" type="button" data-add-proof="hosting" data-date="' + esc(log.date) + '" aria-label="添加 ' + esc(log.date) + ' 托管凭证">凭证</button>' +
+            '<button class="cred-copy" type="button" data-hosting-unconfirm="' + esc(log.date) + '" aria-label="取消 ' + esc(log.date) + ' 托管确认">取消确认</button></div>';
+          if (imgs.length) {
+            row += '<div class="proof-list">' + imgs.map(function (src, i) {
+              return '<div class="proof-thumb"><img src="' + src + '" alt="' + esc(log.date) + ' 托管凭证 ' + (i + 1) + '">' +
+                '<button type="button" class="proof-del" data-remove-proof="hosting" data-date="' + esc(log.date) + '" data-img-index="' + i + '" aria-label="删除 ' + esc(log.date) + ' 托管凭证 ' + (i + 1) + '">×</button></div>';
+            }).join('') + '</div>';
+          }
+          return row + '</div>';
+        }).join('') + '</div>';
+      }
+      dailyHtml += '<div class="hint-box">托管类订单每天完成后确认一次，并可为每天上传图片作为完成证明。</div></section>';
+    }
     var wrap = document.querySelector('.wrap');
     var itemsHtml = (order.items || []).map(function (it) {
       var unit = it.unit || '';
@@ -911,6 +1082,8 @@
         '<span id="od-done-meta">' + (done && order.completedAt ? ' · 完成于 ' + esc(D.formatClock(order.completedAt)) : '') + '</span></div>' +
         '</section>' +
         hostingHtml +
+        dailyHtml +
+        progressHtml +
         credHtml +
         '<section class="card detail-card" aria-label="订单明细">' +
         '<div class="card-label">订单明细</div>' + itemsHtml +
@@ -971,11 +1144,122 @@
     }
     renderDetail(order);
 
+    var proofInput = document.getElementById('proof-input');
+    if (!proofInput) {
+      proofInput = document.createElement('input');
+      proofInput.type = 'file';
+      proofInput.id = 'proof-input';
+      proofInput.accept = 'image/*';
+      proofInput.multiple = true;
+      proofInput.hidden = true;
+      proofInput.setAttribute('aria-label', '选择完成凭证图片');
+      document.body.appendChild(proofInput);
+    }
+    var proofTarget = null;
+    var refreshDetail = function () {
+      if (!detailOrder) return;
+      var next = D.findOrder(D.getOrders(D.loadStore()), detailOrder.id);
+      if (next) {
+        detailOrder = next;
+        renderDetail(next);
+      }
+    };
+    proofInput.addEventListener('change', function () {
+      // 先取出文件再清空 input，避免 FileList 被同步清空
+      var files = Array.prototype.slice.call(proofInput.files || []);
+      proofInput.value = '';
+      var target = proofTarget;
+      proofTarget = null;
+      if (!target || !files.length || !detailOrder) return;
+      compressProofFiles(files).then(function (images) {
+        if (!detailOrder) return;
+        var res = null;
+        D.updateStore(function (store) {
+          if (target.kind === 'item') res = D.addItemProofImages(store, detailOrder.id, target.index, images);
+          else if (target.kind === 'hosting') res = D.addHostingDayProofImages(store, detailOrder.id, target.date, images);
+        });
+        if (res && res.ok) showToast('已添加 ' + images.length + ' 张完成凭证', 1700);
+        else showToast((res && res.error) || '添加凭证失败', 1800);
+        refreshDetail();
+      }).catch(function (e) {
+        showToast(String((e && e.message) || '读取图片失败'), 1800);
+      });
+    });
+
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
       if (t.closest('#edit-order-btn')) {
         if (detailOrder) location.href = 'order-new.html?id=' + encodeURIComponent(detailOrder.id);
+        return;
+      }
+      var toggleItemBtn = t.closest('[data-toggle-item]');
+      if (toggleItemBtn) {
+        if (!detailOrder) return;
+        var toggleIdx = parseInt(toggleItemBtn.getAttribute('data-index'), 10);
+        var targetItem = detailOrder.items && detailOrder.items[toggleIdx];
+        if (!targetItem) return;
+        var nextCompleted = !targetItem.completed;
+        D.updateStore(function (store) {
+          D.setItemCompleted(store, detailOrder.id, toggleIdx, nextCompleted);
+        });
+        refreshDetail();
+        showToast(nextCompleted ? '已确认完成「' + targetItem.name + '」' : '已取消完成「' + targetItem.name + '」', 1700);
+        return;
+      }
+      var addProofBtn = t.closest('[data-add-proof]');
+      if (addProofBtn) {
+        if (!detailOrder) return;
+        var proofKind = addProofBtn.getAttribute('data-add-proof');
+        if (proofKind === 'item') {
+          proofTarget = { kind: 'item', index: parseInt(addProofBtn.getAttribute('data-index'), 10) };
+        } else {
+          proofTarget = { kind: 'hosting', date: addProofBtn.getAttribute('data-date') || '' };
+        }
+        proofInput.click();
+        return;
+      }
+      var removeProofBtn = t.closest('[data-remove-proof]');
+      if (removeProofBtn) {
+        if (!detailOrder) return;
+        var removeKind = removeProofBtn.getAttribute('data-remove-proof');
+        var imgIdx = parseInt(removeProofBtn.getAttribute('data-img-index'), 10);
+        D.updateStore(function (store) {
+          if (removeKind === 'item') {
+            D.removeItemProofImage(store, detailOrder.id, parseInt(removeProofBtn.getAttribute('data-index'), 10), imgIdx);
+          } else {
+            D.removeHostingDayProofImage(store, detailOrder.id, removeProofBtn.getAttribute('data-date') || '', imgIdx);
+          }
+        });
+        refreshDetail();
+        showToast('已删除凭证', 1600);
+        return;
+      }
+      var hostingConfirmBtn = t.closest('[data-hosting-confirm]');
+      if (hostingConfirmBtn) {
+        if (!detailOrder) return;
+        var confirmDate = hostingConfirmBtn.getAttribute('data-hosting-confirm');
+        var confirmRes = null;
+        D.updateStore(function (store) {
+          confirmRes = D.confirmHostingDay(store, detailOrder.id, confirmDate);
+        });
+        if (confirmRes && confirmRes.ok) {
+          refreshDetail();
+          showToast('今日托管已完成确认', 1700);
+        } else {
+          showToast((confirmRes && confirmRes.error) || '确认失败', 1800);
+        }
+        return;
+      }
+      var hostingUnconfirmBtn = t.closest('[data-hosting-unconfirm]');
+      if (hostingUnconfirmBtn) {
+        if (!detailOrder) return;
+        var unconfirmDate = hostingUnconfirmBtn.getAttribute('data-hosting-unconfirm');
+        D.updateStore(function (store) {
+          D.removeHostingDayConfirmation(store, detailOrder.id, unconfirmDate);
+        });
+        refreshDetail();
+        showToast('已取消 ' + unconfirmDate + ' 的托管确认', 1700);
         return;
       }
       if (t.closest('[data-toggle-password]')) {

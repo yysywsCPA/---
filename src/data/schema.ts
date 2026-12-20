@@ -104,6 +104,16 @@ export const orderItemSchema = z.object({
   subtotal: centsSchema,
   subtotalOverridden: z.boolean(),
   note: z.string(),
+  completed: z.boolean().default(false),
+  completedAt: z.string().min(1).nullable().default(null),
+  proofImages: z.array(z.string()).default([]),
+});
+
+export const hostingDailyLogSchema = z.object({
+  date: z.string().min(1),
+  confirmedAt: iso,
+  images: z.array(z.string()).default([]),
+  note: z.string().optional(),
 });
 
 export const orderSchema = z.object({
@@ -126,6 +136,7 @@ export const orderSchema = z.object({
   hostingEndAt: z.string().min(1).nullable().default(null),
   account: z.string().default(''),
   password: z.string().default(''),
+  hostingLogs: z.array(hostingDailyLogSchema).default([]),
   createdAt: iso,
   updatedAt: iso,
 });

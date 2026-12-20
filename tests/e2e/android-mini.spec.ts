@@ -1414,6 +1414,103 @@ test('android mini: price sub-items can be edited individually and their units c
   void subList;
 });
 
+test('android mini: order detail confirms item progress, daily hosting completion and stores proof images', async ({ page }, testInfo) => {
+  const pngPath = testInfo.outputPath('android-proof.png');
+  fs.writeFileSync(
+    pngPath,
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
+  );
+
+  await page.goto(base + 'order-detail.html?id=wf');
+  await expect(page.locator('.od-customer')).toHaveText('晚风');
+  const progress = page.locator('[data-testid="order-progress"]');
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText('已完成 0 / 2 项');
+  const item0 = progress.getByRole('checkbox', { name: '确认完成 精托' });
+  const item1 = progress.getByRole('checkbox', { name: '确认完成 主线任务' });
+  await expect(item0).toHaveAttribute('aria-checked', 'false');
+
+  // 每个项目/子项单独确认完成
+  await item0.click();
+  await expect(item0).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.toast')).toHaveText('已确认完成「精托」');
+  await expect(progress).toContainText('已完成 1 / 2 项');
+  await expect(progress.getByRole('progressbar', { name: '任务完成进度' })).toHaveAttribute('aria-valuenow', '50');
+  await expect(progress.locator('[data-testid="progress-item-0"]')).toContainText('已完成');
+  await item1.click();
+  await expect(progress).toContainText('已完成 2 / 2 项');
+  await expect(progress.getByRole('progressbar', { name: '任务完成进度' })).toHaveAttribute('aria-valuenow', '100');
+  await item1.click();
+  await expect(page.locator('.toast')).toHaveText('已取消完成「主线任务」');
+  await expect(progress).toContainText('已完成 1 / 2 项');
+
+  // 导入图片作为完成证明
+  const [itemChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    progress.getByRole('button', { name: '添加凭证 精托' }).click(),
+  ]);
+  await itemChooser.setFiles(pngPath);
+  await expect(page.locator('.toast')).toHaveText('已添加 1 张完成凭证');
+  const proofImg = progress.locator('img[alt="精托 完成凭证 1"]');
+  await expect(proofImg).toBeVisible();
+  await expect(proofImg).toHaveAttribute('src', /^data:image\/(jpeg|png)/);
+
+  // 每日托管确认 + 当日图片凭证
+  const daily = page.locator('[data-testid="hosting-daily"]');
+  await expect(daily).toBeVisible();
+  await expect(daily).toContainText('已确认 0 天');
+  await daily.locator('[data-hosting-confirm]').click();
+  await expect(page.locator('.toast')).toHaveText('今日托管已完成确认');
+  await expect(daily).toContainText('已确认 1 天');
+  await expect(page.locator('[data-testid="hosting-today"]')).toContainText('已确认完成');
+  await expect(daily.locator('[data-hosting-confirm]')).toHaveCount(0);
+  const [hostingChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    daily.getByRole('button', { name: '添加今日托管凭证' }).click(),
+  ]);
+  await hostingChooser.setFiles(pngPath);
+  const hostProof = page.locator('img[alt="今日托管凭证 1"]');
+  await expect(hostProof).toBeVisible();
+  await expect(hostProof).toHaveAttribute('src', /^data:image\/(jpeg|png)/);
+
+  // 刷新后进度、凭证与每日确认均保留
+  await page.reload();
+  await expect(page.locator('[data-testid="order-progress"]')).toContainText('已完成 1 / 2 项');
+  await expect(page.getByRole('checkbox', { name: '确认完成 精托' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('checkbox', { name: '确认完成 主线任务' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('img[alt="精托 完成凭证 1"]')).toBeVisible();
+  await expect(page.locator('[data-testid="hosting-today"]')).toContainText('已确认完成');
+  await expect(page.locator('img[alt="今日托管凭证 1"]')).toBeVisible();
+
+  // 编辑订单时保留完成进度、凭证图片与托管每日确认
+  await page.locator('#edit-order-btn').click();
+  await page.locator('#customer').fill('晚风进度');
+  await page.locator('#save-btn').click();
+  await page.waitForURL(/order-detail\.html\?id=/);
+  await expect(page.locator('.od-customer')).toHaveText('晚风进度');
+  await expect(page.locator('[data-testid="order-progress"]')).toContainText('已完成 1 / 2 项');
+  await expect(page.locator('img[alt="精托 完成凭证 1"]')).toBeVisible();
+  await expect(page.locator('[data-testid="hosting-today"]')).toContainText('已确认完成');
+  await expect(page.locator('img[alt="今日托管凭证 1"]')).toBeVisible();
+
+  // 删除凭证、取消今日托管确认
+  await page.getByRole('button', { name: '删除托管凭证 1' }).click();
+  await expect(page.locator('img[alt="今日托管凭证 1"]')).toHaveCount(0);
+  await page.getByRole('button', { name: '取消今日托管确认' }).click();
+  await expect(page.locator('.toast')).toContainText('已取消');
+  await expect(page.locator('[data-testid="hosting-today"]')).not.toContainText('已确认完成');
+  await expect(page.locator('[data-testid="hosting-daily"] [data-hosting-confirm]')).toBeVisible();
+  await expect(page.locator('[data-testid="hosting-daily"]')).toContainText('已确认 0 天');
+
+  // 本机存储中保存了完成状态与凭证图片
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('daigan.android.v1') || '{}'));
+  const wf = (stored.orders || []).find((o: { id: string }) => o.id === 'wf');
+  expect(wf.items[0]).toMatchObject({ name: '精托', completed: true });
+  expect(wf.items[0].proofImages).toHaveLength(1);
+  expect(wf.items[1]).toMatchObject({ name: '主线任务', completed: false });
+  expect(wf.hostingLogs).toEqual([]);
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');

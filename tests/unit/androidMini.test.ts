@@ -373,6 +373,24 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.sub-item .icon-btn');
   });
 
+  it('supports order task progress confirmation, hosting daily confirmation and proof images on Android', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    for (const token of ['setItemCompleted', 'addItemProofImages', 'removeItemProofImage', 'confirmHostingDay', 'removeHostingDayConfirmation', 'addHostingDayProofImages', 'removeHostingDayProofImage', 'MAX_PROOF_IMAGES']) {
+      expect(dataJs, token).toContain(token);
+    }
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    for (const token of ['order-progress', 'hosting-daily', 'data-toggle-item', 'data-add-proof', 'data-remove-proof', 'data-hosting-confirm', 'compressProofFile', '已添加 ']) {
+      expect(orderJs, token).toContain(token);
+    }
+    expect(orderJs).toContain('完成凭证');
+    const syncJs = fs.readFileSync(path.join(WWW, 'android-sync.js'), 'utf8');
+    expect(syncJs).toContain('completed: it.completed === true');
+    expect(syncJs).toContain('hostingLogs: hostingLogs');
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.android-progress-item');
+    expect(css).toContain('.proof-thumb');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

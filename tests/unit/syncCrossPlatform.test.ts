@@ -32,7 +32,17 @@ function sampleAndroidData() {
         orderedAt: '2026-12-20T06:20:00.000Z',
         completedAt: null,
         items: [
-          { name: '精托', groupName: '托管', qty: 1, unit: '月', unitPrice: 12800, amount: 12800 },
+          {
+            name: '精托',
+            groupName: '托管',
+            qty: 1,
+            unit: '月',
+            unitPrice: 12800,
+            amount: 12800,
+            completed: true,
+            completedAt: '2026-12-20T07:00:00.000Z',
+            proofImages: ['data:image/jpeg;base64,PROOF'],
+          },
           { name: '主线任务', groupName: '任务', qty: 1, unit: '进程', unitPrice: 6000, amount: 6000 },
         ],
         itemsTotal: 18800,
@@ -45,6 +55,9 @@ function sampleAndroidData() {
         hostingEndAt: '2027-01-19T00:00:00.000Z',
         account: 'wanfeng_01',
         password: 'wf2026',
+        hostingLogs: [
+          { date: '2026-12-20', confirmedAt: '2026-12-20T07:10:00.000Z', images: ['data:image/jpeg;base64,DAY'] },
+        ],
       },
       {
         id: 'kiko',
@@ -158,6 +171,15 @@ describe('cross-platform sync code: browser imports Android daigan-mini-sync cod
     expect(pending.items.map((it) => [it.name, it.groupName, it.quantity, it.actualUnitPrice, it.subtotal])).toEqual([
       ['精托', '托管', 1, 12800, 12800],
       ['主线任务', '任务', 1, 6000, 6000],
+    ]);
+    expect(pending.items[0]).toMatchObject({
+      completed: true,
+      completedAt: '2026-12-20T07:00:00.000Z',
+      proofImages: ['data:image/jpeg;base64,PROOF'],
+    });
+    expect(pending.items[1]).toMatchObject({ completed: false, completedAt: null, proofImages: [] });
+    expect(pending.hostingLogs).toEqual([
+      { date: '2026-12-20', confirmedAt: '2026-12-20T07:10:00.000Z', images: ['data:image/jpeg;base64,DAY'] },
     ]);
     const done = state.orders.find((o) => o.customerName === 'Kiko')!;
     expect(done.status).toBe('done');

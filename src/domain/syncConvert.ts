@@ -47,6 +47,15 @@ interface AndroidOrderItem {
   unit?: string;
   unitPrice?: number;
   amount?: number;
+  completed?: boolean;
+  completedAt?: string | null;
+  proofImages?: string[];
+}
+interface AndroidHostingLog {
+  date?: string;
+  confirmedAt?: string;
+  images?: string[];
+  note?: string;
 }
 export interface AndroidOrder {
   id?: string;
@@ -67,6 +76,7 @@ export interface AndroidOrder {
   hostingEndAt?: string | null;
   account?: string;
   password?: string;
+  hostingLogs?: AndroidHostingLog[];
 }
 
 export interface AndroidSyncData {
@@ -249,6 +259,9 @@ export function convertAndroidDataToAppData(
         subtotal,
         subtotalOverridden: false,
         note: '',
+        completed: it.completed === true,
+        completedAt: validIso(it.completedAt),
+        proofImages: Array.isArray(it.proofImages) ? it.proofImages.filter((s): s is string => typeof s === 'string') : [],
       };
     });
     const hostingDays =
@@ -256,6 +269,15 @@ export function convertAndroidDataToAppData(
     const startAt = validIso(o.hostingStartAt);
     const endAt = validIso(o.hostingEndAt);
     const hasHosting = !!hostingDays && !!startAt && !!endAt;
+    const hostingLogs = (Array.isArray(o.hostingLogs) ? o.hostingLogs : [])
+      .filter((log) => log && typeof log.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(log.date))
+      .map((log) => ({
+        date: String(log.date),
+        confirmedAt: validIso(log.confirmedAt) ?? now,
+        images: Array.isArray(log.images) ? log.images.filter((s): s is string => typeof s === 'string') : [],
+        ...(typeof log.note === 'string' && log.note ? { note: log.note } : {}),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
     return {
       id: orderId,
       customerName: String(o.customer || '客户'),
@@ -276,6 +298,7 @@ export function convertAndroidDataToAppData(
       hostingEndAt: hasHosting ? endAt : null,
       account: String(o.account || ''),
       password: String(o.password || ''),
+      hostingLogs,
       createdAt: orderedAt,
       updatedAt: now,
     };

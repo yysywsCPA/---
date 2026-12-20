@@ -45,6 +45,9 @@ export function createOrderItemSnapshot(
     subtotal: calcSubtotal(1, actualUnitPrice),
     subtotalOverridden: false,
     note: '',
+    completed: false,
+    completedAt: null,
+    proofImages: [],
   };
 }
 

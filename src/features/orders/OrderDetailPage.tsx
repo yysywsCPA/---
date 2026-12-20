@@ -1,14 +1,23 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import { formatCents } from '@/domain/money';
 import { referencePriceLabel } from '@/domain/orderSnapshot';
 import { formatDateTime } from '@/lib/date';
 import { getHostingProgress } from '@/domain/hosting';
 import { copyText } from '@/lib/clipboard';
+import { MAX_PROOF_IMAGES, readProofImageFiles } from '@/lib/imageProof';
 import { CopySummaryButton } from './CopySummaryButton';
+
+type ProofTarget = { kind: 'item'; itemId: string; label: string } | { kind: 'hosting'; date: string; label: string };
+
+function dateKeyOf(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -17,7 +26,17 @@ export function OrderDetailPage() {
   const completeOrder = useAppStore((s) => s.completeOrder);
   const reopenOrder = useAppStore((s) => s.reopenOrder);
   const deleteOrder = useAppStore((s) => s.deleteOrder);
+  const setOrderItemCompleted = useAppStore((s) => s.setOrderItemCompleted);
+  const addOrderItemProofImages = useAppStore((s) => s.addOrderItemProofImages);
+  const removeOrderItemProofImage = useAppStore((s) => s.removeOrderItemProofImage);
+  const confirmHostingDay = useAppStore((s) => s.confirmHostingDay);
+  const removeHostingDayConfirmation = useAppStore((s) => s.removeHostingDayConfirmation);
+  const addHostingDayProofImages = useAppStore((s) => s.addHostingDayProofImages);
+  const removeHostingDayProofImage = useAppStore((s) => s.removeHostingDayProofImage);
   const [showPassword, setShowPassword] = useState(false);
+  const [proofBusy, setProofBusy] = useState(false);
+  const proofInputRef = useRef<HTMLInputElement>(null);
+  const proofTargetRef = useRef<ProofTarget | null>(null);
 
   if (!order) {
     return (
@@ -67,6 +86,36 @@ export function OrderDetailPage() {
   };
 
   const hostingProgress = getHostingProgress(order);
+  const totalItems = order.items.length;
+  const doneItems = order.items.filter((it) => it.completed).length;
+  const itemPercent = totalItems > 0 ? Math.round((doneItems / totalItems) * 100) : 0;
+  const todayKey = dateKeyOf(new Date());
+  const hostingLogs = order.hostingLogs ?? [];
+  const todayLog = hostingLogs.find((l) => l.date === todayKey) ?? null;
+  const historyLogs = hostingLogs.filter((l) => l.date !== todayKey).sort((a, b) => b.date.localeCompare(a.date));
+  const triggerProof = (target: ProofTarget) => {
+    proofTargetRef.current = target;
+    proofInputRef.current?.click();
+  };
+  const handleProofFiles = async (files: File[] | null) => {
+    const target = proofTargetRef.current;
+    proofTargetRef.current = null;
+    if (!target || !files || files.length === 0) return;
+    setProofBusy(true);
+    try {
+      const images = await readProofImageFiles(files);
+      const res =
+        target.kind === 'item'
+          ? addOrderItemProofImages(order.id, target.itemId, images)
+          : addHostingDayProofImages(order.id, target.date, images);
+      if (res.ok) toast.success(`已添加 ${images.length} 张完成凭证`);
+      else toast.error(res.error);
+    } catch (e) {
+      toast.error((e as Error).message || '读取图片失败');
+    } finally {
+      setProofBusy(false);
+    }
+  };
   const account = (order.account ?? '').trim();
   const password = order.password ?? '';
   const copyCredential = async (value: string, label: string) => {
@@ -81,6 +130,21 @@ export function OrderDetailPage() {
 
   return (
     <>
+      <input
+        ref={proofInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="sr-only"
+        aria-label="选择完成凭证图片"
+        data-testid="order-proof-input"
+        onChange={(e) => {
+          // 先取出文件列表再清空 input，否则 FileList 会被同步清空
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          void handleProofFiles(files);
+        }}
+      />
       <div className="page-head">
         <div>
           <div className="row row-wrap">
@@ -160,6 +224,91 @@ export function OrderDetailPage() {
         </GlassCard>
 
         <div className="stack detail-side">
+          <GlassCard className="stack-sm" data-testid="order-progress">
+            <div className="section-head">
+              <h3 className="section-title">任务完成进度</h3>
+              <Badge tone={totalItems > 0 && doneItems === totalItems ? 'green' : 'neutral'}>
+                已完成 {doneItems} / {totalItems} 项
+              </Badge>
+            </div>
+            <div className="hosting-progress-line">
+              <span className="hosting-progress-day">
+                已完成 {doneItems} / {totalItems} 项
+              </span>
+              <span className="muted">{itemPercent}%</span>
+            </div>
+            <div
+              className="hosting-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={itemPercent}
+              aria-label="任务完成进度"
+            >
+              <div className="hosting-progress-fill" style={{ width: `${itemPercent}%` }} />
+            </div>
+            {totalItems === 0 ? (
+              <div className="muted">订单没有可确认的项目</div>
+            ) : (
+              <div className="progress-list">
+                {order.items.map((it) => {
+                  const imgs = it.proofImages ?? [];
+                  return (
+                    <div key={it.id} className={`progress-item ${it.completed ? 'is-done' : ''}`} data-testid={`progress-item-${it.id}`}>
+                      <div className="progress-item-row">
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={!!it.completed}
+                          aria-label={`确认完成 ${it.name}`}
+                          className={`progress-check ${it.completed ? 'is-done' : ''}`}
+                          onClick={() => setOrderItemCompleted(order.id, it.id, !it.completed)}
+                        >
+                          {it.completed && <Icon name="check" size={13} />}
+                        </button>
+                        <div className="grow progress-item-main">
+                          <div className="progress-item-name">{it.name}</div>
+                          <div className="progress-item-meta">
+                            {it.groupName || '项目'}
+                            {it.completed ? ` · 已完成${it.completedAt ? ` · ${formatDateTime(it.completedAt)}` : ''}` : ' · 待确认'}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          icon="upload"
+                          aria-label={`添加凭证 ${it.name}`}
+                          disabled={proofBusy}
+                          onClick={() => triggerProof({ kind: 'item', itemId: it.id, label: it.name })}
+                        >
+                          凭证
+                        </Button>
+                      </div>
+                      {imgs.length > 0 && (
+                        <div className="proof-list">
+                          {imgs.map((src, i) => (
+                            <div className="proof-thumb" key={i}>
+                              <img src={src} alt={`${it.name} 完成凭证 ${i + 1}`} />
+                              <button
+                                type="button"
+                                className="proof-del"
+                                aria-label={`删除凭证 ${it.name} ${i + 1}`}
+                                onClick={() => removeOrderItemProofImage(order.id, it.id, i)}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div className="hint-box">
+              每完成一个项目/子项即可单独确认，并可导入图片作为完成凭证（每个项目最多 {MAX_PROOF_IMAGES} 张）。
+            </div>
+          </GlassCard>
           {hostingProgress && (
             <GlassCard className="stack-sm" data-testid="hosting-progress">
               <div className="section-head">
@@ -192,6 +341,140 @@ export function OrderDetailPage() {
                 <span>结束时间</span>
                 <span data-testid="hosting-end">{formatDateTime(order.hostingEndAt)}</span>
               </div>
+            </GlassCard>
+          )}
+          {hostingProgress && (
+            <GlassCard className="stack-sm" data-testid="hosting-daily">
+              <div className="section-head">
+                <h3 className="section-title">每日托管确认</h3>
+                <Badge tone={todayLog ? 'green' : 'amber'}>已确认 {hostingLogs.length} 天</Badge>
+              </div>
+              <div className="hosting-today-row" data-testid="hosting-today">
+                <div className="grow">
+                  <div className="hosting-today-title">今日托管（{todayKey}）</div>
+                  <div className="muted">
+                    {todayLog ? `已确认完成 · ${formatDateTime(todayLog.confirmedAt)}` : '完成今天的托管任务后点击右侧按钮确认'}
+                  </div>
+                </div>
+                {todayLog ? (
+                  <div className="row row-wrap">
+                    <Button
+                      size="sm"
+                      icon="upload"
+                      aria-label="添加今日托管凭证"
+                      disabled={proofBusy}
+                      onClick={() => triggerProof({ kind: 'hosting', date: todayKey, label: '今日托管' })}
+                    >
+                      添加凭证
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        const ok = await confirmDialog({
+                          title: '取消今日托管确认？',
+                          message: '取消后今日确认记录与凭证图片将一并移除。',
+                          confirmText: '取消确认',
+                          danger: true,
+                        });
+                        if (!ok) return;
+                        removeHostingDayConfirmation(order.id, todayKey);
+                        toast.success('已取消今日托管确认');
+                      }}
+                    >
+                      取消确认
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon="check"
+                    data-testid="hosting-confirm-today"
+                    onClick={() => {
+                      const res = confirmHostingDay(order.id, todayKey);
+                      if (res.ok) toast.success('今日托管已完成确认');
+                      else toast.error(res.error);
+                    }}
+                  >
+                    确认今日托管完成
+                  </Button>
+                )}
+              </div>
+              {todayLog && todayLog.images.length > 0 && (
+                <div className="proof-list">
+                  {todayLog.images.map((src, i) => (
+                    <div className="proof-thumb" key={i}>
+                      <img src={src} alt={`今日托管凭证 ${i + 1}`} />
+                      <button
+                        type="button"
+                        className="proof-del"
+                        aria-label={`删除托管凭证 ${i + 1}`}
+                        onClick={() => removeHostingDayProofImage(order.id, todayKey, i)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {historyLogs.length > 0 && (
+                <div className="hosting-log-list" data-testid="hosting-log-list">
+                  {historyLogs.map((log) => (
+                    <div key={log.date} className="hosting-log-row" data-testid={`hosting-log-${log.date}`}>
+                      <div className="row row-wrap">
+                        <Badge tone="green">{log.date}</Badge>
+                        <span className="muted">已确认 {formatDateTime(log.confirmedAt)}</span>
+                        <span className="muted">{log.images.length} 张凭证</span>
+                      </div>
+                      <div className="row row-wrap">
+                        <Button
+                          size="sm"
+                          icon="upload"
+                          aria-label={`添加 ${log.date} 托管凭证`}
+                          disabled={proofBusy}
+                          onClick={() => triggerProof({ kind: 'hosting', date: log.date, label: log.date })}
+                        >
+                          凭证
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={async () => {
+                            const ok = await confirmDialog({
+                              title: `取消 ${log.date} 的托管确认？`,
+                              message: '取消后该日确认记录与凭证图片将一并移除。',
+                              confirmText: '取消确认',
+                              danger: true,
+                            });
+                            if (!ok) return;
+                            removeHostingDayConfirmation(order.id, log.date);
+                            toast.success(`已取消 ${log.date} 的托管确认`);
+                          }}
+                        >
+                          取消确认
+                        </Button>
+                      </div>
+                      {log.images.length > 0 && (
+                        <div className="proof-list">
+                          {log.images.map((src, i) => (
+                            <div className="proof-thumb" key={i}>
+                              <img src={src} alt={`${log.date} 托管凭证 ${i + 1}`} />
+                              <button
+                                type="button"
+                                className="proof-del"
+                                aria-label={`删除 ${log.date} 托管凭证 ${i + 1}`}
+                                onClick={() => removeHostingDayProofImage(order.id, log.date, i)}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="hint-box">托管类订单每天完成后确认一次，并可为每天上传图片作为完成证明。</div>
             </GlassCard>
           )}
           <GlassCard className="stack-sm" data-testid="order-credentials">
