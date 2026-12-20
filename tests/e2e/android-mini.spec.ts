@@ -504,10 +504,11 @@ test('android mini: price list item and sub-item units are editable and persiste
   await addedUnit.blur();
   await expect(page.locator('.toast')).toHaveText('单位已更新：/次');
 
-  // 清空单位时回退到默认值
+  // 清空单位时允许自行删除单位（不再强制回退默认值）
   await addedUnit.fill('');
   await addedUnit.blur();
-  await expect(addedUnit).toHaveValue('张');
+  await expect(addedUnit).toHaveValue('');
+  await expect(page.locator('.toast')).toHaveText('单位已清除');
 });
 
 test('android mini: game categories stay switchable on orders and price pages even after data is cleared', async ({ page }) => {
@@ -1346,6 +1347,71 @@ test('android mini: order picker can select all children of a parent project at 
   await expect(page.locator('#pick-list .pick-group[data-parent-id="sihaogudi"] .pick-item--child')).toHaveCount(3);
   await expect(page.locator('#pick-list')).toContainText('四号谷地');
   await expect(page.locator('#f-subtotal')).toHaveText('¥278.00');
+});
+
+test('android mini: price sub-items can be edited individually and their units can be deleted', async ({ page }) => {
+  await open(page, 'price.html');
+  const mapGroup = page.locator('.group', { hasText: '地图收集' });
+  const parentRow = mapGroup.locator('.price-item--parent', { hasText: '四号谷地' });
+  await expect(parentRow.locator('[data-sum]')).toHaveText('90');
+  const subByName = (name: string) =>
+    page
+      .locator('.sub-list[data-parent-id="sihaogudi"] .sub-item')
+      .filter({ has: page.locator(`.sub-name[value="${name}"]`) });
+  const subList = page.locator('.sub-list[data-parent-id="sihaogudi"]');
+  const subRow = subByName('四号谷地·主矿区');
+  await expect(subRow.locator('.sub-unit-input')).toHaveValue('张');
+
+  // 1) 通过编辑按钮单独编辑子项目：名称 / 价格 / 单位（清空单位）
+  await expect(subRow.locator('[data-role="edit-child"]')).toBeVisible();
+  await subRow.locator('[data-role="edit-child"]').click();
+  await expect(page.locator('#price-form-sheet')).toBeVisible();
+  await expect(page.locator('#price-form-title')).toHaveText('编辑子项目');
+  await expect(page.locator('#pf-name')).toHaveValue('四号谷地·主矿区');
+  await expect(page.locator('#pf-price')).toHaveValue('40');
+  await expect(page.locator('#pf-unit')).toHaveValue('张');
+  await expect(page.locator('#pf-free-field')).toBeHidden();
+  await expect(page.locator('#pf-meta-field')).toBeHidden();
+  await page.locator('#pf-name').fill('主矿区（新）');
+  await page.locator('#pf-price').fill('45');
+  await page.locator('#pf-unit').fill('');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新子项目「主矿区（新）」');
+  const editedSub = subByName('主矿区（新）');
+  await expect(editedSub).toHaveCount(1);
+  await expect(editedSub.locator('.sub-name')).toHaveValue('主矿区（新）');
+  await expect(editedSub.locator('.sub-price')).toHaveValue('45');
+  await expect(editedSub.locator('.sub-unit-input')).toHaveValue('');
+  // 父组合项自动合计：40 -> 45，合计 90 -> 95
+  await expect(parentRow.locator('[data-sum]')).toHaveText('95');
+
+  // 刷新后子项目编辑与空单位仍保留
+  await page.reload();
+  const editedAfterReload = subByName('主矿区（新）');
+  await expect(editedAfterReload.locator('.sub-name')).toHaveValue('主矿区（新）');
+  await expect(editedAfterReload.locator('.sub-price')).toHaveValue('45');
+  await expect(editedAfterReload.locator('.sub-unit-input')).toHaveValue('');
+  await expect(page.locator('.price-item--parent', { hasText: '四号谷地' }).locator('[data-sum]')).toHaveText('95');
+
+  // 2) 行内清空另一个子项的单位：不强制回退默认值，提示“单位已清除”并持久化
+  const factoryRow = subByName('四号谷地·旧厂区');
+  const factoryUnit = factoryRow.locator('.sub-unit-input');
+  await expect(factoryUnit).toHaveValue('张');
+  await factoryUnit.fill('');
+  await factoryUnit.blur();
+  await expect(factoryUnit).toHaveValue('');
+  await expect(page.locator('.toast')).toHaveText('单位已清除');
+  await page.reload();
+  await expect(subByName('四号谷地·旧厂区').locator('.sub-unit-input')).toHaveValue('');
+
+  // 3) 编辑后改回单位也能正常保存
+  const factoryAgain = subByName('四号谷地·旧厂区');
+  await factoryAgain.locator('.sub-unit-input').fill('区');
+  await factoryAgain.locator('.sub-unit-input').blur();
+  await expect(page.locator('.toast')).toHaveText('单位已更新：/区');
+  await page.reload();
+  await expect(subByName('四号谷地·旧厂区').locator('.sub-unit-input')).toHaveValue('区');
+  void subList;
 });
 
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {

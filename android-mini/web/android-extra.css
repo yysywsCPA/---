@@ -533,3 +533,7 @@ html[data-theme="eye"] .hosting-progress-track { background: rgba(20, 30, 50, 0.
 }
 .pk-select-all.is-active { background: var(--color-primary); color: #10130a; border-color: transparent; }
 .pk-select-all:active { transform: scale(0.96); }
+
+/* 价目表子项：独立编辑按钮与更紧凑布局 */
+.sub-item .icon-btn { flex: none; width: 32px; height: 32px; padding: 0; }
+.sub-item .sub-name { flex: 1 1 auto; min-width: 0; }

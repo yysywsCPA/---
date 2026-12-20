@@ -53,7 +53,7 @@
         (group.parents || []).forEach(function (parent) {
           var childLabel = parent.childLabel || (group.kind === 'map' ? '小地图' : '具体任务');
           var children = (parent.children || []).map(function (child) {
-            var unit = child.unit || parent.childUnit || (group.kind === 'map' ? '张' : '个');
+            var unit = typeof child.unit === 'string' ? child.unit : parent.childUnit || (group.kind === 'map' ? '张' : '个');
             var unitPrice = parseFloat(child.price) || 0;
             var leaf = {
               id: child.id,
@@ -78,7 +78,7 @@
         });
       } else {
         (group.items || []).forEach(function (item) {
-          var unit = item.unit || item.unitDefault || (item.free ? '份' : '个');
+          var unit = typeof item.unit === 'string' ? item.unit : item.unitDefault || (item.free ? '份' : '个');
           var unitPrice = item.free ? 0 : parseFloat(item.price) || 0;
           var leaf = {
             id: item.id,

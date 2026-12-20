@@ -114,8 +114,9 @@
       priceHtml = '<div class="pi-price pi-price--free">免费</div>';
     } else {
       var unitDefault = item.unitDefault || item.unit || '月';
+      var itemUnitValue = typeof item.unit === 'string' ? item.unit : unitDefault;
       priceHtml = '<div class="pi-price"><span class="yen">¥</span>' + D.esc(item.price || '0') +
-        unitEditHtml('unit-input', item.unit || unitDefault, unitDefault, item.name + ' 单位') + '</div>';
+        unitEditHtml('unit-input', itemUnitValue, unitDefault, item.name + ' 单位') + '</div>';
     }
     return '<div class="price-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
       '<div class="pi-main"><div class="pi-name">' + D.esc(item.name) + '</div><div class="pi-meta">' + D.esc(item.meta || '') + '</div></div>' +
@@ -127,12 +128,14 @@
 
   function subItemHtml(group, parent, child) {
     var unitDefault = parent.childUnit || (group.kind === 'map' ? '张' : '个');
+    var childUnitValue = typeof child.unit === 'string' ? child.unit : unitDefault;
     return '<div class="sub-item" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '" data-id="' + D.esc(child.id) + '">' +
       '<input class="sub-name" type="text" value="' + D.esc(child.name) + '" aria-label="' + D.esc(parent.childLabel || '子项') + '名称" data-role="sub-name">' +
       '<div class="sub-price-wrap"><span class="yen">¥</span>' +
       '<input class="sub-price" type="digit" value="' + D.esc(child.price || '0') + '" aria-label="' + D.esc(child.name) + ' 价格" data-role="sub-price">' +
-      unitEditHtml('sub-unit-input', child.unit || unitDefault, unitDefault, child.name + ' 单位') +
+      unitEditHtml('sub-unit-input', childUnitValue, unitDefault, child.name + ' 单位') +
       '</div>' +
+      '<button class="icon-btn" type="button" aria-label="编辑子项' + D.esc(child.name) + '" data-role="edit-child" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '" data-id="' + D.esc(child.id) + '">' + ICONS.pencil + '</button>' +
       '<button class="icon-btn sub-del" type="button" aria-label="删除' + D.esc(child.name) + '" data-role="sub-del">' + ICONS.trash + '</button>' +
       '</div>';
   }
@@ -287,10 +290,6 @@
   function onUnitInput(input, feedback) {
     var def = input.getAttribute('data-default') || '';
     var val = String(input.value || '').replace(/\s+/g, '').slice(0, 4);
-    if (val === '') {
-      val = def;
-      input.value = val;
-    }
     var subEl = input.closest('.sub-item');
     var itemEl = input.closest('.price-item');
     var changed = false;
@@ -314,7 +313,7 @@
         return false;
       }
     });
-    if (changed && feedback) showToast('单位已更新：/' + val, 1600);
+    if (changed && feedback) showToast(val ? '单位已更新：/' + val : '单位已清除', 1600);
   }
 
   function deleteSub(subEl) {
@@ -395,12 +394,13 @@
     var sheet = ensureFormSheet();
     var target = groupId && typeof groupId === 'object' ? groupId : { groupId: groupId || null };
     var gid = target.groupId || null;
-    formState = { mode: mode, groupId: gid, itemId: target.itemId || null, parentId: target.parentId || null };
+    formState = { mode: mode, groupId: gid, itemId: target.itemId || null, parentId: target.parentId || null, childId: target.childId || null };
     var groupsNow = loadPriceData()[view.game] || [];
     var groupNow = gid ? findGroup(groupsNow, gid) : null;
     var isEditGroup = mode === 'edit-group';
     var isEditItem = mode === 'edit-item';
     var isEditParent = mode === 'edit-parent';
+    var isEditChild = mode === 'edit-child';
     var isGroupForm = mode === 'group' || isEditGroup;
     var isParentForm = isEditParent || (mode === 'item' && !!(groupNow && groupNow.kind));
     var title = document.getElementById('price-form-title');
@@ -430,7 +430,7 @@
       if (!editItem) return;
       prefillName = editItem.name || '';
       prefillPrice = editItem.free ? '' : editItem.price || '0';
-      prefillUnit = editItem.unit || editItem.unitDefault || '个';
+      prefillUnit = typeof editItem.unit === 'string' ? editItem.unit : editItem.unitDefault || '个';
       prefillMeta = editItem.meta || '';
       prefillFree = !!editItem.free;
     } else if (isEditParent) {
@@ -438,6 +438,13 @@
       if (!editParent) return;
       prefillName = editParent.name || '';
       prefillUnit = editParent.childUnit || defaultUnit;
+    } else if (isEditChild) {
+      var editParentForChild = findParent(groupNow, formState.parentId);
+      var editChild = findChild(editParentForChild, formState.childId);
+      if (!editChild) return;
+      prefillName = editChild.name || '';
+      prefillPrice = editChild.price !== undefined && editChild.price !== null ? String(editChild.price) : '0';
+      prefillUnit = typeof editChild.unit === 'string' ? editChild.unit : editParentForChild.childUnit || defaultUnit;
     }
     if (title) {
       title.textContent = mode === 'group'
@@ -446,16 +453,18 @@
           ? '编辑价目分组'
           : isEditParent
             ? '编辑组合项'
+            : isEditChild
+              ? '编辑子项目'
             : isEditItem
               ? '编辑价目项目'
               : '新增价目项目';
     }
-    if (nameLabel) nameLabel.textContent = isGroupForm ? '分组名称' : isEditParent ? '组合项名称' : '项目名称';
+    if (nameLabel) nameLabel.textContent = isGroupForm ? '分组名称' : isEditParent ? '组合项名称' : isEditChild ? '子项名称' : '项目名称';
     if (priceRow) priceRow.hidden = isGroupForm;
     if (priceField) priceField.hidden = isParentForm || prefillFree;
     if (unitLabel) unitLabel.textContent = isParentForm ? '子项单位' : '单位';
-    if (freeField) freeField.hidden = isGroupForm || isParentForm;
-    if (metaField) metaField.hidden = isGroupForm || isParentForm;
+    if (freeField) freeField.hidden = isGroupForm || isParentForm || isEditChild;
+    if (metaField) metaField.hidden = isGroupForm || isParentForm || isEditChild;
     if (nameInput) nameInput.value = prefillName;
     if (priceInput) priceInput.value = prefillPrice;
     if (unitInput) unitInput.value = prefillUnit;
@@ -570,8 +579,27 @@
         return;
       }
     }
-    var unit = rawUnit || '个';
+    var unit = rawUnit;
     var meta = metaInput ? String(metaInput.value || '').trim() : '';
+    if (mode === 'edit-child') {
+      var updatedChild = false;
+      withPriceData(function (groups) {
+        var group = findGroup(groups, groupId);
+        var parent = findParent(group, formState.parentId);
+        var child = findChild(parent, formState.childId);
+        if (!child) return false;
+        child.name = name;
+        child.price = String(price);
+        child.unit = unit;
+        if (typeof child.unitDefault !== 'string') child.unitDefault = unit;
+        updatedChild = true;
+      });
+      if (!updatedChild) return;
+      closePriceForm();
+      render();
+      showToast('已更新子项目「' + name + '」', 1600);
+      return;
+    }
     if (mode === 'edit-item') {
       var updatedItem = false;
       withPriceData(function (groups) {
@@ -744,6 +772,15 @@
         openPriceForm('edit-item', {
           groupId: editItemBtn.getAttribute('data-group-id'),
           itemId: editItemBtn.getAttribute('data-item-id')
+        });
+        return;
+      }
+      var editChildBtn = t.closest('[data-role="edit-child"]');
+      if (editChildBtn) {
+        openPriceForm('edit-child', {
+          groupId: editChildBtn.getAttribute('data-group-id'),
+          parentId: editChildBtn.getAttribute('data-parent-id'),
+          childId: editChildBtn.getAttribute('data-id')
         });
         return;
       }

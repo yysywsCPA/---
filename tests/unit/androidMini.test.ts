@@ -359,6 +359,20 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(java).toContain('EXTRA_MIME_TYPES');
   });
 
+  it('allows selecting all children in the Android order picker and editing sub-items / clearing units in price list', () => {
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    for (const token of ['pk-select-all', 'parentChildrenIds', '取消全选', '已全选 ']) {
+      expect(orderJs, token).toContain(token);
+    }
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    for (const token of ['data-role="edit-child"', 'edit-child', '编辑子项目', '已更新子项目「', '单位已清除', 'typeof child.unit === \'string\'']) {
+      expect(priceJs, token).toContain(token);
+    }
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.pk-select-all');
+    expect(css).toContain('.sub-item .icon-btn');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);
