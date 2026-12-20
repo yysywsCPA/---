@@ -141,13 +141,7 @@
   }
 
   function applyDataState() {
-    var c = clearedState();
-    var page = location.pathname.split('/').pop() || 'home.html';
-
-    if (c.price && page === 'order-new.html') {
-      var pkBody = document.getElementById('pk-body');
-      if (pkBody) pkBody.innerHTML = '<div class="pk-empty">价目表数据已清空，可在设置中重置恢复。</div>';
-    }
+    // 订单 / 价目表 / 详情 / 新建订单页均已改为数据驱动渲染，各自在对应脚本中处理清空状态
   }
 
   applyDataState();

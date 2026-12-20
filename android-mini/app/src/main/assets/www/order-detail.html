@@ -86,43 +86,9 @@
     </div>
     <div class="toast" role="status" aria-live="polite"></div>
   </div>
-
-  <script>
-    (function () {
-      const toast = document.querySelector('.toast');
-      let timer;
-      function say(text) {
-        toast.textContent = text;
-        toast.classList.add('is-show');
-        clearTimeout(timer);
-        timer = setTimeout(() => toast.classList.remove('is-show'), 1700);
-      }
-      const sheet = document.getElementById('finish-sheet');
-      const finishBtn = document.getElementById('finish-btn');
-      const cancel = document.getElementById('sheet-cancel');
-      const ok = document.getElementById('sheet-ok');
-
-      finishBtn.addEventListener('click', () => { sheet.hidden = false; });
-      cancel.addEventListener('click', () => { sheet.hidden = true; });
-      sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
-      ok.addEventListener('click', () => {
-        sheet.hidden = true;
-        const tag = document.getElementById('od-status-tag');
-        tag.className = 'tag tag--done';
-        tag.textContent = '已完成';
-        document.getElementById('od-done-meta').textContent = '· 完成于 20:26';
-        finishBtn.disabled = true;
-        finishBtn.className = 'btn btn--soft btn--grow';
-        finishBtn.textContent = '已完成';
-        say('订单已完成，已计入今日收入');
-      });
-      document.querySelector('[data-copy]').addEventListener('click', () => {
-        say('已复制订单摘要，可直接发给客户');
-      });
-    })();
-  </script>
   <script src="android-data.js"></script>
   <script src="android-price.js"></script>
+  <script src="android-order.js"></script>
   <script src="android.js"></script>
 </body>
 </html>

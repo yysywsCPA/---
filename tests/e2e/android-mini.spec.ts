@@ -133,17 +133,86 @@ test('android mini: home completion toast, tab navigation and order flows work',
   await page.locator('.seg button[data-status="all"]').click();
   await expect(page.locator('.order-card')).toHaveCount(4);
 
-  // detail page: confirm finish sheet, then back button returns to orders
+  // detail page: finished order shows its own data with disabled finish button
   await page.locator('.order-card .oc-link').first().click();
-  await expect(page).toHaveURL(/order-detail\.html/);
+  await expect(page).toHaveURL(/order-detail\.html\?id=/);
   await expect(page.locator('.mp-actionbar')).toBeVisible();
+  await expect(page.locator('.od-customer')).toHaveText('晚风');
+  await expect(page.locator('#od-status-tag')).toHaveText('已完成');
+  await expect(page.locator('#finish-btn')).toBeDisabled();
+  await page.locator('.mp-back').click();
+  await expect(page).toHaveURL(/orders\.html$/);
+});
+
+test('android mini: a newly created order appears in 全部订单 and its game group, opens its detail and updates revenue', async ({ page }) => {
+  await open(page, 'order-new.html');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+
+  // 校验：客户名称为空时不能保存
+  await page.locator('#customer').fill('   ');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toHaveText('请填写客户名称');
+  await expect(page).toHaveURL(/order-new\.html$/);
+
+  // 客户名称 + 从价目表添加小地图子项
+  await page.locator('#customer').fill('阿柚');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('#picker-sheet')).toBeVisible();
+  await page.locator('.pk-row[data-id="map-mine"] [data-step="1"]').click();
+  await page.locator('.pk-row[data-id="map-factory"] [data-step="1"]').click();
+  await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"] [data-parent-sum]')).toHaveText('¥70.00');
+  await expect(page.locator('#pk-total')).toHaveText('258.00');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥258.00');
+  await expect(page.locator('#f-total')).toHaveText('258.00');
+
+  // 加急费 / 优惠参与实收合计
+  await page.locator('#f-fee').fill('12');
+  await page.locator('#f-discount').fill('8');
+  await expect(page.locator('#f-total')).toHaveText('262.00');
+
+  // 保存后跳转订单列表
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toHaveText('订单已保存为待完成');
+  await page.waitForURL(/orders\.html$/);
+  await expect(page.locator('.order-toolbar')).toContainText('共 5 单 · 3 单待完成 · 今日已完成 2 单');
+  await expect(page.locator('.game-card', { hasText: '全部订单' }).locator('.gc-meta')).toHaveText('5 单 · 3 待完成');
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('4 单 · 3 待完成');
+  await expect(page.locator('.order-card')).toHaveCount(5);
+  const newCard = page.locator('.order-card', { hasText: '阿柚' });
+  await expect(newCard).toHaveCount(1);
+  await expect(newCard).toContainText('四号谷地·主矿区');
+  await expect(newCard).toContainText('262.00');
+
+  // 在对应游戏分类中可以点开
+  await page.locator('.game-card', { hasText: '终末地' }).click();
+  await expect(page.locator('.game-card.is-active')).toContainText('终末地');
+  await expect(page.locator('.order-card', { hasText: '阿柚' })).toHaveCount(1);
+  await page.locator('.order-card', { hasText: '阿柚' }).locator('.oc-link').click();
+  await expect(page).toHaveURL(/order-detail\.html\?id=/);
+  await expect(page.locator('.od-customer')).toHaveText('阿柚');
+  await expect(page.locator('#od-status-tag')).toHaveText('待完成');
+  await expect(page.locator('.wrap')).toContainText('四号谷地·主矿区');
+  await expect(page.locator('.wrap')).toContainText('精托');
+  await expect(page.locator('.sum-row', { hasText: '明细合计' })).toContainText('¥258.00');
+  await expect(page.locator('.sum-row', { hasText: '加急费' })).toContainText('¥12.00');
+  await expect(page.locator('.sum-row', { hasText: '优惠' })).toContainText('-¥8.00');
+  await expect(page.locator('.sum-row--total')).toContainText('262.00');
+  await expect(page.locator('.od-note')).toHaveText('今晚 10 点前清完体力。');
+
+  // 在详情页标记完成（二次确认），订单状态与首页收入同步更新
   await page.locator('#finish-btn').click();
   await expect(page.locator('#finish-sheet')).toBeVisible();
   await page.locator('#sheet-ok').click();
   await expect(page.locator('#od-status-tag')).toHaveText('已完成');
   await expect(page.locator('#finish-btn')).toBeDisabled();
+  await expect(page.locator('.toast')).toHaveText('订单已完成，已计入今日收入');
   await page.locator('.mp-back').click();
   await expect(page).toHaveURL(/orders\.html$/);
+  await expect(page.locator('.order-toolbar')).toContainText('共 5 单 · 2 单待完成 · 今日已完成 3 单');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.hero-amount')).toHaveText('¥452.00');
+  await expect(page.locator('.home-hello p')).toContainText('今天已完成 3 单');
 });
 
 test('android mini: order counts, game groups and tab badge follow order data after clearing', async ({ page }) => {
@@ -396,6 +465,8 @@ test('android mini: settings can delete and reset orders, price groups and all d
   await expect(page.locator('.group')).toHaveCount(0);
   await expect(page.locator('.android-empty-card')).toContainText('价目表数据已清空');
   await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('#picker-sheet')).toBeVisible();
   await expect(page.locator('#pk-body')).toContainText('价目表数据已清空');
 
   // 重置价目表：恢复默认分组、子项与单位
@@ -633,9 +704,10 @@ test('android mini: price sub-items auto-sum, me switch and order-new picker wor
   await expect(page.locator('#picker-sheet')).toBeVisible();
   await page.locator('.pk-row[data-id="map-mine"] [data-step="1"]').click();
   await page.locator('.pk-row[data-id="map-factory"] [data-step="1"]').click();
-  await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"] [data-parent-sum]')).toHaveText('¥70.00');
-  await expect(page.locator('#pk-total')).toHaveText('258.00');
+  // 价目表中刚把「四号谷地·主矿区」从 40 改为 55，新建订单的价目选择器同步使用最新价格：55 + 30 = 85
+  await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"] [data-parent-sum]')).toHaveText('¥85.00');
+  await expect(page.locator('#pk-total')).toHaveText('273.00');
   await page.locator('#pk-confirm').click();
-  await expect(page.locator('#f-subtotal')).toHaveText('¥258.00');
-  await expect(page.locator('#f-total')).toHaveText('258.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥273.00');
+  await expect(page.locator('#f-total')).toHaveText('273.00');
 });

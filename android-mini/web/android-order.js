@@ -1,0 +1,617 @@
+/* 代肝台 · 安卓端新建订单页与订单详情页（数据驱动） */
+(function () {
+  if (!window.DaiganData) return;
+  var D = window.DaiganData;
+
+  var ICONS = {
+    check: '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>',
+    copy: '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-copy-outline"></use></svg>',
+    bolt: '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-bolt-outline"></use></svg>',
+    chevronDown: '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>',
+    plus: '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>'
+  };
+
+  function currentPage() {
+    return location.pathname.split('/').pop() || '';
+  }
+
+  function showToast(text, duration) {
+    if (window.DaiganAndroid && window.DaiganAndroid.showToast) {
+      window.DaiganAndroid.showToast(text, duration || 1600);
+      return;
+    }
+    var el = document.querySelector('.toast');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add('is-show');
+  }
+
+  function esc(v) {
+    return D.esc(v);
+  }
+
+  function parseYuan(text) {
+    var n = parseFloat(String(text === undefined || text === null ? '' : text).replace(/,/g, '').replace(/[^\d.]/g, ''));
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function toCents(yuan) {
+    return Math.round(yuan * 100);
+  }
+
+  /* ==================== 新建订单 ==================== */
+  var newView = null;
+
+  function buildCatalog(gameKey) {
+    var data = D.getPriceData(D.loadStore());
+    var groups = data[gameKey] || [];
+    var leaves = {};
+    var catalog = [];
+    groups.forEach(function (group) {
+      var items = [];
+      if (group.kind) {
+        (group.parents || []).forEach(function (parent) {
+          var childLabel = parent.childLabel || (group.kind === 'map' ? '小地图' : '具体任务');
+          var children = (parent.children || []).map(function (child) {
+            var unit = child.unit || parent.childUnit || (group.kind === 'map' ? '张' : '个');
+            var unitPrice = parseFloat(child.price) || 0;
+            var leaf = {
+              id: child.id,
+              name: child.name,
+              price: unitPrice,
+              unit: unit,
+              parentId: parent.id,
+              parentName: parent.name,
+              childLabel: childLabel,
+              groupTitle: group.title
+            };
+            leaves[child.id] = leaf;
+            return leaf;
+          });
+          items.push({
+            id: parent.id,
+            name: parent.name,
+            kindLabel: parent.kindLabel || '组合项',
+            childLabel: childLabel,
+            children: children
+          });
+        });
+      } else {
+        (group.items || []).forEach(function (item) {
+          var unit = item.unit || item.unitDefault || (item.free ? '份' : '个');
+          var unitPrice = item.free ? 0 : parseFloat(item.price) || 0;
+          var leaf = {
+            id: item.id,
+            name: item.name,
+            price: unitPrice,
+            unit: unit,
+            parentId: null,
+            parentName: '',
+            groupTitle: group.title,
+            meta: item.meta || '',
+            free: !!item.free
+          };
+          leaves[item.id] = leaf;
+          items.push({ id: item.id, name: item.name, children: null, leaf: leaf });
+        });
+      }
+      if (items.length) catalog.push({ id: group.id, title: group.title, items: items });
+    });
+    return { catalog: catalog, leaves: leaves };
+  }
+
+  function defaultSelection(leaves, gameKey) {
+    var selected = {};
+    if (gameKey === 'endfield') {
+      ['jingtu', 'task-main-1', 'task-main-2'].forEach(function (id) {
+        if (leaves[id]) selected[id] = 1;
+      });
+    }
+    return selected;
+  }
+
+  function copySelection(map) {
+    var copy = {};
+    Object.keys(map || {}).forEach(function (k) { copy[k] = map[k]; });
+    return copy;
+  }
+
+  function newStepperHtml(name, qty, min, disabled) {
+    var safe = esc(name);
+    return '<div class="stepper" role="group" aria-label="' + safe + '数量">' +
+      '<button type="button" data-step="-1" aria-label="减少' + safe + '数量"' + (disabled && qty <= min ? ' disabled' : '') + '>−</button>' +
+      '<span class="num" aria-live="polite">' + qty + '</span>' +
+      '<button type="button" data-step="1" aria-label="增加' + safe + '数量"' + (disabled && qty >= 20 ? ' disabled' : '') + '>＋</button>' +
+      '</div>';
+  }
+
+  function subtotalCents(selected, leaves) {
+    var cents = 0;
+    Object.keys(selected || {}).forEach(function (id) {
+      var leaf = leaves[id];
+      if (!leaf) return;
+      cents += toCents(leaf.price) * (selected[id] || 0);
+    });
+    return cents;
+  }
+
+  function feeValues() {
+    var feeEl = document.getElementById('f-fee');
+    var discountEl = document.getElementById('f-discount');
+    var fee = feeEl ? parseYuan(feeEl.value) : 0;
+    var discount = discountEl ? parseYuan(discountEl.value) : 0;
+    return { fee: fee, discount: discount };
+  }
+
+  function recalcNewTotals() {
+    if (!newView) return;
+    var sub = subtotalCents(newView.selected, newView.leaves);
+    var fees = feeValues();
+    var total = Math.max(0, sub + toCents(fees.fee) - toCents(fees.discount));
+    var subEl = document.getElementById('f-subtotal');
+    var totalEl = document.getElementById('f-total');
+    if (subEl) subEl.textContent = '¥' + D.moneyPlain(sub);
+    if (totalEl) totalEl.textContent = D.moneyPlain(total);
+  }
+
+  function renderNewMain() {
+    if (!newView) return;
+    var leaves = newView.leaves;
+    var selected = newView.selected;
+    var listEl = document.getElementById('pick-list');
+    var countEl = document.getElementById('pick-count');
+    if (!listEl) return;
+    var html = '';
+    var count = 0;
+    var groupsOrder = newView.catalog;
+    groupsOrder.forEach(function (group) {
+      group.items.forEach(function (item) {
+        if (item.children) {
+          var picked = item.children.filter(function (leaf) { return (selected[leaf.id] || 0) > 0; });
+          if (!picked.length) return;
+          count += picked.length;
+          var sumCents = picked.reduce(function (acc, leaf) { return acc + toCents(leaf.price) * (selected[leaf.id] || 0); }, 0);
+          var collapsed = !!newView.collapsed[item.id];
+          html += '<div class="pick-group" data-parent-id="' + esc(item.id) + '">' +
+            '<div class="pick-item pick-item--parent">' +
+            '<div class="pick-info">' +
+            '<div class="pick-name">' + esc(item.name) + '<span class="kind-badge">' + esc(item.kindLabel) + '</span></div>' +
+            '<div class="pick-meta">已选 ' + picked.length + ' 个' + esc(item.childLabel) + ' · 自动合计</div>' +
+            '</div>' +
+            '<div class="pick-parent-sum"><span class="ps-lbl">合计</span><span class="ps-val"><span class="yen">¥</span>' + D.moneyPlain(sumCents) + '</span></div>' +
+            '<button class="icon-btn pick-collapse" type="button" aria-expanded="' + (!collapsed) + '" aria-label="' + (collapsed ? '展开' : '收起') + esc(item.name) + '的子项" data-collapse="' + esc(item.id) + '">' +
+            '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg></button>' +
+            '</div>' +
+            '<div class="pick-children"' + (collapsed ? ' hidden' : '') + '>';
+          picked.forEach(function (leaf) {
+            var qty = selected[leaf.id] || 0;
+            html += '<div class="pick-item pick-item--child" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
+              '<div class="pick-info">' +
+              '<div class="pick-name">' + esc(leaf.name) + '</div>' +
+              '<div class="pick-meta">' + esc(item.name) + ' · ¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</div>' +
+              '</div>' +
+              newStepperHtml(leaf.name, qty, 1, true) +
+              '</div>';
+          });
+          html += '</div></div>';
+        } else {
+          var leaf = item.leaf;
+          var qtyN = selected[leaf.id] || 0;
+          if (!qtyN) return;
+          count += 1;
+          html += '<div class="pick-item" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
+            '<div class="pick-info">' +
+            '<div class="pick-name">' + esc(leaf.name) + '</div>' +
+            '<div class="pick-meta">' + esc(leaf.meta || '') + (leaf.meta ? ' · ' : '') + '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</div>' +
+            '</div>' +
+            newStepperHtml(leaf.name, qtyN, 1, true) +
+            '</div>';
+        }
+      });
+    });
+    listEl.innerHTML = html || '<div class="pick-empty">还没有选择项目，点下方按钮从价目表添加。</div>';
+    if (countEl) countEl.textContent = count + ' 项';
+    recalcNewTotals();
+  }
+
+  function renderPicker() {
+    if (!newView) return;
+    var body = document.getElementById('pk-body');
+    if (!body) return;
+    if (!newView.catalog.length) {
+      var cleared = D.priceDataCleared(D.loadStore());
+      body.innerHTML = '<div class="pk-empty">' + (cleared ? '价目表数据已清空，可先在价目表中添加项目' : '当前游戏暂无可选项目，请先在价目表中添加项目') + '</div>';
+      return;
+    }
+    var html = '';
+    newView.catalog.forEach(function (group) {
+      html += '<div class="pk-group"><div class="pk-group-title">' + esc(group.title) + '</div>';
+      group.items.forEach(function (item) {
+        if (item.children) {
+          var collapsed = !!newView.pickerCollapsed[item.id];
+          html += '<div class="pk-parent" data-parent-id="' + esc(item.id) + '">' +
+            '<button class="pk-parent-head" type="button" aria-expanded="' + (!collapsed) + '">' +
+            '<span class="pk-caret">' + ICONS.chevronDown + '</span>' +
+            '<span class="pk-info">' +
+            '<span class="pk-name">' + esc(item.name) + '<span class="kind-badge">' + esc(item.kindLabel) + '</span></span>' +
+            '<span class="pk-meta">' + item.children.length + ' 个' + esc(item.childLabel) + ' · 子项自动合计</span>' +
+            '</span>' +
+            '<span class="pk-sum-wrap"><span class="pk-sum-lbl">已选</span><span class="pk-sum is-zero" data-parent-sum>¥0.00</span></span>' +
+            '</button>' +
+            '<div class="pk-children"' + (collapsed ? ' hidden' : '') + '>';
+          item.children.forEach(function (leaf) {
+            html += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
+              '<span class="pk-info">' +
+              '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
+              '<span class="pk-row-meta">¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</span>' +
+              '</span>' +
+              newStepperHtml(leaf.name, 0, 0, true) +
+              '</div>';
+          });
+          html += '</div></div>';
+        } else {
+          var leaf = item.leaf;
+          html += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
+            '<span class="pk-info">' +
+            '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
+            '<span class="pk-row-meta">' + esc(leaf.meta || (leaf.free ? '免费' : '')) + (leaf.meta || leaf.free ? ' · ' : '') + (leaf.free ? '免费' : '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit)) + '</span>' +
+            '</span>' +
+            newStepperHtml(leaf.name, 0, 0, true) +
+            '</div>';
+        }
+      });
+      html += '</div>';
+    });
+    body.innerHTML = html;
+  }
+
+  function syncPicker() {
+    if (!newView) return;
+    var body = document.getElementById('pk-body');
+    if (!body) return;
+    var draft = newView.draft;
+    Array.prototype.slice.call(body.querySelectorAll('.pk-row')).forEach(function (row) {
+      var id = row.getAttribute('data-id');
+      var qty = draft[id] || 0;
+      var num = row.querySelector('.num');
+      if (num) num.textContent = String(qty);
+      var minus = row.querySelector('[data-step="-1"]');
+      var plus = row.querySelector('[data-step="1"]');
+      if (minus) minus.disabled = qty <= 0;
+      if (plus) plus.disabled = qty >= 20;
+    });
+    Array.prototype.slice.call(body.querySelectorAll('.pk-parent')).forEach(function (parentEl) {
+      var sum = 0;
+      Array.prototype.slice.call(parentEl.querySelectorAll('.pk-row')).forEach(function (row) {
+        var qty = draft[row.getAttribute('data-id')] || 0;
+        sum += toCents(parseFloat(row.getAttribute('data-price')) || 0) * qty;
+      });
+      var sumEl = parentEl.querySelector('[data-parent-sum]');
+      if (sumEl) {
+        sumEl.textContent = '¥' + D.moneyPlain(sum);
+        sumEl.classList.toggle('is-zero', sum === 0);
+      }
+    });
+    var total = subtotalCents(draft, newView.leaves);
+    var count = 0;
+    Object.keys(draft).forEach(function (id) {
+      if ((draft[id] || 0) > 0 && newView.leaves[id]) count += 1;
+    });
+    var totalEl = document.getElementById('pk-total');
+    var countEl = document.getElementById('pk-count');
+    if (totalEl) totalEl.textContent = D.moneyPlain(total);
+    if (countEl) countEl.textContent = String(count);
+  }
+
+  function openPicker() {
+    if (!newView) return;
+    var sheet = document.getElementById('picker-sheet');
+    if (!sheet) return;
+    newView.draft = copySelection(newView.selected);
+    renderPicker();
+    syncPicker();
+    sheet.hidden = false;
+  }
+
+  function closePicker() {
+    var sheet = document.getElementById('picker-sheet');
+    if (sheet) sheet.hidden = true;
+  }
+
+  function saveNewOrder() {
+    if (!newView || newView.saved) return;
+    var customerEl = document.getElementById('customer');
+    var customer = customerEl ? customerEl.value.trim() : '';
+    if (!customer) {
+      showToast('请填写客户名称', 1600);
+      if (customerEl) customerEl.focus();
+      return;
+    }
+    var selected = newView.selected;
+    var leaves = newView.leaves;
+    var items = [];
+    Object.keys(selected).forEach(function (id) {
+      var leaf = leaves[id];
+      var qty = selected[id] || 0;
+      if (!leaf || qty <= 0) return;
+      var unitPrice = toCents(leaf.price);
+      items.push({ name: leaf.name, qty: qty, unit: leaf.unit, unitPrice: unitPrice, amount: unitPrice * qty });
+    });
+    if (!items.length) {
+      showToast('请先添加代肝项目', 1600);
+      return;
+    }
+    var fees = feeValues();
+    var itemsTotal = items.reduce(function (s, it) { return s + it.amount; }, 0);
+    var rushFee = toCents(fees.fee);
+    var discount = toCents(fees.discount);
+    var total = Math.max(0, itemsTotal + rushFee - discount);
+    var noteEl = document.getElementById('note');
+    var now = new Date();
+    var tones = ['lime', 'amber', 'blue', 'pink'];
+    var existing = D.getOrders(D.loadStore());
+    var order = {
+      id: 'o-' + now.getTime().toString(36) + Math.floor(Math.random() * 100).toString(36),
+      customer: customer,
+      avatar: customer.charAt(0).toUpperCase(),
+      avatarTone: tones[existing.length % tones.length],
+      gameKey: newView.game,
+      gameName: D.gameByKey(newView.game).name,
+      status: 'pending',
+      orderedAt: now.toISOString(),
+      completedAt: null,
+      items: items,
+      itemsTotal: itemsTotal,
+      rushFee: rushFee,
+      discount: discount,
+      total: total,
+      note: noteEl ? noteEl.value.trim() : ''
+    };
+    newView.saved = true;
+    D.updateStore(function (store) {
+      D.addOrder(store, order);
+    });
+    showToast('订单已保存为待完成', 1200);
+    setTimeout(function () {
+      location.href = 'orders.html';
+    }, 900);
+  }
+
+  function initNewOrder() {
+    if (currentPage() !== 'order-new.html') return;
+    var data = D.getPriceData(D.loadStore());
+    var initial = buildCatalog('endfield');
+    newView = {
+      game: 'endfield',
+      catalog: initial.catalog,
+      leaves: initial.leaves,
+      selected: defaultSelection(initial.leaves, 'endfield'),
+      draft: {},
+      collapsed: {},
+      pickerCollapsed: {},
+      saved: false,
+      dataRef: data
+    };
+    renderNewMain();
+
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var chip = t.closest('.chip[data-game]');
+      if (chip) {
+        var key = chip.getAttribute('data-game');
+        if (!key || key === newView.game) return;
+        newView.game = key;
+        Array.prototype.slice.call(document.querySelectorAll('.chip[data-game]')).forEach(function (c) {
+          var on = c === chip;
+          c.classList.toggle('is-active', on);
+          c.setAttribute('aria-selected', String(on));
+        });
+        var built = buildCatalog(key);
+        newView.catalog = built.catalog;
+        newView.leaves = built.leaves;
+        newView.selected = defaultSelection(built.leaves, key);
+        newView.pickerCollapsed = {};
+        renderNewMain();
+        showToast('已切换到「' + D.gameByKey(key).name + '」价目表', 1600);
+        return;
+      }
+      if (t.closest('#open-picker')) {
+        openPicker();
+        return;
+      }
+      if (t.closest('#picker-close')) {
+        closePicker();
+        return;
+      }
+      var sheet = document.getElementById('picker-sheet');
+      if (sheet && t === sheet) {
+        closePicker();
+        return;
+      }
+      var head = t.closest('.pk-parent-head');
+      if (head) {
+        var parentEl = head.closest('.pk-parent');
+        var pid = parentEl ? parentEl.getAttribute('data-parent-id') : '';
+        var open = head.getAttribute('aria-expanded') === 'true';
+        head.setAttribute('aria-expanded', String(!open));
+        var childrenEl = parentEl ? parentEl.querySelector('.pk-children') : null;
+        if (childrenEl) childrenEl.hidden = open;
+        if (pid) newView.pickerCollapsed[pid] = open;
+        return;
+      }
+      var stepBtn = t.closest('[data-step]');
+      if (stepBtn) {
+        var row = stepBtn.closest('.pk-row');
+        if (row) {
+          var id = row.getAttribute('data-id');
+          var cur = newView.draft[id] || 0;
+          var next = Math.max(0, Math.min(20, cur + parseInt(stepBtn.getAttribute('data-step'), 10)));
+          if (next > 0) newView.draft[id] = next;
+          else delete newView.draft[id];
+          syncPicker();
+          return;
+        }
+        var mainRow = stepBtn.closest('.pick-item[data-id]');
+        if (mainRow) {
+          var mid = mainRow.getAttribute('data-id');
+          var mcur = newView.selected[mid] || 0;
+          var mnext = Math.max(1, Math.min(20, mcur + parseInt(stepBtn.getAttribute('data-step'), 10)));
+          newView.selected[mid] = mnext;
+          renderNewMain();
+          return;
+        }
+      }
+      var collapseBtn = t.closest('.pick-collapse');
+      if (collapseBtn) {
+        var cid = collapseBtn.getAttribute('data-collapse');
+        newView.collapsed[cid] = !newView.collapsed[cid];
+        renderNewMain();
+        return;
+      }
+      if (t.closest('#pk-confirm')) {
+        newView.selected = copySelection(newView.draft);
+        closePicker();
+        renderNewMain();
+        var hasAny = Object.keys(newView.selected).some(function (k) { return (newView.selected[k] || 0) > 0; });
+        showToast(hasAny ? '已加入订单，合计已更新' : '已清空订单项目', 1600);
+        return;
+      }
+      if (t.closest('#save-btn')) {
+        saveNewOrder();
+      }
+    });
+
+    var feeEl = document.getElementById('f-fee');
+    var discountEl = document.getElementById('f-discount');
+    if (feeEl) feeEl.addEventListener('input', recalcNewTotals);
+    if (discountEl) discountEl.addEventListener('input', recalcNewTotals);
+  }
+
+  /* ==================== 订单详情 ==================== */
+  var detailOrder = null;
+
+  function renderDetail(order) {
+    if (!order) return;
+    var done = order.status === 'done';
+    var sumNames = (order.items || []).map(function (it) { return it.name; }).join(' + ');
+    var wrap = document.querySelector('.wrap');
+    var itemsHtml = (order.items || []).map(function (it) {
+      var unit = it.unit || '';
+      return '<div class="line-item">' +
+        '<div>' +
+        '<div class="li-name">' + esc(it.name) + '</div>' +
+        '<div class="li-meta">' + (unit ? '× ' + esc(it.qty) + ' ' + esc(unit) + ' · ' : '× ' + esc(it.qty) + ' · ') + '单价 ' + D.moneyText(it.unitPrice || 0) + '</div>' +
+        '</div>' +
+        '<div class="li-price"><span class="yen">¥</span>' + D.moneyPlain(it.amount || 0) + '</div>' +
+        '</div>';
+    }).join('');
+    if (wrap) {
+      wrap.innerHTML =
+        '<section class="card od-hero" style="margin-top: 4px;">' +
+        '<div class="od-statusrow">' +
+        '<span class="tag ' + (done ? 'tag--done' : 'tag--todo') + '" id="od-status-tag">' + (done ? '已完成' : '待完成') + '</span>' +
+        '<span class="tag tag--muted">' + esc(order.gameName || '未分类') + '</span>' +
+        '<span class="od-id">#' + esc(String(order.id).toUpperCase()) + '</span>' +
+        '</div>' +
+        '<h1 class="od-customer">' + esc(order.customer) + '</h1>' +
+        '<div class="od-meta">下单 ' + esc(D.formatDetailTime(order.orderedAt)) + ' · ' + esc(sumNames) +
+        '<span id="od-done-meta">' + (done && order.completedAt ? ' · 完成于 ' + esc(D.formatClock(order.completedAt)) : '') + '</span></div>' +
+        '</section>' +
+        '<section class="card detail-card" aria-label="订单明细">' +
+        '<div class="card-label">订单明细</div>' + itemsHtml +
+        '<div class="sum-rows">' +
+        '<div class="sum-row"><span>明细合计</span><span class="val">' + D.moneyText(order.itemsTotal || 0) + '</span></div>' +
+        '<div class="sum-row"><span>加急费</span><span class="val">' + D.moneyText(order.rushFee || 0) + '</span></div>' +
+        '<div class="sum-row"><span>优惠</span><span class="val">-' + D.moneyText(order.discount || 0) + '</span></div>' +
+        '<div class="sum-row sum-row--total"><span>实收</span><span class="val"><span class="yen">¥</span>' + D.moneyPlain(order.total || 0) + '</span></div>' +
+        '</div>' +
+        '<div class="od-tip">' + ICONS.bolt + '<span>价格快照：保存时的价目，之后修改价目表不影响本单。</span></div>' +
+        '</section>' +
+        '<section class="card detail-card" aria-label="客户备注">' +
+        '<div class="card-label">客户备注</div>' +
+        '<p class="od-note">' + esc(order.note || '暂无备注') + '</p>' +
+        '</section>';
+    }
+    var finishBtn = document.getElementById('finish-btn');
+    if (finishBtn) {
+      if (done) {
+        finishBtn.className = 'btn btn--soft btn--grow';
+        finishBtn.disabled = true;
+        finishBtn.innerHTML = '已完成';
+      } else {
+        finishBtn.className = 'btn btn--primary btn--grow';
+        finishBtn.disabled = false;
+        finishBtn.innerHTML = ICONS.check + '标记完成';
+      }
+    }
+  }
+
+  function renderDetailMissing() {
+    var wrap = document.querySelector('.wrap');
+    if (wrap) wrap.innerHTML = '<div class="android-empty-card">订单不存在或已被删除。</div>';
+    var actionbar = document.querySelector('.mp-actionbar');
+    if (actionbar) actionbar.hidden = true;
+  }
+
+  function initDetail() {
+    if (currentPage() !== 'order-detail.html') return;
+    var params = new URLSearchParams(location.search);
+    var id = params.get('id');
+    var orders = D.getOrders(D.loadStore());
+    var order = id ? D.findOrder(orders, id) : orders[0] || null;
+    if (!order) {
+      detailOrder = null;
+      renderDetailMissing();
+      return;
+    }
+    detailOrder = order;
+    renderDetail(order);
+
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest('[data-copy]')) {
+        showToast('已复制订单摘要，可直接发给客户', 1700);
+        return;
+      }
+      var finishBtn = t.closest('#finish-btn');
+      if (finishBtn) {
+        if (!detailOrder || detailOrder.status === 'done') return;
+        var sheet = document.getElementById('finish-sheet');
+        var desc = sheet ? sheet.querySelector('.sheet-desc') : null;
+        if (desc) {
+          desc.textContent = '完成后记录完成时间 ' + D.formatDetailTime(new Date().toISOString()) + '，订单移入已完成并计入今日收入。';
+        }
+        if (sheet) sheet.hidden = false;
+        return;
+      }
+      if (t.closest('#sheet-cancel')) {
+        var s1 = document.getElementById('finish-sheet');
+        if (s1) s1.hidden = true;
+        return;
+      }
+      var sheetEl = document.getElementById('finish-sheet');
+      if (sheetEl && t === sheetEl) {
+        sheetEl.hidden = true;
+        return;
+      }
+      if (t.closest('#sheet-ok')) {
+        var s2 = document.getElementById('finish-sheet');
+        if (s2) s2.hidden = true;
+        if (!detailOrder) return;
+        var updated = null;
+        D.updateStore(function (store) {
+          updated = D.completeOrder(store, detailOrder.id);
+        });
+        if (!updated) return;
+        detailOrder = updated;
+        renderDetail(updated);
+        showToast('订单已完成，已计入今日收入', 1700);
+      }
+    });
+  }
+
+  initNewOrder();
+  initDetail();
+})();

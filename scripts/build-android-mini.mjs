@@ -150,10 +150,7 @@ function buildWww(destDir) {
       html = html.replace(/\s*<div class="data-cell">\s*<div class="lbl">消息<\/div>[\s\S]*?<\/div><\/div>/, '');
     }
     // 订单页由 android.js 按订单数据重新渲染，移除设计稿自带的静态脚本避免旧逻辑叠加
-    if (file === 'orders.html') {
-      html = html.replace(/\s*<script>[\s\S]*?<\/script>\n?/, '\n');
-    }
-    if (file === 'price.html') {
+    if (['orders.html', 'price.html', 'order-detail.html', 'order-new.html'].includes(file)) {
       html = html.replace(/\s*<script>[\s\S]*?<\/script>\n?/, '\n');
     }
     if (/messages\.html/.test(html)) fail(`${file} 仍引用了已移除的消息页面`);
@@ -164,7 +161,7 @@ function buildWww(destDir) {
     );
     html = html.replace(
       /<\/body>/,
-      '  <script src="android-data.js"></script>\n  <script src="android-price.js"></script>\n  <script src="android.js"></script>\n</body>',
+      '  <script src="android-data.js"></script>\n  <script src="android-price.js"></script>\n  <script src="android-order.js"></script>\n  <script src="android.js"></script>\n</body>',
     );
     if (/<c-mp-/.test(html)) fail(`${file} 仍有未展开的自定义元素`);
     html = html.replace(/\s*<meta name="dsh-[^>]*>/g, '');

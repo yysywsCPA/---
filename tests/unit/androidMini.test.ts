@@ -26,7 +26,7 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     }
     expect(fs.existsSync(path.join(WWW, 'messages.html'))).toBe(false);
     expect(fs.existsSync(path.join(WWW, 'index.html'))).toBe(true);
-    for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android-data.js', 'android-price.js', 'android.js']) {
+    for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android-data.js', 'android-price.js', 'android-order.js', 'android.js']) {
       expect(fs.existsSync(path.join(WWW, asset)), asset).toBe(true);
     }
     // index.html is a copy of the home screen
@@ -44,6 +44,7 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
       expect(html, name).toContain('<script src="android.js"></script>');
       expect(html, name).toContain('<script src="android-data.js"></script>');
       expect(html, name).toContain('<script src="android-price.js"></script>');
+      expect(html, name).toContain('<script src="android-order.js"></script>');
       expect(html.indexOf('src="android-data.js"'), name).toBeLessThan(html.indexOf('src="android.js"'));
       expect(html.indexOf('src="android-price.js"'), name).toBeLessThan(html.indexOf('src="android.js"'));
       expect(html, name).toContain('class="mp-nav"');
@@ -163,6 +164,21 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     const priceHtml = readScreen('price.html');
     expect(priceHtml).toContain('<script src="android-price.js"></script>');
     expect(priceHtml).not.toMatch(/<script>[\s\S]*?<\/script>/);
+  });
+
+  it('creates new orders into the order data layer and renders their detail page', () => {
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    for (const fn of ['buildCatalog', 'saveNewOrder', 'renderDetail', 'initNewOrder', 'initDetail']) {
+      expect(orderJs, fn).toContain(fn);
+    }
+    expect(orderJs).toContain('addOrder');
+    expect(orderJs).toContain('completeOrder');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-order.js'), 'utf8')).toBe(orderJs);
+    for (const file of ['order-detail.html', 'order-new.html']) {
+      const html = readScreen(file);
+      expect(html, file).toContain('<script src="android-order.js"></script>');
+      expect(html, file).not.toMatch(/<script>[\s\S]*?<\/script>/);
+    }
   });
 
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
