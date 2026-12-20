@@ -74,8 +74,8 @@ test('price list: game/group/item CRUD, reorder, disable, delete confirmations',
   let fixedRow = page.locator('.price-item-row', { hasText: '固定项目' });
   await expect(fixedRow).toContainText('¥12.50');
   await expect(fixedRow).toContainText('/ 次');
-  // description stored in data but not rendered inline; editable via the hint editor
-  await expect(fixedRow).not.toContainText('固定价说明');
+  // 包含内容说明显示在项目名称下方（与分组提示一致），仍可通过编辑提示修改
+  await expect(fixedRow.locator('.price-item-desc')).toHaveText('固定价说明');
   await fixedRow.getByRole('button', { name: '编辑提示 固定项目' }).click();
   modal = page.locator('.modal-card');
   await expect(modal.locator('#hint-primary')).toHaveValue('固定价说明');

@@ -297,7 +297,7 @@ export function ItemFormModal({
           <Button onClick={onClose}>取消</Button>
           {!item && (
             <Button data-testid="item-save-continue" onClick={submitContinue}>
-              保存并继续添加
+              继续添加下一个
             </Button>
           )}
           <Button variant="primary" type="submit" form="item-form">
