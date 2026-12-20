@@ -3562,3 +3562,6 @@
   word-break: break-all;
 }
 .cred-password { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+
+/* 去掉消息功能后首页仅保留待完成任务：单列占满整行 */
+.home-page .home-grid.home-grid--single { grid-template-columns: minmax(0, 1fr); }

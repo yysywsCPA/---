@@ -1,20 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '@/store/appStore';
-import { useUiStore, toast, confirmDialog } from '@/store/uiStore';
+import { toast, confirmDialog } from '@/store/uiStore';
 import { Icon, type IconName } from '@/components/icons';
 import { Button, IconButton } from '@/components/ui';
 import { formatDateTimeSec } from '@/lib/date';
 import { downloadText } from '@/lib/download';
 import { getPendingOrders } from '@/domain/selectors';
 import { cx } from '@/lib/cls';
-import { GlobalManualMessageModal } from '@/features/messages/MessageFormModal';
 import { APP_TITLE_MAX_LENGTH } from '@/data/appInfo';
 import { readSyncConfig, syncNow } from '@/domain/sync';
 
 const NAV: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/home', label: '首页', icon: 'home' },
-  { to: '/messages', label: '消息聚合', icon: 'inbox' },
   { to: '/orders', label: '代肝订单', icon: 'orders' },
   { to: '/price', label: '价目表管理', icon: 'price' },
   { to: '/backup', label: '数据备份', icon: 'backup' },
@@ -22,7 +20,6 @@ const NAV: Array<{ to: string; label: string; icon: IconName }> = [
 
 function pageMeta(pathname: string): { title: string; back?: string } {
   if (pathname.startsWith('/home')) return { title: '首页' };
-  if (pathname.startsWith('/messages')) return { title: '消息聚合' };
   if (pathname === '/orders/new') return { title: '新建订单', back: '/orders' };
   if (/^\/orders\/[^/]+\/edit$/.test(pathname)) return { title: '编辑订单', back: pathname.replace(/\/edit$/, '') };
   if (/^\/orders\/[^/]+$/.test(pathname)) return { title: '订单详情', back: '/orders' };
@@ -188,19 +185,10 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const loadIssue = useAppStore((s) => s.loadIssue);
-  const messages = useAppStore((s) => s.messages);
   const orders = useAppStore((s) => s.orders);
-  const openManualMessage = useUiStore((s) => s.openManualMessage);
   const meta = pageMeta(location.pathname);
   const isOrderForm = location.pathname === '/orders/new' || /^\/orders\/[^/]+\/edit$/.test(location.pathname);
   const pendingOrders = useMemo(() => getPendingOrders(orders).length, [orders]);
-  const pendingMessages = useMemo(() => {
-    let count = 0;
-    for (const m of messages) {
-      if (!m.read || !m.handled) count++;
-    }
-    return count;
-  }, [messages]);
   const appTitle = useAppStore((s) => s.settings.appTitle);
 
   useEffect(() => {
@@ -262,7 +250,7 @@ export function AppShell() {
           </div>
           <nav className="nav-list">
             {NAV.map((item) => {
-              const badge = item.to === '/orders' ? pendingOrders : item.to === '/messages' ? pendingMessages : 0;
+              const badge = item.to === '/orders' ? pendingOrders : 0;
               return (
                 <NavLink key={item.to} to={item.to} className={({ isActive }) => cx('nav-item', isActive && 'active')}>
                   <Icon name={item.icon} size={18} />
@@ -289,9 +277,6 @@ export function AppShell() {
               <Button icon="plus" onClick={() => navigate('/orders/new')} disabled={isOrderForm}>
                 新建订单
               </Button>
-              <Button variant="primary" icon="note" onClick={() => openManualMessage(null)}>
-                手动录入消息
-              </Button>
             </div>
           </header>
           <main className="content">
@@ -299,7 +284,6 @@ export function AppShell() {
           </main>
         </div>
       </div>
-      <GlobalManualMessageModal />
     </>
   );
 }

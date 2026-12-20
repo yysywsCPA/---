@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { addManualMessage, createFreeOrder } from './helpers';
+import { createFreeOrder } from './helpers';
 
 async function expectNoHorizontalOverflow(page: Page, label: string) {
   const info = await page.evaluate(() => ({
@@ -24,7 +24,9 @@ test('mobile layout: Android phone viewport keeps every page usable without hori
   expect(cols.trim().split(/\s+/)).toHaveLength(1);
   const homePage = await page.getByTestId('home-page').evaluate((el) => ({ height: getComputedStyle(el).height, overflow: getComputedStyle(el).overflowY }));
   expect(homePage.overflow).not.toBe('hidden');
-  await expect(page.locator('.sidebar .nav-item')).toHaveCount(5);
+  await expect(page.locator('.sidebar .nav-item')).toHaveCount(4);
+  await expect(page.locator('.nav-item', { hasText: '消息聚合' })).toHaveCount(0);
+  await expect(page.getByTestId('home-messages')).toHaveCount(0);
   // nav is a horizontally scrollable row on mobile
   const navOverflow = await page.locator('.nav-list').evaluate((el) => getComputedStyle(el).overflowX);
   expect(['auto', 'scroll']).toContain(navOverflow);
@@ -34,44 +36,6 @@ test('mobile layout: Android phone viewport keeps every page usable without hori
   expect(navItemHeight).toBeGreaterThanOrEqual(40);
   const topButtonHeight = await page.locator('.topbar-actions .btn').first().evaluate((el) => el.getBoundingClientRect().height);
   expect(topButtonHeight).toBeGreaterThanOrEqual(42);
-
-  // manual message modal fits the phone screen and manual entry works
-  await page.locator('.topbar').getByRole('button', { name: '手动录入消息' }).click();
-  const modal = page.locator('.modal-card');
-  await expect(modal).toBeVisible();
-  const modalBox = (await modal.boundingBox())!;
-  expect(modalBox.x).toBeGreaterThanOrEqual(0);
-  expect(modalBox.x + modalBox.width).toBeLessThanOrEqual(390 + 1);
-  expect(await modal.locator('#msg-title').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
-  await modal.locator('#msg-title').fill('手机端消息');
-  await modal.locator('#msg-content').fill('在手机宽度下录入的消息');
-  await modal.getByRole('button', { name: '保存消息' }).click();
-  await expect(modal).toBeHidden();
-  await expect(page.getByTestId('home-messages')).toContainText('手机端消息');
-  await expectNoHorizontalOverflow(page, 'home with message');
-
-  // messages page
-  await page.locator('.nav-item', { hasText: '消息聚合' }).click();
-  await expect(page.locator('.topbar-title')).toHaveText('消息聚合');
-  await expect(page.locator('.msg-row')).toHaveCount(1);
-  await expectNoHorizontalOverflow(page, 'messages');
-  // platform groups work in portrait: add a second platform message, then collapse/expand its group
-  await addManualMessage(page, { title: '手机端闲鱼消息', content: '来自闲鱼的消息', platformLabel: '闲鱼' });
-  await expect(page.locator('.msg-group')).toHaveCount(2);
-  const biliGroup = page.locator('.msg-group').nth(0);
-  const xianyuGroup = page.locator('.msg-group').nth(1);
-  await expect(biliGroup.locator('.msg-group-name')).toHaveText('B站');
-  await expect(xianyuGroup.locator('.msg-group-name')).toHaveText('闲鱼');
-  await expect(biliGroup.locator('.msg-row')).toHaveCount(1);
-  await expect(xianyuGroup.locator('.msg-row')).toHaveCount(1);
-  const groupHeadHeight = await biliGroup.locator('.msg-group-head').evaluate((el) => el.getBoundingClientRect().height);
-  expect(groupHeadHeight).toBeGreaterThanOrEqual(40);
-  await biliGroup.getByRole('button', { name: '收起平台分组 B站' }).click();
-  await expect(biliGroup.locator('.msg-row')).toHaveCount(0);
-  await expect(xianyuGroup.locator('.msg-row')).toHaveCount(1);
-  await expectNoHorizontalOverflow(page, 'messages grouped');
-  await biliGroup.getByRole('button', { name: '展开平台分组 B站' }).click();
-  await expect(biliGroup.locator('.msg-row')).toHaveCount(1);
 
   // price page
   await page.locator('.nav-item', { hasText: '价目表管理' }).click();

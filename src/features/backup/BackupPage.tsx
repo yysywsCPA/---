@@ -69,7 +69,7 @@ export function BackupPage() {
       const s = getDataStats(parsed.data);
       const ok = await confirmDialog({
         title: '导入备份并覆盖当前数据？',
-        message: `文件：${file.name}\n导出于：${formatDateTime(parsed.file.exportedAt)}\n包含：消息 ${s.messages} 条、订单 ${s.orders} 单、游戏分类 ${s.games} 个、价目项目 ${s.items} 个。\n\n导入会覆盖当前全部本地数据（当前有消息 ${stats.messages} 条、订单 ${stats.orders} 单），且无法撤销。`,
+        message: `文件：${file.name}\n导出于：${formatDateTime(parsed.file.exportedAt)}\n包含：订单 ${s.orders} 单、游戏分类 ${s.games} 个、价目项目 ${s.items} 个。\n\n导入会覆盖当前全部本地数据（当前有订单 ${stats.orders} 单），且无法撤销。`,
         confirmText: '确认覆盖并导入',
         cancelText: '取消',
         danger: true,
@@ -123,16 +123,12 @@ export function BackupPage() {
         <div>
           <div className="reminder-title">清理浏览器数据前，请先导出备份</div>
           <div className="reminder-desc">
-            所有消息、平台、订单和价目表只保存在当前电脑的这个浏览器本地，不会上传云端。清理浏览器数据、重装系统或更换浏览器后数据会丢失，请定期导出备份文件。
+            所有订单、价目表和设置只保存在当前电脑的这个浏览器本地，不会上传云端。清理浏览器数据、重装系统或更换浏览器后数据会丢失，请定期导出备份文件。
           </div>
         </div>
       </div>
 
       <div className="stat-grid">
-        <GlassCard className="stat-card">
-          <div className="stat-num" data-testid="stat-messages">{stats.messages}</div>
-          <div className="stat-label">消息数</div>
-        </GlassCard>
         <GlassCard className="stat-card">
           <div className="stat-num" data-testid="stat-orders">{stats.orders}</div>
           <div className="stat-label">订单数</div>
@@ -150,10 +146,6 @@ export function BackupPage() {
       <div className="backup-grid">
         <GlassCard className="stack-sm">
           <h3 className="section-title">本地数据概况</h3>
-          <div className="detail-kv">
-            <span>平台数</span>
-            <span>{stats.platforms}</span>
-          </div>
           <div className="detail-kv">
             <span>价目分组数</span>
             <span>{stats.groups}</span>
@@ -178,7 +170,7 @@ export function BackupPage() {
           <h3 className="section-title">备份说明</h3>
           <ul className="backup-notes">
             <li>导出：生成一个 JSON 备份文件并下载到浏览器默认下载文件夹。</li>
-            <li>备份包含：平台、消息、游戏分类、价目分组、价目项目、订单与价格快照、备注等全部本地业务数据。</li>
+            <li>备份包含：游戏分类、价目分组、价目项目、订单与价格快照、客户账号密码、备注等全部本地业务数据。</li>
             <li>导入：先校验文件完整性，再提示「会覆盖当前数据」，确认后才会恢复。</li>
             <li>导入失败不会破坏当前数据；导入成功后会立即刷新全部页面数据。</li>
             <li>「最近备份时间」在成功导出备份后更新。</li>

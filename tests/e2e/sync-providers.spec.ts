@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { addManualMessage } from './helpers';
+import { setAppTitle } from './helpers';
 
 const BASE = 'http://127.0.0.1:4180';
 
@@ -21,7 +21,7 @@ test('cloud sync alternatives: manual sync code transfers data between two devic
   const b = await newDesktopPage(browser);
   try {
     await a.page.goto('/#/home');
-    await addManualMessage(a.page, { title: '离线同步消息', content: '通过同步码传输的数据' });
+    await setAppTitle(a.page, '离线同步标题');
     await a.page.goto('/#/backup');
     await expect(a.page.getByTestId('sync-panel')).toBeVisible();
     await a.page.getByTestId('sync-provider').selectOption('manual');
@@ -30,7 +30,7 @@ test('cloud sync alternatives: manual sync code transfers data between two devic
     await a.page.getByTestId('sync-code-generate').click();
     const code = await a.page.getByTestId('sync-code').inputValue();
     expect(code).toContain('game-boosting-personal-backend-sync');
-    expect(code).toContain('离线同步消息');
+    expect(code).toContain('离线同步标题');
 
     // 设备 B：错误的同步码会被拒绝
     await b.page.goto('/#/backup');
@@ -43,8 +43,7 @@ test('cloud sync alternatives: manual sync code transfers data between two devic
     await b.page.getByTestId('sync-code').fill(code);
     await b.page.getByTestId('sync-code-import').click();
     await expect(b.page.locator('.toast').filter({ hasText: '已导入同步码数据' }).last()).toBeVisible();
-    await b.page.locator('.nav-item', { hasText: '首页' }).click();
-    await expect(b.page.getByTestId('home-messages')).toContainText('离线同步消息');
+    await expect(b.page.locator('.brand-name-text')).toHaveText('离线同步标题');
   } finally {
     await a.ctx.close();
     await b.ctx.close();
@@ -57,7 +56,7 @@ test('cloud sync alternatives: custom HTTP endpoint provider uploads and downloa
   const b = await newDesktopPage(browser);
   try {
     await a.page.goto('/#/home');
-    await addManualMessage(a.page, { title: 'HTTP同步消息', content: '通过自定义接口同步' });
+    await setAppTitle(a.page, 'HTTP同步标题');
     await a.page.goto('/#/backup');
     await expect(a.page.getByTestId('sync-panel')).toBeVisible();
     await a.page.getByTestId('sync-provider').selectOption('http');
@@ -76,7 +75,7 @@ test('cloud sync alternatives: custom HTTP endpoint provider uploads and downloa
       return res.ok ? res.json() : null;
     });
     expect(remote.format).toBe('game-boosting-personal-backend-sync');
-    expect(remote.data.messages.map((m: { title: string }) => m.title)).toContain('HTTP同步消息');
+    expect(remote.data.settings.appTitle).toBe('HTTP同步标题');
 
     // 设备 B 使用同一 HTTP 接口与 Token，首次同步拉取云端数据
     await b.page.goto('/#/backup');
@@ -90,8 +89,7 @@ test('cloud sync alternatives: custom HTTP endpoint provider uploads and downloa
     await b.page.getByTestId('sync-now').click();
     await pullB;
     await expect(b.page.getByTestId('sync-status')).toContainText('已下载：云端数据较新');
-    await b.page.locator('.nav-item', { hasText: '首页' }).click();
-    await expect(b.page.getByTestId('home-messages')).toContainText('HTTP同步消息');
+    await expect(b.page.locator('.brand-name-text')).toHaveText('HTTP同步标题');
 
     // 错误 Token 给出清晰提示
     await a.page.getByTestId('sync-token').fill('wrong-token');

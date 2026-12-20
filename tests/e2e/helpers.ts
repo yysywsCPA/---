@@ -8,28 +8,19 @@ export async function navTo(page: Page, label: string): Promise<void> {
   await page.locator('.nav-item', { hasText: label }).click();
 }
 
-export async function addManualMessage(
-  page: Page,
-  opts: { title?: string; content?: string; platformLabel?: string; pinned?: boolean },
-): Promise<void> {
-  await page.locator('.topbar').getByRole('button', { name: '手动录入消息' }).click();
-  const modal = page.locator('.modal-card');
-  await expect(modal).toBeVisible();
-  if (opts.platformLabel) {
-    await modal.locator('#msg-platform').selectOption({ label: opts.platformLabel });
-  }
-  if (opts.title !== undefined) await modal.locator('#msg-title').fill(opts.title);
-  if (opts.content !== undefined) await modal.locator('#msg-content').fill(opts.content);
-  if (opts.pinned) await modal.getByRole('switch', { name: '置顶消息' }).click();
-  await modal.getByRole('button', { name: '保存消息' }).click();
-  await expect(modal).toBeHidden();
-}
-
 export async function confirmDialogAction(page: Page, buttonName: string): Promise<void> {
   const dialog = page.locator('.confirm-card');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: buttonName }).click();
   await expect(dialog).toBeHidden();
+}
+
+/** 通过顶部标题编辑功能写入一条业务数据（用于持久化 / 日志 / 同步场景）。 */
+export async function setAppTitle(page: Page, title: string): Promise<void> {
+  await page.getByTestId('app-title-button').click();
+  await page.getByTestId('app-title-input').fill(title);
+  await page.getByRole('button', { name: '保存项目标题' }).click();
+  await expect(page.locator('.brand-name-text')).toHaveText(title);
 }
 
 /** Creates a minimal pending order with a single free item and lands on its detail page. */

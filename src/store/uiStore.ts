@@ -25,19 +25,15 @@ interface ConfirmState {
 interface UiStore {
   toasts: ToastItem[];
   confirmState: ConfirmState | null;
-  manualMessage: { open: boolean; platformId: string | null };
   pushToast: (type: ToastType, message: string) => void;
   dismissToast: (id: string) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   resolveConfirm: (ok: boolean) => void;
-  openManualMessage: (platformId?: string | null) => void;
-  closeManualMessage: () => void;
 }
 
 export const useUiStore = create<UiStore>()((set, get) => ({
   toasts: [],
   confirmState: null,
-  manualMessage: { open: false, platformId: null },
 
   pushToast: (type, message) => {
     const id = uid();
@@ -67,8 +63,6 @@ export const useUiStore = create<UiStore>()((set, get) => ({
     current.resolve(ok);
   },
 
-  openManualMessage: (platformId = null) => set({ manualMessage: { open: true, platformId } }),
-  closeManualMessage: () => set({ manualMessage: { open: false, platformId: null } }),
 }));
 
 export const toast = {

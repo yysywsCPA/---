@@ -7,7 +7,6 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 // 路由级代码分割：各页面按需加载，降低首屏脚本体积与启动耗时
 const HomePage = lazy(() => import('@/features/home/HomePage').then((m) => ({ default: m.HomePage })));
-const MessagesPage = lazy(() => import('@/features/messages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 const OrdersPage = lazy(() => import('@/features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
 const OrderFormPage = lazy(() => import('@/features/orders/OrderFormPage').then((m) => ({ default: m.OrderFormPage })));
 const OrderDetailPage = lazy(() => import('@/features/orders/OrderDetailPage').then((m) => ({ default: m.OrderDetailPage })));
@@ -31,7 +30,6 @@ export default function App() {
             <Route element={<AppShell />}>
               <Route path="/" element={<Navigate to="/home" replace />} />
               <Route path="/home" element={<HomePage />} />
-              <Route path="/messages" element={<MessagesPage />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/orders/new" element={<OrderFormPage />} />
               <Route path="/orders/:id/edit" element={<OrderFormPage />} />

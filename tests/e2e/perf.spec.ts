@@ -9,23 +9,22 @@ test('perf: routes are code-split and page chunks load on demand', async ({ page
 
   await page.goto('/#/home');
   await expect(page.locator('[data-testid="home-page"]')).toBeVisible();
-  // 只加载首屏与首页 chunk，不提前下载价目表 / 消息页代码
+  // 只加载首屏与首页 chunk，不提前下载价目表 / 订单页代码
   expect(requested.some((u) => /HomePage-/.test(u))).toBe(true);
   expect(requested.some((u) => /PricePage-/.test(u))).toBe(false);
-  expect(requested.some((u) => /MessagesPage-/.test(u))).toBe(false);
+  expect(requested.some((u) => /OrdersPage-/.test(u))).toBe(false);
 
   // 进入价目表时才按需加载价目表 chunk
   await page.locator('.nav-item', { hasText: '价目表管理' }).click();
   await expect(page.locator('.page-title')).toHaveText('价目表管理');
   expect(requested.some((u) => /PricePage-/.test(u))).toBe(true);
-  expect(requested.some((u) => /MessagesPage-/.test(u))).toBe(false);
+  expect(requested.some((u) => /OrdersPage-/.test(u))).toBe(false);
 
   // 其他懒加载页面同样可用
-  await page.locator('.nav-item', { hasText: '消息聚合' }).click();
-  await expect(page.locator('.page-title')).toHaveText('消息聚合');
-  expect(requested.some((u) => /MessagesPage-/.test(u))).toBe(true);
   await page.locator('.nav-item', { hasText: '代肝订单' }).click();
   await expect(page.locator('.page-title')).toHaveText('代肝订单');
+  expect(requested.some((u) => /OrdersPage-/.test(u))).toBe(true);
+  expect(requested.some((u) => /MessagesPage-/.test(u))).toBe(false);
   await page.locator('.nav-item', { hasText: '数据备份' }).click();
   await expect(page.locator('.page-title')).toHaveText('数据备份');
   await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { addManualMessage } from './helpers';
+import { setAppTitle } from './helpers';
 
 const BASE = 'http://127.0.0.1:4180';
 
@@ -60,7 +60,7 @@ test('cloud sync WebDAV: Jianguoyun-style folders are created automatically (MKC
 
     // 修改本机数据后上传，再次同步：两端一致
     await page.goto('/#/home');
-    await addManualMessage(page, { title: '同步测试消息', content: '触发本机数据更新' });
+    await setAppTitle(page, '同步测试标题');
     await page.goto('/#/backup');
     await expect(page.getByTestId('sync-panel')).toBeVisible();
     await clickSync(page);
