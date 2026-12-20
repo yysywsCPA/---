@@ -144,10 +144,12 @@ export function HomePage() {
         </div>
       </div>
       <HomeHostingReminders />
-      <div className="home-grid home-grid--single">
-        <HomeTasks />
+      <div className="home-main-grid" data-testid="home-main-grid">
+        <div className="home-grid home-grid--single">
+          <HomeTasks />
+        </div>
+        <HomeRevenue />
       </div>
-      <HomeRevenue />
     </div>
   );
 }
