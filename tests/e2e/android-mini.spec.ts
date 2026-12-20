@@ -538,6 +538,91 @@ test('android mini: price list can add groups and items after data is cleared', 
   await expect(page.locator('#f-subtotal')).toHaveText('¥88.00');
 });
 
+test('android mini: hosting orders set days and start/end dates, show hosting progress and daily home reminder', async ({ page }) => {
+  await open(page, 'home.html');
+  // 种子订单「晚风」（精托·托管养护）为 30 天托管订单，今天第 1 天
+  const reminders = page.locator('[data-testid="home-hosting-reminders"]');
+  await expect(reminders).toBeVisible();
+  await expect(reminders).toContainText('今日托管提醒');
+  await expect(reminders).toContainText('晚风');
+  await expect(reminders).toContainText('第 1 / 30 天');
+
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  });
+  const addDays = (dateStr: string, n: number) => {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + n);
+    const p = (x: number) => String(x).padStart(2, '0');
+    return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate());
+  };
+
+  // 新建托管订单（默认已选精托 → 显示托管设置）
+  await open(page, 'order-new.html');
+  await expect(page.locator('#hosting-card')).toBeVisible();
+  await expect(page.locator('#hosting-days')).toHaveValue('30');
+  await expect(page.locator('#hosting-start')).toHaveValue(today);
+  await expect(page.locator('#hosting-end')).toHaveValue(addDays(today, 30));
+
+  // 修改托管天数 → 结束时间自动按开始时间 + 天数计算
+  await page.locator('#hosting-days').fill('10');
+  await expect(page.locator('#hosting-end')).toHaveValue(addDays(today, 10));
+  // 修改开始时间 → 结束时间自动重算
+  await page.locator('#hosting-start').fill(addDays(today, 1));
+  await expect(page.locator('#hosting-end')).toHaveValue(addDays(today, 11));
+  // 也可以手动编辑结束时间
+  await page.locator('#hosting-end').fill(addDays(today, 13));
+  // 开始时间改回今天后，手动保留自定义结束时间
+  await page.locator('#hosting-start').fill(today);
+  await page.locator('#hosting-end').fill(addDays(today, 13));
+  await page.locator('#customer').fill('托管安卓');
+  await page.locator('#save-btn').click();
+  await page.waitForURL(/orders\.html$/);
+  await page.locator('.order-card', { hasText: '托管安卓' }).locator('.oc-link').click();
+  await expect(page).toHaveURL(/order-detail\.html\?id=/);
+
+  // 详情页展示托管进度：第 1 / 10 天、剩余 9 天、进度条、开始 / 结束时间
+  const progress = page.locator('[data-testid="hosting-progress"]');
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText('托管进度');
+  await expect(progress).toContainText('第 1 / 10 天');
+  await expect(progress).toContainText('剩余 9 天');
+  await expect(progress.locator('.hosting-progress-fill')).toHaveAttribute('style', /width:\s*10%/);
+  const endDisplay = await page.evaluate((dateStr) => {
+    const [, m, d] = dateStr.split('-').map(Number);
+    return `${m} 月 ${d} 日 00:00`;
+  }, addDays(today, 13));
+  await expect(progress).toContainText(endDisplay);
+  await expect(progress.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '10');
+
+  // 首页每日提醒同时显示两条进行中的托管订单
+  await page.goto(base + 'home.html');
+  await expect(reminders).toContainText('托管安卓');
+  await expect(reminders).toContainText('晚风');
+
+  // 非托管订单（取消默认托管项目，改选地图子项）不显示托管设置、详情无托管进度、首页提醒不包含
+  await page.goto(base + 'order-new.html');
+  await expect(page.locator('#hosting-card')).toBeVisible();
+  await page.locator('#open-picker').click();
+  await expect(page.locator('#picker-sheet')).toBeVisible();
+  await page.locator('.pk-row[data-id="jingtu"] [data-step="-1"]').click();
+  await page.locator('.pk-row[data-id="task-main-1"] [data-step="-1"]').click();
+  await page.locator('.pk-row[data-id="task-main-2"] [data-step="-1"]').click();
+  await page.locator('.pk-row[data-id="map-mine"] [data-step="1"]').click();
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#hosting-card')).toBeHidden();
+  await page.locator('#customer').fill('普通安卓');
+  await page.locator('#save-btn').click();
+  await page.waitForURL(/orders\.html$/);
+  await page.locator('.order-card', { hasText: '普通安卓' }).locator('.oc-link').click();
+  await expect(page.locator('[data-testid="hosting-progress"]')).toHaveCount(0);
+  await page.goto(base + 'home.html');
+  await expect(reminders).toContainText('托管安卓');
+  await expect(reminders).not.toContainText('普通安卓');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');

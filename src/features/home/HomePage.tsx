@@ -14,6 +14,7 @@ import {
 } from '@/domain/selectors';
 import { formatCents } from '@/domain/money';
 import { formatDateTime, formatTime } from '@/lib/date';
+import { getTodayHostingReminders } from '@/domain/hosting';
 import { HomeRevenue } from './HomeRevenue';
 
 const MAX_HOME_MESSAGES = 50;
@@ -262,6 +263,44 @@ function HomeTasks() {
   );
 }
 
+function HomeHostingReminders() {
+  const navigate = useNavigate();
+  const orders = useAppStore((s) => s.orders);
+  const reminders = useMemo(() => getTodayHostingReminders(orders), [orders]);
+  if (reminders.length === 0) return null;
+  return (
+    <GlassCard className="hosting-reminders" data-testid="home-hosting-reminders">
+      <div className="section-head">
+        <div className="row row-wrap">
+          <h3 className="section-title">今日托管提醒</h3>
+          <span className="count-pill">{reminders.length} 单进行中</span>
+        </div>
+      </div>
+      <div className="hosting-reminder-list">
+        {reminders.map(({ order, progress }) => (
+          <button key={order.id} type="button" className="hosting-reminder-row" onClick={() => navigate(`/orders/${order.id}`)}>
+            <div className="hosting-reminder-main">
+              <div className="row row-wrap">
+                <span className="hosting-reminder-customer">{order.customerName}</span>
+                <Badge tone="neutral">{order.gameName || '—'}</Badge>
+                <Badge tone="green">
+                  第 {progress.dayNumber} / {progress.totalDays} 天
+                </Badge>
+                <span className="hosting-reminder-remaining">剩余 {progress.remainingDays} 天</span>
+              </div>
+              <div className="hosting-reminder-bar">
+                <div className="hosting-reminder-fill" style={{ width: `${progress.percent}%` }} />
+              </div>
+              <div className="hosting-reminder-sub">托管周期：{formatDateTime(order.hostingStartAt)} 至 {formatDateTime(order.hostingEndAt)}</div>
+            </div>
+            <Icon name="chevronRight" size={16} />
+          </button>
+        ))}
+      </div>
+    </GlassCard>
+  );
+}
+
 export function HomePage() {
   return (
     <div className="home-page" data-testid="home-page">
@@ -271,6 +310,7 @@ export function HomePage() {
           <p className="page-desc">先看未读 / 待处理消息和待完成任务。所有数据保存在当前电脑本地。</p>
         </div>
       </div>
+      <HomeHostingReminders />
       <div className="home-grid">
         <HomeMessages />
         <HomeTasks />

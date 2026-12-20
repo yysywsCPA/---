@@ -22,6 +22,7 @@ import { uid } from '@/lib/id';
 import { nowIso } from '@/lib/date';
 import { parseReaderTime, type ReaderNotification } from '@/domain/localReader';
 import { APP_TITLE_MAX_LENGTH, DEFAULT_APP_TITLE } from '@/data/appInfo';
+import { addDaysIso, DEFAULT_HOSTING_DAYS, isHostingOrder, MAX_HOSTING_DAYS, startOfDayIso } from '@/domain/hosting';
 
 export type SaveState = 'saved' | 'error';
 
@@ -88,6 +89,9 @@ export interface OrderSaveInput {
   total: Cents;
   totalOverridden: boolean;
   note: string;
+  hostingDays?: number | null;
+  hostingStartAt?: string | null;
+  hostingEndAt?: string | null;
 }
 
 export type ActionResult<T = undefined> = { ok: true; id: T } | { ok: false; error: string };
@@ -264,6 +268,26 @@ export const useAppStore = create<AppStore>()((set, get) => {
     };
     const err = validateOrderDraft(base);
     if (err) return { ok: false, error: err };
+    // 托管类订单：默认从当天开始、按托管天数自动计算结束时间；也可手动指定开始 / 结束时间
+    let hostingDays: number | null = null;
+    let hostingStartAt: string | null = null;
+    let hostingEndAt: string | null = null;
+    if (isHostingOrder({ items: input.items })) {
+      const days = input.hostingDays ?? DEFAULT_HOSTING_DAYS;
+      if (!Number.isInteger(days) || days < 1 || days > MAX_HOSTING_DAYS) {
+        return { ok: false, error: `托管天数需为 1–${MAX_HOSTING_DAYS} 的整数` };
+      }
+      const startAt = input.hostingStartAt ?? startOfDayIso();
+      if (Number.isNaN(new Date(startAt).getTime())) return { ok: false, error: '请选择有效的托管开始时间' };
+      const endAt = input.hostingEndAt ?? addDaysIso(startAt, days);
+      if (Number.isNaN(new Date(endAt).getTime())) return { ok: false, error: '请选择有效的托管结束时间' };
+      if (new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+        return { ok: false, error: '托管结束时间需晚于开始时间' };
+      }
+      hostingDays = days;
+      hostingStartAt = startAt;
+      hostingEndAt = endAt;
+    }
     const normalized = normalizeOrder({
       ...base,
       itemsTotal: 0,
@@ -287,6 +311,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
         total: normalized.total,
         totalOverridden: normalized.totalOverridden,
         note: normalized.note,
+        hostingDays,
+        hostingStartAt,
+        hostingEndAt,
       },
     };
   };

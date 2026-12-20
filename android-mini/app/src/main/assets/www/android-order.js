@@ -212,6 +212,98 @@
     listEl.innerHTML = html || '<div class="pick-empty">还没有选择项目，点下方按钮从价目表添加。</div>';
     if (countEl) countEl.textContent = count + ' 项';
     recalcNewTotals();
+    renderHostingCard();
+  }
+
+  /* ==================== 新建订单：托管天数 / 开始结束时间 ==================== */
+  function ensureHostingCard() {
+    var card = document.getElementById('hosting-card');
+    if (card) return card;
+    var listEl = document.getElementById('pick-list');
+    var pickCard = listEl ? listEl.closest('.card') : null;
+    if (!pickCard || !pickCard.parentNode) return null;
+    var today = D.dateInputFromDate(new Date());
+    var html =
+      '<section class="card detail-card" id="hosting-card" hidden>' +
+      '<div class="card-label android-host-label"><span>托管设置</span><span id="hosting-hint" class="android-host-hint"></span></div>' +
+      '<div class="hosting-form-grid">' +
+      '<label class="field" for="hosting-days"><span class="field-label">托管天数</span>' +
+      '<input class="input" id="hosting-days" type="number" inputmode="numeric" min="1" max="3650" step="1" value="30"></label>' +
+      '<label class="field" for="hosting-start"><span class="field-label">开始时间</span>' +
+      '<input class="input" id="hosting-start" type="date" value="' + today + '"></label>' +
+      '<label class="field" for="hosting-end"><span class="field-label">结束时间（默认按天数计算，可手动修改）</span>' +
+      '<input class="input" id="hosting-end" type="date" value="' + D.addDaysToDateInput(today, 30) + '"></label>' +
+      '</div>' +
+      '</section>';
+    pickCard.insertAdjacentHTML('afterend', html);
+    card = document.getElementById('hosting-card');
+    var daysEl = document.getElementById('hosting-days');
+    var startEl = document.getElementById('hosting-start');
+    var endEl = document.getElementById('hosting-end');
+    var syncFromDaysOrStart = function (recalcEnd) {
+      var days = parseInt(String(daysEl.value).replace(/[^\d]/g, ''), 10);
+      if (!isFinite(days) || days < 1) days = 0;
+      daysEl.value = daysEl.value.replace(/[^\d]/g, '').slice(0, 4);
+      if (!startEl.value) startEl.value = D.dateInputFromDate(new Date());
+      if (recalcEnd && days >= 1) endEl.value = D.addDaysToDateInput(startEl.value, days);
+      if (newView) {
+        newView.hosting.days = days || 30;
+        newView.hosting.start = startEl.value;
+        newView.hosting.end = endEl.value;
+      }
+      updateHostingHint();
+    };
+    daysEl.addEventListener('input', function () { syncFromDaysOrStart(true); });
+    var onStartChange = function () {
+      if (!startEl.value || startEl.value.length !== 10) return;
+      syncFromDaysOrStart(true);
+    };
+    var onEndChange = function () {
+      if (!endEl.value || endEl.value.length !== 10) return;
+      if (newView) {
+        newView.hosting.start = startEl.value;
+        newView.hosting.end = endEl.value;
+      }
+      updateHostingHint();
+    };
+    startEl.addEventListener('input', onStartChange);
+    startEl.addEventListener('change', onStartChange);
+    endEl.addEventListener('input', onEndChange);
+    endEl.addEventListener('change', onEndChange);
+    return card;
+  }
+
+  function updateHostingHint() {
+    var hint = document.getElementById('hosting-hint');
+    if (!hint || !newView) return;
+    var h = newView.hosting;
+    hint.textContent = h.days + ' 天 · ' + h.start + ' 至 ' + h.end;
+  }
+
+  function selectedHasHosting() {
+    if (!newView) return false;
+    var selected = newView.selected;
+    return Object.keys(selected).some(function (id) {
+      var leaf = newView.leaves[id];
+      return leaf && (selected[id] || 0) > 0 && String(leaf.groupTitle || '').indexOf('托管') >= 0;
+    });
+  }
+
+  function renderHostingCard() {
+    if (!newView) return;
+    var card = ensureHostingCard();
+    if (!card) return;
+    var hosting = selectedHasHosting();
+    card.hidden = !hosting;
+    if (hosting) {
+      var daysEl = document.getElementById('hosting-days');
+      var startEl = document.getElementById('hosting-start');
+      var endEl = document.getElementById('hosting-end');
+      if (daysEl) daysEl.value = String(newView.hosting.days);
+      if (startEl) startEl.value = newView.hosting.start;
+      if (endEl) endEl.value = newView.hosting.end;
+      updateHostingHint();
+    }
   }
 
   function renderPicker() {
@@ -335,7 +427,7 @@
       var qty = selected[id] || 0;
       if (!leaf || qty <= 0) return;
       var unitPrice = toCents(leaf.price);
-      items.push({ name: leaf.name, qty: qty, unit: leaf.unit, unitPrice: unitPrice, amount: unitPrice * qty });
+      items.push({ name: leaf.name, groupName: leaf.groupTitle || '', qty: qty, unit: leaf.unit, unitPrice: unitPrice, amount: unitPrice * qty });
     });
     if (!items.length) {
       showToast('请先添加代肝项目', 1600);
@@ -350,6 +442,30 @@
     var now = new Date();
     var tones = ['lime', 'amber', 'blue', 'pink'];
     var existing = D.getOrders(D.loadStore());
+    var hosting = selectedHasHosting();
+    var hostingDays = null;
+    var hostingStartAt = null;
+    var hostingEndAt = null;
+    if (hosting) {
+      var days = parseInt(String(newView.hosting.days), 10);
+      if (!isFinite(days) || days < 1) {
+        showToast('请填写有效的托管天数', 1600);
+        return;
+      }
+      var startIso = D.dateInputToIso(newView.hosting.start);
+      var endIso = D.dateInputToIso(newView.hosting.end);
+      if (!startIso || !endIso) {
+        showToast('请选择有效的托管开始与结束时间', 1600);
+        return;
+      }
+      if (new Date(endIso).getTime() <= new Date(startIso).getTime()) {
+        showToast('托管结束时间需晚于开始时间', 1600);
+        return;
+      }
+      hostingDays = days;
+      hostingStartAt = startIso;
+      hostingEndAt = endIso;
+    }
     var order = {
       id: 'o-' + now.getTime().toString(36) + Math.floor(Math.random() * 100).toString(36),
       customer: customer,
@@ -365,7 +481,10 @@
       rushFee: rushFee,
       discount: discount,
       total: total,
-      note: noteEl ? noteEl.value.trim() : ''
+      note: noteEl ? noteEl.value.trim() : '',
+      hostingDays: hostingDays,
+      hostingStartAt: hostingStartAt,
+      hostingEndAt: hostingEndAt
     };
     newView.saved = true;
     D.updateStore(function (store) {
@@ -390,8 +509,11 @@
       collapsed: {},
       pickerCollapsed: {},
       saved: false,
+      hosting: { days: 30, start: D.dateInputFromDate(new Date()), end: D.addDaysToDateInput(D.dateInputFromDate(new Date()), 30) },
       dataRef: data
     };
+    ensureHostingCard();
+    renderHostingCard();
     renderNewMain();
 
     document.addEventListener('click', function (e) {
@@ -495,6 +617,21 @@
     if (!order) return;
     var done = order.status === 'done';
     var sumNames = (order.items || []).map(function (it) { return it.name; }).join(' + ');
+    var hp = D.isHostingOrder(order) ? D.hostingProgress(order) : null;
+    var hostingHtml = '';
+    if (hp) {
+      var hostStatus = hp.status === 'active' ? '进行中' : hp.status === 'upcoming' ? '未开始' : '已结束';
+      var hostTag = hp.status === 'active' ? 'tag--done' : hp.status === 'upcoming' ? 'tag--lime' : 'tag--muted';
+      hostingHtml =
+        '<section class="card detail-card android-hosting-progress" data-testid="hosting-progress">' +
+        '<div class="card-label android-host-label"><span>托管进度</span><span class="tag ' + hostTag + '">' + hostStatus + '</span></div>' +
+        '<div class="hosting-progress-line"><span class="hosting-progress-day">第 ' + hp.dayNumber + ' / ' + hp.totalDays + ' 天</span>' +
+        '<span class="android-host-remaining">剩余 ' + hp.remainingDays + ' 天</span></div>' +
+        '<div class="hosting-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + hp.percent + '" aria-label="托管进度">' +
+        '<div class="hosting-progress-fill" style="width:' + hp.percent + '%"></div></div>' +
+        '<div class="hosting-progress-meta"><span>开始：' + esc(D.formatDetailTime(hp.startAt)) + '</span><span>结束：' + esc(D.formatDetailTime(hp.endAt)) + '</span></div>' +
+        '</section>';
+    }
     var wrap = document.querySelector('.wrap');
     var itemsHtml = (order.items || []).map(function (it) {
       var unit = it.unit || '';
@@ -518,6 +655,7 @@
         '<div class="od-meta">下单 ' + esc(D.formatDetailTime(order.orderedAt)) + ' · ' + esc(sumNames) +
         '<span id="od-done-meta">' + (done && order.completedAt ? ' · 完成于 ' + esc(D.formatClock(order.completedAt)) : '') + '</span></div>' +
         '</section>' +
+        hostingHtml +
         '<section class="card detail-card" aria-label="订单明细">' +
         '<div class="card-label">订单明细</div>' + itemsHtml +
         '<div class="sum-rows">' +

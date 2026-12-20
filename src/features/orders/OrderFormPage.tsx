@@ -18,6 +18,7 @@ import { computeAutoTotals } from '@/domain/orderCalc';
 import { validateOrderDraft } from '@/domain/orderCalc';
 import { sortBySort } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
+import { addDaysIso, DEFAULT_HOSTING_DAYS, getHostingProgress, isHostingItem, startOfDayIso } from '@/domain/hosting';
 import { fromLocalInput, nowIso, toLocalInput } from '@/lib/date';
 import { ItemPicker } from './ItemPicker';
 import { OrderItemRow } from './OrderItemRow';
@@ -34,9 +35,13 @@ interface FormState {
   total: Cents;
   totalOverridden: boolean;
   note: string;
+  hostingDays: string;
+  hostingStartAt: string;
+  hostingEndAt: string;
 }
 
 function initialState(): FormState {
+  const start = startOfDayIso();
   return {
     customerName: '',
     orderedAt: nowIso(),
@@ -49,6 +54,9 @@ function initialState(): FormState {
     total: 0,
     totalOverridden: false,
     note: '',
+    hostingDays: String(DEFAULT_HOSTING_DAYS),
+    hostingStartAt: start,
+    hostingEndAt: addDaysIso(start, DEFAULT_HOSTING_DAYS),
   };
 }
 
@@ -88,6 +96,11 @@ export function OrderFormPage() {
         total: existing.total,
         totalOverridden: existing.totalOverridden,
         note: existing.note,
+        hostingDays: String(existing.hostingDays ?? DEFAULT_HOSTING_DAYS),
+        hostingStartAt: existing.hostingStartAt ?? startOfDayIso(new Date(existing.orderedAt)),
+        hostingEndAt:
+          existing.hostingEndAt ??
+          addDaysIso(existing.hostingStartAt ?? startOfDayIso(new Date(existing.orderedAt)), existing.hostingDays ?? DEFAULT_HOSTING_DAYS),
       });
     } else {
       const firstEnabled = sortBySort(games.filter((g) => g.enabled))[0];
@@ -107,6 +120,16 @@ export function OrderFormPage() {
 
   const auto = computeAutoTotals(form.items, form.rushFee, form.discount);
   const effectiveTotal = form.totalOverridden ? form.total : auto.autoTotal;
+  const hosting = useMemo(() => form.items.some(isHostingItem), [form.items]);
+  const hostingDaysNumber = Number(form.hostingDays);
+  const hostingDaysValid = Number.isInteger(hostingDaysNumber) && hostingDaysNumber >= 1;
+  const hostingPreview = hosting
+    ? getHostingProgress({
+        hostingDays: hostingDaysValid ? hostingDaysNumber : null,
+        hostingStartAt: form.hostingStartAt || null,
+        hostingEndAt: form.hostingEndAt || null,
+      })
+    : null;
   const addedIds = useMemo(() => new Set(form.items.map((it) => it.priceItemId).filter((x): x is string => !!x)), [form.items]);
 
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -164,6 +187,26 @@ export function OrderFormPage() {
     setForm((prev) => ({ ...prev, totalOverridden: false, total: computeAutoTotals(prev.items, prev.rushFee, prev.discount).autoTotal }));
   };
 
+  const handleHostingDays = (value: string) => {
+    const digits = value.replace(/[^\d]/g, '').slice(0, 4);
+    setForm((prev) => {
+      const days = Number(digits);
+      const start = prev.hostingStartAt || startOfDayIso();
+      const end = digits && Number.isInteger(days) && days >= 1 ? addDaysIso(start, days) : prev.hostingEndAt;
+      return { ...prev, hostingDays: digits, hostingStartAt: start, hostingEndAt: end };
+    });
+    setFormError(null);
+  };
+
+  const handleHostingStart = (iso: string) => {
+    setForm((prev) => {
+      const days = Number(prev.hostingDays);
+      const end = Number.isInteger(days) && days >= 1 ? addDaysIso(iso, days) : prev.hostingEndAt;
+      return { ...prev, hostingStartAt: iso, hostingEndAt: end };
+    });
+    setFormError(null);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
@@ -185,6 +228,29 @@ export function OrderFormPage() {
       toast.error(checkErr);
       return;
     }
+    let hostingDays: number | null = null;
+    let hostingStartAt: string | null = null;
+    let hostingEndAt: string | null = null;
+    if (hosting) {
+      if (!hostingDaysValid) {
+        setFormError('请填写有效的托管天数（1–3650 的整数）');
+        toast.error('请填写有效的托管天数');
+        return;
+      }
+      hostingStartAt = fromLocalInput(toLocalInput(form.hostingStartAt));
+      hostingEndAt = fromLocalInput(toLocalInput(form.hostingEndAt));
+      if (!hostingStartAt || !hostingEndAt) {
+        setFormError('请选择有效的托管开始与结束时间');
+        toast.error('请选择有效的托管开始与结束时间');
+        return;
+      }
+      if (new Date(hostingEndAt).getTime() <= new Date(hostingStartAt).getTime()) {
+        setFormError('托管结束时间需晚于开始时间');
+        toast.error('托管结束时间需晚于开始时间');
+        return;
+      }
+      hostingDays = hostingDaysNumber;
+    }
     const input = {
       customerName: form.customerName,
       orderedAt,
@@ -197,6 +263,9 @@ export function OrderFormPage() {
       total: form.totalOverridden ? form.total : auto.autoTotal,
       totalOverridden: form.totalOverridden,
       note: form.note,
+      hostingDays,
+      hostingStartAt,
+      hostingEndAt,
     };
     if (existing) {
       const res = updateOrder(existing.id, input);
@@ -338,6 +407,71 @@ export function OrderFormPage() {
         )}
         {submitted && form.items.length === 0 && <div className="field-error">请至少选择一个代肝项目</div>}
       </GlassCard>
+
+      {hosting && (
+        <GlassCard className="stack" data-testid="hosting-card">
+          <div className="section-head">
+            <div>
+              <h3 className="section-title">托管设置</h3>
+              <p className="page-desc">
+                订单包含托管类项目：默认从当天开始，按托管天数自动计算结束时间；也可以自行修改开始时间与结束时间。首页会每天提醒并展示托管进度。
+              </p>
+            </div>
+            {hostingPreview && (
+              <Badge tone={hostingPreview.status === 'active' ? 'green' : hostingPreview.status === 'upcoming' ? 'blue' : 'neutral'}>
+                {hostingPreview.status === 'active'
+                  ? `进行中 · 第 ${hostingPreview.dayNumber} / ${hostingPreview.totalDays} 天`
+                  : hostingPreview.status === 'upcoming'
+                    ? '未开始'
+                    : '已结束'}
+              </Badge>
+            )}
+          </div>
+          <div className="form-grid-3">
+            <Field
+              label="托管天数"
+              required
+              htmlFor="order-hosting-days"
+              error={submitted && !hostingDaysValid ? '请填写 1–3650 的整数' : null}
+            >
+              <TextInput
+                id="order-hosting-days"
+                type="number"
+                min={1}
+                max={3650}
+                step={1}
+                value={form.hostingDays}
+                placeholder="例如：30"
+                onChange={(e) => handleHostingDays(e.target.value)}
+              />
+            </Field>
+            <Field label="开始时间" required htmlFor="order-hosting-start">
+              <TextInput
+                id="order-hosting-start"
+                type="datetime-local"
+                value={toLocalInput(form.hostingStartAt)}
+                onChange={(e) => {
+                  const iso = fromLocalInput(e.target.value);
+                  if (iso) handleHostingStart(iso);
+                }}
+              />
+            </Field>
+            <Field label="结束时间" required htmlFor="order-hosting-end" hint="默认 = 开始时间 + 托管天数，可手动修改">
+              <TextInput
+                id="order-hosting-end"
+                type="datetime-local"
+                value={toLocalInput(form.hostingEndAt)}
+                onChange={(e) => {
+                  const iso = fromLocalInput(e.target.value);
+                  if (iso) {
+                    updateForm('hostingEndAt', iso);
+                  }
+                }}
+              />
+            </Field>
+          </div>
+        </GlassCard>
+      )}
 
       <GlassCard className="stack">
         <h3 className="section-title">费用汇总</h3>

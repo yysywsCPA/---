@@ -131,6 +131,10 @@ export interface Order {
   total: Cents;
   totalOverridden: boolean;
   note: string;
+  /** 托管类订单（包含「托管」分组项目）的托管天数与起止时间；非托管订单为 null */
+  hostingDays?: number | null;
+  hostingStartAt?: ISODate | null;
+  hostingEndAt?: ISODate | null;
   createdAt: ISODate;
   updatedAt: ISODate;
 }
@@ -173,4 +177,7 @@ export interface OrderDraft {
   total: Cents;
   totalOverridden: boolean;
   note: string;
+  hostingDays?: number | null;
+  hostingStartAt?: ISODate | null;
+  hostingEndAt?: ISODate | null;
 }

@@ -231,7 +231,42 @@
         }).join('');
       }
     }
+    renderHomeHosting(orders);
     applyTabBadge();
+  }
+
+  function renderHomeHosting(orders) {
+    var data = window.DaiganData;
+    var reminders = data.todayHostingReminders(orders);
+    var existing = document.getElementById('home-hosting-reminders');
+    if (!reminders.length) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!existing) {
+      var anchor = document.querySelector('.quick-grid');
+      if (!anchor || !anchor.parentNode) return;
+      existing = document.createElement('div');
+      existing.id = 'home-hosting-reminders';
+      existing.className = 'home-hosting-reminders';
+      existing.setAttribute('data-testid', 'home-hosting-reminders');
+      anchor.parentNode.insertBefore(existing, anchor.nextSibling);
+    }
+    var html = '<div class="sec"><h2>今日托管提醒</h2><span class="android-host-count">' + reminders.length + ' 单进行中</span></div>' +
+      '<section class="card mini-list">';
+    reminders.forEach(function (r) {
+      html += '<a class="hosting-reminder-item" href="order-detail.html?id=' + encodeURIComponent(r.order.id) + '">' +
+        '<div class="hosting-reminder-top">' +
+        '<span class="hosting-reminder-customer">' + data.esc(r.order.customer) + '</span>' +
+        '<span class="tag tag--lime">第 ' + r.progress.dayNumber + ' / ' + r.progress.totalDays + ' 天</span>' +
+        '<span class="hosting-reminder-remain">剩余 ' + r.progress.remainingDays + ' 天</span>' +
+        '</div>' +
+        '<div class="hosting-progress-track"><div class="hosting-progress-fill" style="width:' + r.progress.percent + '%"></div></div>' +
+        '<div class="hosting-reminder-sub">' + data.esc(r.order.gameName || '未分类') + ' · 至 ' + data.esc(data.dateInputFromIso(r.progress.endAt)) + '</div>' +
+        '</a>';
+    });
+    html += '</section>';
+    existing.innerHTML = html;
   }
 
   function initHome() {

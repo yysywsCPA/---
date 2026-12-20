@@ -206,6 +206,26 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.add-item-btn');
   });
 
+  it('supports hosting orders on Android (days, start/end dates, progress and daily reminders)', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    for (const fn of ['hostingProgress', 'todayHostingReminders', 'isHostingOrder', 'addDaysToDateInput']) {
+      expect(dataJs, fn).toContain(fn);
+    }
+    expect(dataJs).toContain('hostingDays');
+    expect(dataJs).toContain('hostingStartAt');
+    expect(dataJs).toContain('hostingEndAt');
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    for (const token of ['hosting-card', 'hosting-days', 'hosting-start', 'hosting-end', 'hosting-progress', '托管天数']) {
+      expect(orderJs, token).toContain(token);
+    }
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('home-hosting-reminders');
+    expect(js).toContain('今日托管提醒');
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.hosting-progress-track');
+    expect(css).toContain('.hosting-form-grid');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

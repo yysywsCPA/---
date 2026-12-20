@@ -121,6 +121,9 @@ export const orderSchema = z.object({
   total: centsSchema,
   totalOverridden: z.boolean(),
   note: z.string(),
+  hostingDays: z.number().int().min(1).nullable().default(null),
+  hostingStartAt: z.string().min(1).nullable().default(null),
+  hostingEndAt: z.string().min(1).nullable().default(null),
   createdAt: iso,
   updatedAt: iso,
 });

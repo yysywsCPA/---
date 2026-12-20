@@ -104,14 +104,17 @@
         orderedAt: isoAt(now, 0, 14, 20),
         completedAt: null,
         items: [
-          { name: '精托', qty: 1, unit: '月', unitPrice: 12800, amount: 12800 },
-          { name: '主线任务', qty: 1, unit: '进程', unitPrice: 6000, amount: 6000 }
+          { name: '精托', groupName: '托管', qty: 1, unit: '月', unitPrice: 12800, amount: 12800 },
+          { name: '主线任务', groupName: '任务', qty: 1, unit: '进程', unitPrice: 6000, amount: 6000 }
         ],
         itemsTotal: 18800,
         rushFee: 0,
         discount: 0,
         total: 18800,
-        note: '今晚 10 点前清完体力，主线做到第二章开头。'
+        note: '今晚 10 点前清完体力，主线做到第二章开头。',
+        hostingDays: 30,
+        hostingStartAt: startOfDayIso(now),
+        hostingEndAt: addDaysIso(startOfDayIso(now), 30)
       },
       {
         id: 'xl',
@@ -123,7 +126,7 @@
         status: 'pending',
         orderedAt: isoAt(now, 1, 21, 10),
         completedAt: null,
-        items: [{ name: '四号谷地全收集', qty: 1, unit: '次', unitPrice: 9000, amount: 9000 }],
+        items: [{ name: '四号谷地全收集', groupName: '地图收集', qty: 1, unit: '次', unitPrice: 9000, amount: 9000 }],
         itemsTotal: 9000,
         rushFee: 0,
         discount: 0,
@@ -140,7 +143,7 @@
         status: 'done',
         orderedAt: isoAt(now, 0, 11, 42),
         completedAt: isoAt(now, 0, 12, 10),
-        items: [{ name: '声骸刷取', qty: 2, unit: '套', unitPrice: 6000, amount: 12000 }],
+        items: [{ name: '声骸刷取', groupName: '常驻活动', qty: 2, unit: '套', unitPrice: 6000, amount: 12000 }],
         itemsTotal: 12000,
         rushFee: 0,
         discount: 0,
@@ -157,7 +160,7 @@
         status: 'done',
         orderedAt: isoAt(now, 0, 9, 20),
         completedAt: isoAt(now, 0, 9, 50),
-        items: [{ name: '角色任务', qty: 2, unit: '个', unitPrice: 3500, amount: 7000 }],
+        items: [{ name: '角色任务', groupName: '任务', qty: 2, unit: '个', unitPrice: 3500, amount: 7000 }],
         itemsTotal: 7000,
         rushFee: 0,
         discount: 0,
@@ -534,6 +537,121 @@
     return { groups: groupCount, items: itemCount };
   }
 
+  /* ==================== 托管订单：天数与起止时间 / 每日提醒与进度 ==================== */
+  function startOfDayIso(nowDate) {
+    var d = nowDate || new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).toISOString();
+  }
+
+  function addDaysIso(iso, days) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    var next = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+    next.setDate(next.getDate() + Math.max(0, Math.round(days)));
+    return next.toISOString();
+  }
+
+  function isHostingItem(item) {
+    return !!item && typeof item.groupName === 'string' && item.groupName.indexOf('托管') >= 0;
+  }
+
+  function isHostingOrder(order) {
+    if (!order) return false;
+    if (Array.isArray(order.items) && order.items.some(isHostingItem)) return true;
+    return typeof order.hostingDays === 'number' && !!order.hostingStartAt && !!order.hostingEndAt;
+  }
+
+  function hostingProgress(order, nowDate) {
+    if (!order) return null;
+    var days = order.hostingDays;
+    var startAt = order.hostingStartAt;
+    var endAt = order.hostingEndAt;
+    if (typeof days !== 'number' || !isFinite(days) || days < 1 || !startAt || !endAt) return null;
+    var start = new Date(startAt);
+    var end = new Date(endAt);
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) return null;
+    days = Math.round(days);
+    var now = nowDate || new Date();
+    var todayKey = dayKey(now);
+    var startKey = dayKey(start);
+    var endKey = dayKey(end);
+    var base = { totalDays: days, startAt: startAt, endAt: endAt };
+    if (todayKey < startKey) {
+      return {
+        status: 'upcoming',
+        dayNumber: 0,
+        remainingDays: days,
+        percent: 0,
+        totalDays: base.totalDays,
+        startAt: base.startAt,
+        endAt: base.endAt
+      };
+    }
+    if (todayKey > endKey) {
+      return {
+        status: 'ended',
+        dayNumber: days,
+        remainingDays: 0,
+        percent: 100,
+        totalDays: base.totalDays,
+        startAt: base.startAt,
+        endAt: base.endAt
+      };
+    }
+    var msPerDay = 24 * 3600 * 1000;
+    var s = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
+    var t = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var dayNumber = Math.max(1, Math.min(days, Math.floor((t - s) / msPerDay) + 1));
+    return {
+      status: 'active',
+      dayNumber: dayNumber,
+      remainingDays: Math.max(0, days - dayNumber),
+      percent: Math.max(0, Math.min(100, Math.round((dayNumber / days) * 100))),
+      totalDays: base.totalDays,
+      startAt: base.startAt,
+      endAt: base.endAt
+    };
+  }
+
+  function todayHostingReminders(orders, nowDate) {
+    var list = [];
+    (orders || []).forEach(function (order) {
+      if (order.status !== 'pending') return;
+      if (!isHostingOrder(order)) return;
+      var progress = hostingProgress(order, nowDate);
+      if (progress && progress.status === 'active') list.push({ order: order, progress: progress });
+    });
+    return list;
+  }
+
+  function dateInputFromDate(nowDate) {
+    var d = nowDate || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function dateInputFromIso(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return dateInputFromDate(d);
+  }
+
+  function dateInputToIso(value) {
+    var parts = String(value || '').split('-');
+    if (parts.length !== 3) return null;
+    var y = Number(parts[0]);
+    var m = Number(parts[1]);
+    var d = Number(parts[2]);
+    if (!y || !m || !d) return null;
+    var date = new Date(y, m - 1, d, 0, 0, 0, 0);
+    return isNaN(date.getTime()) ? null : date.toISOString();
+  }
+
+  function addDaysToDateInput(value, days) {
+    var iso = dateInputToIso(value);
+    if (!iso) return value;
+    return dateInputFromIso(addDaysIso(iso, days));
+  }
+
   window.DaiganData = {
     STORE_KEY: STORE_KEY,
     GAMES: GAMES,
@@ -572,6 +690,16 @@
     priceDataCleared: priceDataCleared,
     gameByKey: gameByKey,
     countGroupItems: countGroupItems,
-    priceStats: priceStats
+    priceStats: priceStats,
+    startOfDayIso: startOfDayIso,
+    addDaysIso: addDaysIso,
+    isHostingItem: isHostingItem,
+    isHostingOrder: isHostingOrder,
+    hostingProgress: hostingProgress,
+    todayHostingReminders: todayHostingReminders,
+    dateInputFromDate: dateInputFromDate,
+    dateInputFromIso: dateInputFromIso,
+    dateInputToIso: dateInputToIso,
+    addDaysToDateInput: addDaysToDateInput
   };
 })();

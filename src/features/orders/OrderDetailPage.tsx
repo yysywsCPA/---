@@ -5,6 +5,7 @@ import { Badge, Button, EmptyState, GlassCard, IconButton } from '@/components/u
 import { formatCents } from '@/domain/money';
 import { referencePriceLabel } from '@/domain/orderSnapshot';
 import { formatDateTime } from '@/lib/date';
+import { getHostingProgress } from '@/domain/hosting';
 import { CopySummaryButton } from './CopySummaryButton';
 
 export function OrderDetailPage() {
@@ -61,6 +62,8 @@ export function OrderDetailPage() {
     toast.success('订单已删除');
     navigate('/orders');
   };
+
+  const hostingProgress = getHostingProgress(order);
 
   return (
     <>
@@ -143,6 +146,40 @@ export function OrderDetailPage() {
         </GlassCard>
 
         <div className="stack detail-side">
+          {hostingProgress && (
+            <GlassCard className="stack-sm" data-testid="hosting-progress">
+              <div className="section-head">
+                <h3 className="section-title">托管进度</h3>
+                <Badge tone={hostingProgress.status === 'active' ? 'green' : hostingProgress.status === 'upcoming' ? 'blue' : 'neutral'}>
+                  {hostingProgress.status === 'active' ? '进行中' : hostingProgress.status === 'upcoming' ? '未开始' : '已结束'}
+                </Badge>
+              </div>
+              <div className="hosting-progress-line">
+                <span className="hosting-progress-day" data-testid="hosting-day">
+                  第 {hostingProgress.dayNumber} / {hostingProgress.totalDays} 天
+                </span>
+                <span className="muted">剩余 {hostingProgress.remainingDays} 天</span>
+              </div>
+              <div
+                className="hosting-progress-track"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={hostingProgress.percent}
+                aria-label="托管进度"
+              >
+                <div className="hosting-progress-fill" style={{ width: `${hostingProgress.percent}%` }} />
+              </div>
+              <div className="detail-kv">
+                <span>开始时间</span>
+                <span data-testid="hosting-start">{formatDateTime(order.hostingStartAt)}</span>
+              </div>
+              <div className="detail-kv">
+                <span>结束时间</span>
+                <span data-testid="hosting-end">{formatDateTime(order.hostingEndAt)}</span>
+              </div>
+            </GlassCard>
+          )}
           <GlassCard className="stack-sm">
             <h3 className="section-title">费用汇总</h3>
             <div className="summary-row">

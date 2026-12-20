@@ -419,3 +419,37 @@ html[data-theme="eye"] .game-card.is-active .gc-meta { color: rgba(255, 255, 255
 }
 .pf-row { display: flex; gap: 8px; }
 .pf-error { min-height: 16px; font-size: 12px; color: var(--color-danger); }
+
+/* 首页：今日托管提醒 */
+.android-host-count { font-size: 12px; color: var(--color-muted); }
+.hosting-reminder-item {
+  display: block;
+  padding: 12px 0;
+  border-top: 1px solid transparent;
+  text-decoration: none;
+  color: inherit;
+}
+.hosting-reminder-item + .hosting-reminder-item { border-top-color: var(--color-line-subtle); }
+.hosting-reminder-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hosting-reminder-customer { font-size: 15px; font-weight: 650; color: var(--color-text); }
+.hosting-reminder-remain { margin-left: auto; font-size: 12px; color: var(--color-muted); }
+.hosting-reminder-sub { margin-top: 6px; font-size: 12px; color: var(--color-muted); }
+.hosting-progress-track {
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+html[data-theme="light"] .hosting-progress-track,
+html[data-theme="eye"] .hosting-progress-track { background: rgba(20, 30, 50, 0.1); }
+.hosting-progress-fill { height: 100%; border-radius: 999px; background: var(--color-primary); }
+.hosting-progress-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.hosting-progress-day { font-family: var(--font-num); font-size: 20px; font-weight: 700; color: var(--color-primary); }
+.android-host-remaining { font-size: 12px; color: var(--color-muted); }
+.hosting-progress-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.android-host-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.android-host-hint { font-size: 12px; color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.hosting-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.hosting-form-grid .field:first-child { grid-column: 1 / -1; }
+.hosting-form-grid .input[type="date"] { min-height: 48px; }
