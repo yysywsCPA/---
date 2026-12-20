@@ -305,7 +305,7 @@ test('android mini: a newly created order appears in 全部订单 and its game g
   await page.locator('#sheet-ok').click();
   await expect(page.locator('#od-status-tag')).toHaveText('已完成');
   await expect(page.locator('#finish-btn')).toBeDisabled();
-  await expect(page.locator('.toast')).toHaveText('订单已完成，已计入今日收入');
+  await expect(page.locator('.toast')).toHaveText('订单已完成，已计入今日收入，账号密码已自动清除');
   await page.locator('.mp-back').click();
   await expect(page).toHaveURL(/orders\.html$/);
   await expect(page.locator('.order-toolbar')).toContainText('共 5 单 · 2 单待完成 · 今日已完成 3 单');
@@ -770,6 +770,22 @@ test('android mini: order detail shows customer account and password (masked by 
   const credAfter = page.locator('[data-testid="order-credentials"]');
   await expect(credAfter.locator('[data-testid="order-account-value"]')).toHaveText('acc_android');
   await expect(credAfter).not.toContainText('pwd_android');
+
+  // 标记完成后自动清除账号密码
+  await page.locator('#finish-btn').click();
+  await expect(page.locator('#finish-sheet')).toBeVisible();
+  await expect(page.locator('#finish-sheet .sheet-desc')).toContainText('客户账号与密码会自动清除');
+  await page.locator('#sheet-ok').click();
+  await expect(page.locator('.toast')).toHaveText('订单已完成，已计入今日收入，账号密码已自动清除');
+  // 完成后账号密码已清空，详情页不再展示客户账号信息卡片
+  await expect(page.locator('[data-testid="order-credentials"]')).toHaveCount(0);
+  await expect(page.locator('.wrap')).not.toContainText('pwd_android');
+  await page.reload();
+  await expect(page.locator('[data-testid="order-credentials"]')).toHaveCount(0);
+  // 编辑页账号密码字段也已清空
+  await page.locator('#edit-order-btn').click();
+  await expect(page.locator('#account')).toHaveValue('');
+  await expect(page.locator('#password')).toHaveValue('');
 });
 
 test('android mini: me page revenue and data counts stay in sync with home revenue and order data', async ({ page }) => {

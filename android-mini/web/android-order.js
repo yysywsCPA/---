@@ -966,7 +966,7 @@
         var sheet = document.getElementById('finish-sheet');
         var desc = sheet ? sheet.querySelector('.sheet-desc') : null;
         if (desc) {
-          desc.textContent = '完成后记录完成时间 ' + D.formatDetailTime(new Date().toISOString()) + '，订单移入已完成并计入今日收入。';
+          desc.textContent = '完成后记录完成时间 ' + D.formatDetailTime(new Date().toISOString()) + '，订单移入已完成并计入今日收入；已保存的客户账号与密码会自动清除。';
         }
         if (sheet) sheet.hidden = false;
         return;
@@ -992,7 +992,7 @@
         if (!updated) return;
         detailOrder = updated;
         renderDetail(updated);
-        showToast('订单已完成，已计入今日收入', 1700);
+        showToast('订单已完成，已计入今日收入，账号密码已自动清除', 1900);
       }
     });
   }

@@ -85,4 +85,41 @@ describe('order customer credentials (账号 / 密码)', () => {
       expect(order.password).toBe('');
     }
   });
+
+  it('clears saved account and password automatically when an order is completed', () => {
+    const store = () => useAppStore.getState();
+    const game = store().games.find((g) => g.name === '终末地')!;
+    const res = store().createOrder({
+      customerName: '完成后清除',
+      orderedAt: new Date().toISOString(),
+      gameId: game.id,
+      items: [makeItem({ priceItemId: null, groupName: '任务', name: '主线任务' })],
+      rushFee: 0,
+      discount: 0,
+      total: 0,
+      totalOverridden: false,
+      note: '',
+      account: 'player_clear',
+      password: 'secret_clear',
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(store().orders.find((o) => o.id === res.id)).toMatchObject({ account: 'player_clear', password: 'secret_clear' });
+
+    store().completeOrder(res.id);
+    const done = store().orders.find((o) => o.id === res.id)!;
+    expect(done.status).toBe('done');
+    expect(done.completedAt).toBeTruthy();
+    expect(done.account).toBe('');
+    expect(done.password).toBe('');
+    // 持久化后仍然为空
+    useAppStore.setState({ initialized: false });
+    store().init();
+    const reloaded = store().orders.find((o) => o.id === res.id)!;
+    expect(reloaded.account).toBe('');
+    expect(reloaded.password).toBe('');
+    // 改回待完成不会恢复已清除的凭据
+    store().reopenOrder(res.id);
+    expect(store().orders.find((o) => o.id === res.id)).toMatchObject({ status: 'pending', account: '', password: '' });
+  });
 });

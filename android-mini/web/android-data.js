@@ -232,6 +232,9 @@
     if (!order || order.status === 'done') return null;
     order.status = 'done';
     order.completedAt = (nowDate || new Date()).toISOString();
+    // 订单完成后自动清除客户账号与密码，避免凭据长期留在本机/备份中
+    order.account = '';
+    order.password = '';
     writeOrders(store, list);
     return order;
   }

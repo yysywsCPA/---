@@ -23,7 +23,7 @@ function HomeTasks() {
   const handleComplete = async (o: Order) => {
     const ok = await confirmDialog({
       title: '确认订单已完成？',
-      message: `客户「${o.customerName}」 · 最终金额 ${formatCents(o.total)}\n确认后会记录完成时间，订单将从首页待完成区移除。`,
+      message: `客户「${o.customerName}」 · 最终金额 ${formatCents(o.total)}\n确认后会记录完成时间，订单将从首页待完成区移除，并自动清除已保存的客户账号与密码。`,
       confirmText: '标记完成',
     });
     if (!ok) return;

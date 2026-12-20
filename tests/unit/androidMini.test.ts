@@ -238,6 +238,9 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
     expect(css).toContain('.cred-value');
     expect(css).toContain('.cred-password');
+    expect(dataJs).toContain("order.account = '';");
+    expect(dataJs).toContain("order.password = '';");
+    expect(orderJs).toContain('账号密码已自动清除');
   });
 
   it('renders me-page revenue and data counts from the same data layer as the home page', () => {

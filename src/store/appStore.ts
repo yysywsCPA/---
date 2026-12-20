@@ -982,7 +982,10 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const state = get();
       const now = nowIso();
       commit({
-        orders: state.orders.map((o) => (o.id === id ? { ...o, status: 'done', completedAt: now, updatedAt: now } : o)),
+        // 订单完成后自动清除已保存的客户账号与密码，避免凭据长期留在本机/备份中
+        orders: state.orders.map((o) =>
+          o.id === id ? { ...o, status: 'done', completedAt: now, account: '', password: '', updatedAt: now } : o,
+        ),
       });
     },
 

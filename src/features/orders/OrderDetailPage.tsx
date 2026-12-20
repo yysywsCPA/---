@@ -34,12 +34,12 @@ export function OrderDetailPage() {
   const handleComplete = async () => {
     const ok = await confirmDialog({
       title: '标记订单已完成？',
-      message: `客户「${order.customerName}」的订单将记录完成时间，并从首页待完成区移除。`,
+      message: `客户「${order.customerName}」的订单将记录完成时间，并从首页待完成区移除。\n完成后会自动清除已保存的客户账号与密码。`,
       confirmText: '标记完成',
     });
     if (!ok) return;
     completeOrder(order.id);
-    toast.success('订单已标记完成');
+    toast.success('订单已标记完成，账号密码已自动清除');
   };
 
   const handleReopen = async () => {
@@ -220,7 +220,7 @@ export function OrderDetailPage() {
                 复制
               </Button>
             </div>
-            <div className="hint-box">账号密码仅保存在当前电脑本机，请勿在公共设备上展示。</div>
+            <div className="hint-box">账号密码仅保存在当前电脑本机，订单标记完成后会自动清除。</div>
           </GlassCard>
           <GlassCard className="stack-sm">
             <h3 className="section-title">费用汇总</h3>
