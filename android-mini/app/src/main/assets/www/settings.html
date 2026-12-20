@@ -168,12 +168,15 @@
                 <input class="pf-input" id="sync-gist-id" type="text" placeholder="首次同步自动生成" autocomplete="off"></label>
             </div>
             <div class="sync-manual-box" id="sync-manual-box" hidden>
-              <p class="set-tip">不依赖网络与第三方服务：在一台设备生成同步码并复制，到另一台设备粘贴后点击「导入同步码」即可。同步码包含本机数据与设置，请勿公开分享。</p>
+              <p class="set-tip">不依赖网络与第三方服务：在一台设备点击「下载同步码文件」生成 JSON 文件，直接分享给另一台设备后通过「导入同步码文件」一键导入；也可以复制/粘贴同步码文本导入。同步码文件包含本机数据与设置，请勿公开分享。</p>
               <textarea class="pf-input sync-code-input" id="sync-code-input" rows="5" placeholder="点击「生成本机同步码」或粘贴另一台设备的同步码"></textarea>
               <div class="sync-actions-row">
                 <button class="set-btn set-btn--ghost" type="button" id="sync-code-generate">生成本机同步码</button>
+                <button class="set-btn set-btn--soft" type="button" id="sync-code-export">下载同步码文件</button>
+                <button class="set-btn set-btn--ghost" type="button" id="sync-code-import-file">导入同步码文件</button>
                 <button class="set-btn set-btn--ghost" type="button" id="sync-code-copy">复制同步码</button>
                 <button class="set-btn set-btn--soft" type="button" id="sync-code-import">导入同步码</button>
+                <input class="sr-only" type="file" id="sync-code-file-input" accept=".json,application/json" aria-label="选择同步码文件" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;">
               </div>
             </div>
             <div class="sync-actions-row" id="sync-remote-actions">

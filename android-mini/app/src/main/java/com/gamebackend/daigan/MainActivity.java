@@ -1,10 +1,15 @@
 package com.gamebackend.daigan;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
 import android.view.ViewGroup;
 import android.webkit.ValueCallback;
 import android.webkit.JavascriptInterface;
@@ -14,6 +19,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -65,6 +71,7 @@ public class MainActivity extends Activity {
         settings.setTextZoom(100);
 
         webView.addJavascriptInterface(new AndroidDav(), "AndroidDav");
+        webView.addJavascriptInterface(new AndroidFiles(), "AndroidFiles");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -94,9 +101,10 @@ public class MainActivity extends Activity {
                 filePathCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("image/*");
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "application/json", "text/plain" });
                 try {
-                    startActivityForResult(Intent.createChooser(intent, "选择背景图片"), FILE_CHOOSER_REQUEST);
+                    startActivityForResult(Intent.createChooser(intent, "选择文件"), FILE_CHOOSER_REQUEST);
                 } catch (Exception e) {
                     filePathCallback = null;
                     return false;
@@ -243,6 +251,36 @@ public class MainActivity extends Activity {
                 if (socket != null) {
                     try { socket.close(); } catch (Exception ignored) { }
                 }
+            }
+        }
+    }
+
+    /** 原生文件保存桥：把导出的同步码文件保存到手机「下载/代肝台」文件夹，浏览器环境则由 JS 走 Blob 下载。 */
+    public class AndroidFiles {
+        @JavascriptInterface
+        public String saveTextFile(String filename, String content, String mime) {
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, mime == null || mime.isEmpty() ? "application/json" : mime);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/代肝台");
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new Exception("无法创建文件");
+                OutputStream os = getContentResolver().openOutputStream(uri);
+                if (os == null) throw new Exception("无法写入文件");
+                os.write((content == null ? "" : content).getBytes(StandardCharsets.UTF_8));
+                os.flush();
+                os.close();
+                return "ok";
+            } catch (Exception e) {
+                final String msg = "保存失败：" + e.getMessage();
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                    }
+                });
+                return "error:" + e.getMessage();
             }
         }
     }

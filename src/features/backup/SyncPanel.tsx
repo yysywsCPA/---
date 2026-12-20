@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from '@/store/uiStore';
 import { Field, GlassCard, Select, TextArea, TextInput, Toggle, Button } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { formatDateTime } from '@/lib/date';
 import { copyText } from '@/lib/clipboard';
+import { downloadText } from '@/lib/download';
 import {
   DEFAULT_REMOTE_PATH,
   buildManualSyncCode,
@@ -29,6 +30,7 @@ export function SyncPanel() {
   const [config, setConfig] = useState<SyncConfig>(() => readSyncConfig());
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
+  const codeFileRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<{ type: 'ok' | 'error'; text: string } | null>(() => {
     const cfg = readSyncConfig();
     if (cfg.lastSyncMessage && cfg.lastSyncAt) {
@@ -121,21 +123,64 @@ export function SyncPanel() {
     else toast.error('复制失败，请手动选择文本复制');
   };
 
-  const handleImportCode = () => {
-    if (!code.trim()) {
-      const msg = '请先粘贴另一台设备的同步码';
-      toast.error(msg);
-      setResult({ type: 'error', text: msg });
-      return;
-    }
-    const res = importManualSyncCode(code.trim());
+  const syncCodeFilename = (): string => {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `daigan-sync-code-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;
+  };
+
+  const handleExportCodeFile = () => {
+    const res = buildManualSyncCode();
     if (!res.ok) {
       toast.error(res.error);
       setResult({ type: 'error', text: res.error });
       return;
     }
+    setCode(res.code);
+    const filename = syncCodeFilename();
+    try {
+      downloadText(filename, res.code, 'application/json');
+      toast.success(`已导出同步码文件：${filename}，可直接发给另一台设备导入`);
+      setResult({ type: 'ok', text: `已导出同步码文件：${filename}` });
+    } catch {
+      toast.error('导出同步码文件失败，请改用「复制同步码」');
+      setResult({ type: 'error', text: '导出同步码文件失败' });
+    }
+  };
+
+  const importCodeText = (text: string, fromFile = false) => {
+    const raw = text.trim();
+    if (!raw) {
+      const msg = fromFile ? '同步码文件为空' : '请先粘贴另一台设备的同步码';
+      toast.error(msg);
+      setResult({ type: 'error', text: msg });
+      return;
+    }
+    const res = importManualSyncCode(raw);
+    if (!res.ok) {
+      toast.error(res.error);
+      setResult({ type: 'error', text: res.error });
+      return;
+    }
+    if (fromFile) setCode(raw);
     toast.success(res.message);
     setResult({ type: 'ok', text: res.message });
+  };
+
+  const handleImportCodeFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      importCodeText(text, true);
+    } catch {
+      const msg = '读取同步码文件失败';
+      toast.error(msg);
+      setResult({ type: 'error', text: msg });
+    }
+  };
+
+  const handleImportCode = () => {
+    importCodeText(code);
   };
 
   return (
@@ -305,6 +350,7 @@ export function SyncPanel() {
           <div className="sync-help hint-box">
             <div>
               <strong>手动同步码：</strong>不依赖网络与第三方服务。在一台设备点击「生成本机同步码」并复制，发送到另一台设备后粘贴到下方并点击「导入同步码」即可完成同步（同步码包含业务数据与设置，请勿公开分享）。
+              也可以点击「下载同步码文件」生成 JSON 文件，直接分享给另一台设备后通过「导入同步码文件」一键导入。
             </div>
           </div>
           <label className="field-label" htmlFor="sync-code">
@@ -328,6 +374,25 @@ export function SyncPanel() {
             <Button data-testid="sync-code-import" variant="primary" onClick={handleImportCode}>
               导入同步码
             </Button>
+            <Button data-testid="sync-code-export" icon="download" onClick={handleExportCodeFile}>
+              下载同步码文件
+            </Button>
+            <Button data-testid="sync-code-import-file" icon="upload" onClick={() => codeFileRef.current?.click()}>
+              导入同步码文件
+            </Button>
+            <input
+              ref={codeFileRef}
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              aria-label="选择同步码文件"
+              data-testid="sync-code-file-input"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                e.target.value = '';
+                void handleImportCodeFile(file);
+              }}
+            />
           </div>
         </div>
       )}

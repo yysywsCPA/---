@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import fs from 'node:fs';
 import { setAppTitle } from './helpers';
 
 const BASE = 'http://127.0.0.1:4180';
@@ -133,4 +134,48 @@ test('cloud sync alternatives: GitHub Gist provider fields, token validation and
   // Token 不会写入业务数据备份
   const business = await page.evaluate(() => localStorage.getItem('gongzuo-shenghuo-app:v1') || '');
   expect(business).not.toContain('ghp_test_token');
+});
+
+test('cloud sync alternatives: manual sync code can be exported as a file and imported from a file', async ({ browser }, testInfo) => {
+  const a = await newDesktopPage(browser);
+  const b = await newDesktopPage(browser);
+  try {
+    await a.page.goto('/#/home');
+    await setAppTitle(a.page, '文件同步标题');
+    await a.page.goto('/#/backup');
+    await expect(a.page.getByTestId('sync-panel')).toBeVisible();
+    await a.page.getByTestId('sync-provider').selectOption('manual');
+
+    // 设备 A：一键导出同步码文件（JSON）
+    const [download] = await Promise.all([
+      a.page.waitForEvent('download'),
+      a.page.getByTestId('sync-code-export').click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^daigan-sync-code-\d{8}-\d{6}\.json$/);
+    const filePath = testInfo.outputPath('pc-sync-code.json');
+    await download.saveAs(filePath);
+    await expect(a.page.locator('.toast').filter({ hasText: '已导出同步码文件' }).last()).toBeVisible();
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    expect(parsed.format).toBe('game-boosting-personal-backend-sync');
+    expect(parsed.data.settings.appTitle).toBe('文件同步标题');
+    expect(await a.page.getByTestId('sync-code').inputValue()).toContain('文件同步标题');
+
+    // 设备 B：通过文件选择器一键导入同步码文件
+    await b.page.goto('/#/backup');
+    await b.page.getByTestId('sync-provider').selectOption('manual');
+    await b.page.getByTestId('sync-code-file-input').setInputFiles(filePath);
+    await expect(b.page.locator('.toast').filter({ hasText: '已导入同步码数据' }).last()).toBeVisible();
+    await expect(b.page.locator('.brand-name-text')).toHaveText('文件同步标题');
+    expect(await b.page.getByTestId('sync-code').inputValue()).toContain('文件同步标题');
+
+    // 无效文件给出错误提示且不改动本机数据
+    const badPath = testInfo.outputPath('bad-sync-code.json');
+    fs.writeFileSync(badPath, 'not-json-content', 'utf-8');
+    await b.page.getByTestId('sync-code-file-input').setInputFiles(badPath);
+    await expect(b.page.locator('.toast').filter({ hasText: '同步码格式不正确' }).last()).toBeVisible();
+    await expect(b.page.locator('.brand-name-text')).toHaveText('文件同步标题');
+  } finally {
+    await a.ctx.close();
+    await b.ctx.close();
+  }
 });

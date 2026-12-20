@@ -704,6 +704,81 @@
     return { ok: true, message: latestAndroid.lastSyncMessage };
   }
 
+  /* ==================== 同步码文件：导出下载 / 文件导入 ==================== */
+  function syncCodeFilename() {
+    var d = new Date();
+    return 'daigan-sync-code-' + d.getFullYear() + D.pad2(d.getMonth() + 1) + D.pad2(d.getDate()) + '-' +
+      D.pad2(d.getHours()) + D.pad2(d.getMinutes()) + D.pad2(d.getSeconds()) + '.json';
+  }
+
+  function exportManualCodeFile() {
+    var built = buildManualCode();
+    if (!built || !built.ok) {
+      return { ok: false, error: (built && built.error) || '生成同步码失败' };
+    }
+    var codeEl = document.getElementById('sync-code-input');
+    if (codeEl) codeEl.value = built.code;
+    var filename = syncCodeFilename();
+    if (window.AndroidFiles && typeof window.AndroidFiles.saveTextFile === 'function') {
+      try {
+        var res = String(window.AndroidFiles.saveTextFile(filename, built.code, 'application/json') || '');
+        if (res.indexOf('error') === 0) {
+          return { ok: false, error: '保存同步码文件失败：' + res.replace(/^error:?/, '') };
+        }
+        return { ok: true, filename: filename, savedToDownloads: true };
+      } catch (e) {
+        // 原生桥异常时继续尝试浏览器下载
+      }
+    }
+    try {
+      var blob = new Blob([built.code], { type: 'application/json;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      return { ok: true, filename: filename };
+    } catch (e) {
+      return { ok: false, error: '导出同步码文件失败，请改用「复制同步码」' };
+    }
+  }
+
+  function readTextFile(file) {
+    if (!file) return Promise.resolve('');
+    if (typeof file.text === 'function') {
+      return file.text().catch(function () { return ''; });
+    }
+    return new Promise(function (resolve) {
+      try {
+        var reader = new FileReader();
+        reader.onload = function () { resolve(String(reader.result || '')); };
+        reader.onerror = function () { resolve(''); };
+        reader.readAsText(file);
+      } catch (e) {
+        resolve('');
+      }
+    });
+  }
+
+  function importManualCodeFile(file) {
+    return readTextFile(file).then(function (text) {
+      var trimmed = String(text || '').trim();
+      if (!trimmed) {
+        return { ok: false, error: '同步码文件为空或无法读取' };
+      }
+      var res = importManualCode(trimmed);
+      if (res.ok) {
+        var codeEl = document.getElementById('sync-code-input');
+        if (codeEl) codeEl.value = trimmed;
+        res.fromFile = true;
+      }
+      return res;
+    });
+  }
+
   function settingsInit() {
     if ((location.pathname.split('/').pop() || '') !== 'settings.html') return;
     var section = document.getElementById('sync-section');
@@ -726,7 +801,8 @@
       manualBox: document.getElementById('sync-manual-box'),
       remoteActions: document.getElementById('sync-remote-actions'),
       toggleWrap: document.getElementById('sync-toggle-wrap'),
-      code: document.getElementById('sync-code-input')
+      code: document.getElementById('sync-code-input'),
+      fileInput: document.getElementById('sync-code-file-input')
     };
     var toast = function (text) {
       if (window.DaiganAndroid && window.DaiganAndroid.showToast) window.DaiganAndroid.showToast(text, 1800);
@@ -870,6 +946,45 @@
         setTimeout(function () { location.reload(); }, 700);
       });
     }
+    var exportBtn = document.getElementById('sync-code-export');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', function () {
+        var res = exportManualCodeFile();
+        if (!res.ok) {
+          if (fields.status) fields.status.textContent = res.error;
+          toast(res.error);
+          return;
+        }
+        var msg = res.savedToDownloads
+          ? '已导出同步码文件到「下载/代肝台」：' + res.filename
+          : '已导出同步码文件：' + res.filename + '，可直接分享给另一台设备导入';
+        if (fields.status) fields.status.textContent = msg;
+        toast(msg);
+      });
+    }
+    var importFileBtn = document.getElementById('sync-code-import-file');
+    if (importFileBtn) {
+      importFileBtn.addEventListener('click', function () {
+        if (fields.fileInput) fields.fileInput.click();
+      });
+    }
+    if (fields.fileInput) {
+      fields.fileInput.addEventListener('change', function () {
+        var file = fields.fileInput.files && fields.fileInput.files[0] ? fields.fileInput.files[0] : null;
+        fields.fileInput.value = '';
+        if (!file) return;
+        importManualCodeFile(file).then(function (res) {
+          if (!res.ok) {
+            if (fields.status) fields.status.textContent = res.error;
+            toast(res.error);
+            return;
+          }
+          if (fields.status) fields.status.textContent = res.message;
+          toast(res.message);
+          setTimeout(function () { location.reload(); }, 700);
+        });
+      });
+    }
     fill();
   }
 
@@ -884,6 +999,8 @@
     buildManualCode: buildManualCode,
     importManualCode: importManualCode,
     convertPcSyncToStoreData: convertPcSyncToStoreData,
+    exportManualCodeFile: exportManualCodeFile,
+    importManualCodeFile: importManualCodeFile,
     httpRequest: httpRequest
   };
 

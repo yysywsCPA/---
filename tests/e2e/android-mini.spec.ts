@@ -1246,6 +1246,50 @@ test('android mini: existing orders can be edited (customer, items, fees, accoun
   await expect(page.locator('#finish-btn')).toHaveText('已完成');
 });
 
+test('android mini: manual sync code can be exported as a file and imported from a file', async ({ page }, testInfo) => {
+  await open(page, 'settings.html');
+  await page.locator('#username-input').fill('文件导出用户');
+  await page.locator('#username-save').click();
+  await expect(page.locator('.toast')).toContainText('用户名已更新');
+  await page.locator('#sync-provider').selectOption('manual');
+  await expect(page.locator('#sync-manual-box')).toBeVisible();
+  await expect(page.locator('#sync-code-export')).toBeVisible();
+  await expect(page.locator('#sync-code-import-file')).toBeVisible();
+
+  // 导出同步码文件（JSON 下载）
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#sync-code-export').click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^daigan-sync-code-\d{8}-\d{6}\.json$/);
+  const filePath = testInfo.outputPath('android-sync-code.json');
+  await download.saveAs(filePath);
+  await expect(page.locator('.toast')).toContainText('已导出同步码文件');
+  const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  expect(parsed.format).toBe('daigan-mini-sync');
+  expect(parsed.data.username).toBe('文件导出用户');
+  expect(parsed.data.orders).toHaveLength(4);
+  expect(Array.isArray(parsed.data.priceData.endfield)).toBe(true);
+  expect(await page.locator('#sync-code-input').inputValue()).toContain('文件导出用户');
+
+  // 新设备清空数据：先导入无效文件提示错误，再导入同步码文件恢复数据
+  await page.evaluate(() => localStorage.clear());
+  await open(page, 'settings.html');
+  await expect(page.locator('#username-input')).toHaveValue('阿澈');
+  await page.locator('#sync-provider').selectOption('manual');
+  const badPath = testInfo.outputPath('bad-sync-code.json');
+  fs.writeFileSync(badPath, 'not-json-content', 'utf-8');
+  await page.locator('#sync-code-file-input').setInputFiles(badPath);
+  await expect(page.locator('.toast')).toContainText('同步码格式不正确');
+  await page.locator('#sync-code-file-input').setInputFiles(filePath);
+  await expect(page.locator('.toast')).toContainText('已导入同步码数据');
+  await page.waitForTimeout(1000);
+  await open(page, 'settings.html');
+  await expect(page.locator('#username-input')).toHaveValue('文件导出用户');
+  await open(page, 'orders.html');
+  await expect(page.locator('.order-card')).toHaveCount(4);
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');

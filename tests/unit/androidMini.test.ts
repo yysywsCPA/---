@@ -337,6 +337,25 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.pf-check');
   });
 
+  it('packages manual sync codes as shareable files on browser and Android', () => {
+    const pcPanel = fs.readFileSync(path.resolve(process.cwd(), 'src', 'features', 'backup', 'SyncPanel.tsx'), 'utf8');
+    for (const token of ['下载同步码文件', '导入同步码文件', 'sync-code-export', 'sync-code-import-file', 'sync-code-file-input', 'daigan-sync-code-', 'downloadText']) {
+      expect(pcPanel, token).toContain(token);
+    }
+    const syncJs = fs.readFileSync(path.join(WWW, 'android-sync.js'), 'utf8');
+    for (const token of ['exportManualCodeFile', 'importManualCodeFile', 'AndroidFiles', 'daigan-sync-code-', '已导出同步码文件']) {
+      expect(syncJs, token).toContain(token);
+    }
+    const settings = fs.readFileSync(path.join(WWW, 'settings.html'), 'utf8');
+    for (const id of ['sync-code-export', 'sync-code-import-file', 'sync-code-file-input']) {
+      expect(settings, id).toContain(id);
+    }
+    const java = fs.readFileSync(path.resolve(process.cwd(), 'android-mini', 'app', 'src', 'main', 'java', 'com', 'gamebackend', 'daigan', 'MainActivity.java'), 'utf8');
+    expect(java).toContain('addJavascriptInterface(new AndroidFiles(), "AndroidFiles")');
+    expect(java).toContain('public String saveTextFile(String filename, String content, String mime)');
+    expect(java).toContain('EXTRA_MIME_TYPES');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);
