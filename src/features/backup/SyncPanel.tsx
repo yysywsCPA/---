@@ -108,7 +108,7 @@ export function SyncPanel() {
             autoComplete="off"
           />
         </Field>
-        <Field label="云端文件路径" htmlFor="sync-path" hint="位于上面的 WebDAV 地址下；根目录直接填文件名即可">
+        <Field label="云端文件路径" htmlFor="sync-path" hint="例如 daigan-sync/game-boosting-sync.json：文件夹不存在时会自动逐级创建；坚果云不能把文件直接放在根目录">
           <TextInput
             id="sync-path"
             data-testid="sync-path"
@@ -162,7 +162,7 @@ export function SyncPanel() {
 
       <div className="sync-help hint-box">
         <div>
-          <strong>坚果云设置步骤：</strong>登录坚果云网页版 → 右上角「账户信息 → 安全选项 → 第三方应用管理」→「添加应用」生成应用密码 → 在上方填入坚果云登录邮箱、应用密码，WebDAV 地址保持默认即可。首次同步前请确保坚果云网盘中存在对应文件夹（根目录文件名可直接使用）；电脑端会自动尝试创建文件夹。同步配置与密码只保存在当前设备本地，不会写入导出的备份文件。
+          <strong>坚果云设置步骤：</strong>登录坚果云网页版 → 右上角「账户信息 → 安全选项 → 第三方应用管理」→「添加应用」生成应用密码 → 在上方填入坚果云登录邮箱、应用密码，WebDAV 地址保持默认即可。云端文件路径保持默认 daigan-sync/game-boosting-sync.json，首次同步会自动逐级创建文件夹（MKCOL）并上传；若坚果云仍提示无法创建，请确认路径位于文件夹内且不是根目录文件。同步配置与密码只保存在当前设备本地，不会写入导出的备份文件。
         </div>
       </div>
     </GlassCard>

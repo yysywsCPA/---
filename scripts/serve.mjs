@@ -75,6 +75,61 @@ function readJsonBody(req) {
 }
 
 const mockDavFiles = new Map();
+// 模拟坚果云 WebDAV 的目录规则：MKCOL 必须以 / 结尾且父目录存在，PUT/GET 需父目录存在，父目录缺失返回 409
+const jgyFolders = new Set(['']);
+const jgyFiles = new Map();
+
+async function handleJgyDav(req, res, url) {
+  const rel = decodeURIComponent(url.pathname.replace(/^\/__jgy\/?/, ''));
+  if (req.method === 'MKCOL') {
+    if (!rel.endsWith('/')) {
+      res.writeHead(409).end('Conflict');
+      return;
+    }
+    const folder = rel.replace(/\/+$/, '');
+    const parent = folder.split('/').slice(0, -1).join('/');
+    if (parent && !jgyFolders.has(parent)) {
+      res.writeHead(409).end('Conflict');
+      return;
+    }
+    if (jgyFolders.has(folder)) {
+      res.writeHead(405).end('Method Not Allowed');
+      return;
+    }
+    jgyFolders.add(folder);
+    res.writeHead(201).end('Created');
+    return;
+  }
+  if (!rel) {
+    res.writeHead(405).end('Method Not Allowed');
+    return;
+  }
+  const parent = rel.split('/').slice(0, -1).join('/');
+  if (parent && !jgyFolders.has(parent)) {
+    res.writeHead(409).end('Conflict');
+    return;
+  }
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (!jgyFiles.has(rel)) {
+      res.writeHead(404).end('Not Found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : jgyFiles.get(rel));
+    return;
+  }
+  if (req.method === 'PUT') {
+    try {
+      const body = await readRawBody(req);
+      jgyFiles.set(rel, body);
+      res.writeHead(201).end('Created');
+    } catch (e) {
+      res.writeHead(e.statusCode || 400).end(String(e.message || e));
+    }
+    return;
+  }
+  res.writeHead(405).end('Method Not Allowed');
+}
 
 function readRawBody(req, limit = 30 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
@@ -179,6 +234,10 @@ export function startServer({ port = Number(process.env.PORT) || 5178 } = {}) {
       }
       if (process.env.ENABLE_TEST_FIXTURES === '1' && url.pathname.startsWith('/__dav/')) {
         await handleMockDav(req, res, url);
+        return;
+      }
+      if (process.env.ENABLE_TEST_FIXTURES === '1' && url.pathname.startsWith('/__jgy/')) {
+        await handleJgyDav(req, res, url);
         return;
       }
       let pathname = decodeURIComponent(url.pathname);

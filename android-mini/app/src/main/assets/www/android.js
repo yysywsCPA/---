@@ -21,6 +21,9 @@
   }
 
   function updateStore(mutator) {
+    if (window.DaiganData && typeof window.DaiganData.updateStore === 'function') {
+      return window.DaiganData.updateStore(mutator);
+    }
     var store = loadStore();
     mutator(store);
     saveStore(store);

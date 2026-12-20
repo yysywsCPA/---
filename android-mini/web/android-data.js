@@ -80,6 +80,8 @@
   function updateStore(mutator) {
     var store = loadStore();
     mutator(store);
+    // 记录本机业务数据的最近修改时间，云端同步据此判断哪一端更新
+    store.dataUpdatedAt = new Date().toISOString();
     saveStore(store);
     return store;
   }

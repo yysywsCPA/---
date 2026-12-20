@@ -251,6 +251,25 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(js).toContain('价目项目');
   });
 
+  it('provides real WebDAV cloud sync on Android with native HTTP bridge and folder auto-creation', () => {
+    const syncJs = fs.readFileSync(path.join(WWW, 'android-sync.js'), 'utf8');
+    for (const token of ['AndroidDav', "httpRequest('MKCOL'", 'ensureWebdavDirs', 'daigan-mini-sync', '已上传：本机数据较新', '云端文件夹无法创建或不存在']) {
+      expect(syncJs, token).toContain(token);
+    }
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    expect(dataJs).toContain('dataUpdatedAt');
+    const settings = fs.readFileSync(path.join(WWW, 'settings.html'), 'utf8');
+    for (const id of ['sync-section', 'sync-url', 'sync-username', 'sync-password', 'sync-path', 'sync-save-config', 'sync-now-btn', 'sync-status-text']) {
+      expect(settings, id).toContain(id);
+    }
+    expect(settings).toContain('android-sync.js');
+    const java = fs.readFileSync(path.resolve(process.cwd(), 'android-mini', 'app', 'src', 'main', 'java', 'com', 'gamebackend', 'daigan', 'MainActivity.java'), 'utf8');
+    expect(java).toContain('addJavascriptInterface(new AndroidDav(), "AndroidDav")');
+    expect(java).toContain('public String request(String method, String urlStr, String headersJson, String body)');
+    const build = fs.readFileSync(path.resolve(process.cwd(), 'scripts', 'build-android-mini.mjs'), 'utf8');
+    expect(build).toContain('<script src="android-sync.js"></script>');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

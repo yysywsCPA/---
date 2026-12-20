@@ -122,6 +122,39 @@
         <p class="set-tip">「删除」会清空对应数据并在页面显示为空；「重置」恢复软件默认数据。</p>
       </section>
 
+      <section id="sync-section" aria-label="云端同步">
+        <div class="set-sec-title">云端同步</div>
+        <div class="card set-card">
+          <div class="set-row set-row--column">
+            <div class="set-row-head">
+              <div class="set-row-main">
+                <div class="set-row-title">WebDAV 云端同步</div>
+                <div class="set-row-desc">坚果云或任意兼容 WebDAV 的网盘；首次同步会自动创建云端文件夹</div>
+              </div>
+              <button class="switch" type="button" role="switch" aria-checked="false" id="sync-enabled" aria-label="启用云端同步">
+                <span class="switch-track"><span class="switch-knob"></span></span>
+              </button>
+            </div>
+            <div class="sync-form-grid">
+              <label class="pf-field"><span class="pf-label">WebDAV 地址</span>
+                <input class="pf-input" id="sync-url" type="url" placeholder="https://dav.jianguoyun.com/dav/" autocomplete="off"></label>
+              <label class="pf-field"><span class="pf-label">云端文件路径</span>
+                <input class="pf-input" id="sync-path" type="text" placeholder="daigan-mini/sync.json" autocomplete="off"></label>
+              <label class="pf-field"><span class="pf-label">WebDAV 账号（坚果云登录邮箱）</span>
+                <input class="pf-input" id="sync-username" type="text" placeholder="name@example.com" autocomplete="off"></label>
+              <label class="pf-field"><span class="pf-label">应用密码（坚果云第三方应用密码）</span>
+                <input class="pf-input" id="sync-password" type="password" placeholder="应用密码" autocomplete="off"></label>
+            </div>
+            <div class="sync-actions-row">
+              <button class="set-btn set-btn--ghost" type="button" id="sync-save-config">保存配置</button>
+              <button class="set-btn set-btn--soft" type="button" id="sync-now-btn">立即同步</button>
+            </div>
+            <div class="sync-status-text" id="sync-status-text" role="status">未启用云端同步</div>
+            <p class="set-tip">坚果云：登录网页版 → 账户信息 → 安全选项 → 第三方应用管理 → 添加应用生成应用密码，填入上方即可。首次同步会自动在云端创建 daigan-mini 文件夹并上传同步文件；同步时比较两端保存时间，较新的一方覆盖较旧的一方。</p>
+          </div>
+        </div>
+      </section>
+
       <section aria-label="关于">
         <div class="set-sec-title">关于</div>
         <div class="card set-card">
@@ -165,6 +198,7 @@
   </div>
 
   <script src="android-data.js"></script>
+  <script src="android-sync.js"></script>
   <script src="android.js"></script>
   <script>
     (function () {

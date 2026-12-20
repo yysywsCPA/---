@@ -29,9 +29,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Iterator;
+
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 public class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.androidplatform.net";
@@ -207,6 +212,10 @@ public class MainActivity extends Activity {
         /** Used by the web app's WebDAV sync client on Android (GET / PUT). */
         @JavascriptInterface
         public String davRequest(String method, String url, String headersJson, String body) {
+            // HttpURLConnection 不支持 MKCOL / PROPFIND / PATCH 等 WebDAV / API 方法，改用原始 HTTP 请求
+            if ("MKCOL".equalsIgnoreCase(method) || "PROPFIND".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method) || "POST".equalsIgnoreCase(method)) {
+                return rawHttpRequest(method, url, headersJson, body);
+            }
             HttpURLConnection conn = null;
             try {
                 URL u = new URL(url);
@@ -249,6 +258,122 @@ public class MainActivity extends Activity {
                 }
             } finally {
                 if (conn != null) conn.disconnect();
+            }
+        }
+
+        /** 发送任意方法的 HTTP/HTTPS 请求（支持分块响应），用于 WebDAV MKCOL / PROPFIND 与 API 调用。 */
+        private String rawHttpRequest(String method, String urlStr, String headersJson, String body) {
+            java.net.Socket socket = null;
+            try {
+                URL u = new URL(urlStr);
+                String protocol = u.getProtocol();
+                String host = u.getHost();
+                int port = u.getPort() > 0 ? u.getPort() : ("https".equalsIgnoreCase(protocol) ? 443 : 80);
+                if ("https".equalsIgnoreCase(protocol)) {
+                    SSLSocket ssl = (SSLSocket) SSLSocketFactory.getDefault().createSocket();
+                    ssl.connect(new InetSocketAddress(host, port), 20000);
+                    ssl.setSoTimeout(20000);
+                    ssl.startHandshake();
+                    socket = ssl;
+                } else {
+                    socket = new java.net.Socket();
+                    socket.connect(new InetSocketAddress(host, port), 20000);
+                    socket.setSoTimeout(20000);
+                }
+                String path = u.getFile();
+                if (path == null || path.isEmpty()) path = "/";
+                byte[] bodyBytes = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+                JSONObject headers = new JSONObject(headersJson == null || headersJson.isEmpty() ? "{}" : headersJson);
+                StringBuilder sb = new StringBuilder();
+                sb.append(method).append(" ").append(path).append(" HTTP/1.1\r\n");
+                sb.append("Host: ").append(host).append(u.getPort() > 0 ? ":" + port : "").append("\r\n");
+                boolean hasConnection = false;
+                Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    String lower = key.toLowerCase();
+                    if (lower.equals("host") || lower.equals("content-length")) continue;
+                    if (lower.equals("connection")) hasConnection = true;
+                    sb.append(key).append(": ").append(headers.optString(key)).append("\r\n");
+                }
+                if (!hasConnection) sb.append("Connection: close\r\n");
+                if (bodyBytes.length > 0 || "PUT".equalsIgnoreCase(method) || "POST".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method)) {
+                    sb.append("Content-Length: ").append(bodyBytes.length).append("\r\n");
+                }
+                sb.append("\r\n");
+                OutputStream os = socket.getOutputStream();
+                os.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+                if (bodyBytes.length > 0) os.write(bodyBytes);
+                os.flush();
+                InputStream is = socket.getInputStream();
+                ByteArrayOutputStream raw = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = is.read(buf)) != -1) raw.write(buf, 0, n);
+                byte[] all = raw.toByteArray();
+                int headerEnd = -1;
+                for (int i = 0; i + 3 < all.length; i++) {
+                    if (all[i] == '\r' && all[i + 1] == '\n' && all[i + 2] == '\r' && all[i + 3] == '\n') { headerEnd = i; break; }
+                }
+                if (headerEnd < 0) throw new Exception("无效的 HTTP 响应");
+                String headerText = new String(all, 0, headerEnd, StandardCharsets.ISO_8859_1);
+                byte[] bodyRaw = Arrays.copyOfRange(all, headerEnd + 4, all.length);
+                String[] lines = headerText.split("\r\n");
+                int status = 0;
+                if (lines.length > 0) {
+                    String[] parts = lines[0].split(" ");
+                    if (parts.length > 1) status = Integer.parseInt(parts[1].trim());
+                }
+                boolean chunked = false;
+                for (int i = 1; i < lines.length; i++) {
+                    int idx = lines[i].indexOf(':');
+                    if (idx > 0 && lines[i].substring(0, idx).trim().equalsIgnoreCase("transfer-encoding")
+                            && lines[i].substring(idx + 1).toLowerCase().contains("chunked")) {
+                        chunked = true;
+                    }
+                }
+                String text;
+                if (chunked) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    int pos = 0;
+                    while (pos < bodyRaw.length) {
+                        int crlf = -1;
+                        for (int i = pos; i + 1 < bodyRaw.length; i++) {
+                            if (bodyRaw[i] == '\r' && bodyRaw[i + 1] == '\n') { crlf = i; break; }
+                        }
+                        if (crlf < 0) break;
+                        String sizeLine = new String(bodyRaw, pos, crlf - pos, StandardCharsets.ISO_8859_1).trim();
+                        int semi = sizeLine.indexOf(';');
+                        if (semi >= 0) sizeLine = sizeLine.substring(0, semi).trim();
+                        int size = Integer.parseInt(sizeLine, 16);
+                        pos = crlf + 2;
+                        if (size == 0) break;
+                        if (pos + size > bodyRaw.length) size = bodyRaw.length - pos;
+                        out.write(bodyRaw, pos, size);
+                        pos += size + 2;
+                    }
+                    text = new String(out.toByteArray(), StandardCharsets.UTF_8);
+                } else {
+                    text = new String(bodyRaw, StandardCharsets.UTF_8);
+                }
+                JSONObject result = new JSONObject();
+                result.put("status", status);
+                result.put("body", text);
+                return result.toString();
+            } catch (Exception e) {
+                try {
+                    JSONObject result = new JSONObject();
+                    result.put("status", 0);
+                    result.put("body", "");
+                    result.put("error", String.valueOf(e.getMessage()));
+                    return result.toString();
+                } catch (Exception ignored) {
+                    return "{\"status\":0,\"body\":\"\",\"error\":\"network\"}";
+                }
+            } finally {
+                if (socket != null) {
+                    try { socket.close(); } catch (Exception ignored) { }
+                }
             }
         }
 

@@ -8,7 +8,7 @@ export const SYNC_CONFIG_KEY = 'gongzuo-shenghuo-sync:v1';
 export const SYNC_FORMAT = 'game-boosting-personal-backend-sync';
 export const SYNC_SCHEMA_VERSION = 1;
 export const DEFAULT_WEBDAV_URL = 'https://dav.jianguoyun.com/dav/';
-export const DEFAULT_REMOTE_PATH = 'game-boosting-sync.json';
+export const DEFAULT_REMOTE_PATH = 'daigan-sync/game-boosting-sync.json';
 
 export interface SyncConfig {
   enabled: boolean;
@@ -81,7 +81,10 @@ export function saveSyncConfig(config: SyncConfig): void {
   const clean = sanitizeConfig(config);
   clean.url = clean.url.trim();
   clean.username = clean.username.trim();
-  clean.remotePath = clean.remotePath.trim().replace(/^\/+/, '') || DEFAULT_REMOTE_PATH;
+  let remotePath = clean.remotePath.trim().replace(/^\/+/, '');
+  if (!remotePath || remotePath.endsWith('/')) remotePath += 'game-boosting-sync.json';
+  if (!remotePath.toLowerCase().endsWith('.json')) remotePath += '.json';
+  clean.remotePath = remotePath;
   try {
     getStorage()?.setItem(SYNC_CONFIG_KEY, JSON.stringify(clean));
   } catch {
@@ -121,8 +124,12 @@ export function currentDeviceName(): string {
   return isNativePlatform() ? '手机端' : '电脑端';
 }
 
+function remoteBaseUrl(config: SyncConfig): string {
+  return config.url.trim().endsWith('/') ? config.url.trim() : `${config.url.trim()}/`;
+}
+
 function remoteFileUrl(config: SyncConfig): string {
-  const base = config.url.trim().endsWith('/') ? config.url.trim() : `${config.url.trim()}/`;
+  const base = remoteBaseUrl(config);
   let path = config.remotePath.trim().replace(/^\/+/, '');
   if (!path.endsWith('.json')) path += '.json';
   const encoded = path
@@ -131,6 +138,16 @@ function remoteFileUrl(config: SyncConfig): string {
     .map((seg) => encodeURIComponent(seg))
     .join('/');
   return `${base}${encoded}`;
+}
+
+/** 云端文件夹 URL（必须以 / 结尾，坚果云 MKCOL 不带结尾斜杠会返回 409） */
+function remoteDirUrl(config: SyncConfig, relDir: string): string {
+  const encoded = relDir
+    .split('/')
+    .filter(Boolean)
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  return `${remoteBaseUrl(config)}${encoded}/`;
 }
 
 function basicAuth(username: string, password: string): string {
@@ -142,7 +159,7 @@ function friendlyHttpError(status: number, action: string): string {
     return `坚果云账号或应用密码错误 / 无权限（HTTP ${status}）。请确认使用坚果云「第三方应用管理」生成的应用密码，而不是登录密码。`;
   }
   if (status === 404) return '云端文件不存在或云端目录不存在（HTTP 404）';
-  if (status === 409) return '云端目录不存在（HTTP 409）。请在坚果云中创建对应文件夹，或把云端文件路径改为根目录下的文件名。';
+  if (status === 409) return '云端文件夹无法创建或不存在（HTTP 409）。请确认 WebDAV 地址是坚果云根地址 https://dav.jianguoyun.com/dav/，云端文件路径位于已有文件夹内（默认路径会自动创建文件夹）。';
   if (status === 405) return `WebDAV 服务不允许该操作（HTTP 405）`;
   if (status === 507 || status === 413) return `云端空间不足或文件过大（HTTP ${status}）`;
   return `${action}失败（HTTP ${status}）`;
@@ -160,16 +177,22 @@ async function localProxy(path: string, body: unknown): Promise<unknown> {
   return res.json();
 }
 
-async function nativeDavRequest(method: 'GET' | 'PUT', config: SyncConfig, data?: unknown): Promise<RawDavResult> {
+async function nativeDavRequest(
+  method: 'GET' | 'PUT' | 'MKCOL' | 'PROPFIND',
+  config: SyncConfig,
+  data?: unknown,
+  urlOverride?: string,
+): Promise<RawDavResult> {
   try {
     const headers: Record<string, string> = { Authorization: basicAuth(config.username.trim(), config.password) };
     if (method === 'PUT') headers['Content-Type'] = 'application/json; charset=utf-8';
+    const targetUrl = urlOverride ?? remoteFileUrl(config);
     const bridge = (window as unknown as { AndroidBridge?: { davRequest?: (m: string, url: string, headersJson: string, body: string) => string } })
       .AndroidBridge;
     if (bridge && typeof bridge.davRequest === 'function') {
       const raw = bridge.davRequest(
         method,
-        remoteFileUrl(config),
+        targetUrl,
         JSON.stringify(headers),
         method === 'PUT' ? JSON.stringify(data) : '',
       );
@@ -181,7 +204,7 @@ async function nativeDavRequest(method: 'GET' | 'PUT', config: SyncConfig, data?
     }
     const { CapacitorHttp } = await import('@capacitor/core');
     const response = await CapacitorHttp.request({
-      url: remoteFileUrl(config),
+      url: targetUrl,
       method,
       headers,
       data: method === 'PUT' ? data : undefined,
@@ -199,13 +222,29 @@ async function nativeDavRequest(method: 'GET' | 'PUT', config: SyncConfig, data?
   }
 }
 
+/** 原生端逐级创建云端文件夹（MKCOL，路径以 / 结尾） */
+async function ensureNativeDirs(config: SyncConfig): Promise<{ ok: true } | { ok: false; error: string }> {
+  const segments = config.remotePath.trim().replace(/^\/+/, '').split('/').filter(Boolean);
+  if (segments.length <= 1) return { ok: true };
+  let accum = '';
+  for (let i = 0; i < segments.length - 1; i += 1) {
+    accum = accum ? `${accum}/${segments[i]}` : segments[i];
+    const res = await nativeDavRequest('MKCOL', config, undefined, remoteDirUrl(config, accum));
+    if (!res.ok) return res;
+    if (res.status === 401 || res.status === 403) return { ok: false, error: friendlyHttpError(res.status, '创建云端同步文件夹') };
+    // 201 已创建 / 405 已存在 / 2xx / 3xx 正常；409（坚果云父级或已存在提示）继续后续步骤
+  }
+  return { ok: true };
+}
+
 export async function pullRemote(config: SyncConfig): Promise<
   { ok: true; exists: false } | { ok: true; exists: true; file: unknown } | { ok: false; error: string }
 > {
   if (isNativePlatform()) {
     const res = await nativeDavRequest('GET', config);
     if (!res.ok) return res;
-    if (res.status === 404) return { ok: true, exists: false };
+    // 坚果云在父文件夹不存在时返回 409，视为云端尚无同步文件
+    if (res.status === 404 || res.status === 409) return { ok: true, exists: false };
     if (res.status < 200 || res.status >= 300) return { ok: false, error: friendlyHttpError(res.status, '读取云端同步文件') };
     if (!res.text.trim()) return { ok: true, exists: false };
     try {
@@ -235,8 +274,16 @@ export async function pullRemote(config: SyncConfig): Promise<
 
 export async function pushRemote(config: SyncConfig, file: SyncFile): Promise<{ ok: true } | { ok: false; error: string }> {
   if (isNativePlatform()) {
-    const res = await nativeDavRequest('PUT', config, file);
+    const dirs = await ensureNativeDirs(config);
+    if (!dirs.ok) return dirs;
+    let res = await nativeDavRequest('PUT', config, file);
     if (!res.ok) return res;
+    if (res.status === 404 || res.status === 409) {
+      // 文件夹可能尚未生效：重新创建后再上传一次
+      await ensureNativeDirs(config);
+      res = await nativeDavRequest('PUT', config, file);
+      if (!res.ok) return res;
+    }
     if (res.status < 200 || res.status >= 300) return { ok: false, error: friendlyHttpError(res.status, '上传云端同步文件') };
     return { ok: true };
   }

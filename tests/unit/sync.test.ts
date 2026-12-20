@@ -95,7 +95,12 @@ describe('sync config', () => {
   it('stores sync config separately from business data and defaults sensibly', () => {
     resetStore();
     const def = readSyncConfig();
-    expect(def).toMatchObject({ enabled: false, autoSync: true, url: 'https://dav.jianguoyun.com/dav/', remotePath: 'game-boosting-sync.json' });
+    expect(def).toMatchObject({ enabled: false, autoSync: true, url: 'https://dav.jianguoyun.com/dav/', remotePath: 'daigan-sync/game-boosting-sync.json' });
+    // 只填文件夹（以 / 结尾）或缺少 .json 时自动补全为文件夹内的同步文件
+    saveSyncConfig({ ...enabledConfig(), remotePath: '团队同步/' });
+    expect(readSyncConfig().remotePath).toBe('团队同步/game-boosting-sync.json');
+    saveSyncConfig({ ...enabledConfig(), remotePath: '我的同步' });
+    expect(readSyncConfig().remotePath).toBe('我的同步.json');
     saveSyncConfig({ ...enabledConfig(), password: 'secret', lastSyncAt: '2026-12-19T06:00:00.000Z', lastSyncAction: 'upload', lastSyncMessage: 'ok' });
     expect(readSyncConfig()).toMatchObject({
       enabled: true,
@@ -242,5 +247,89 @@ describe('syncNow (latest wins)', () => {
     expect(r2.ok).toBe(false);
     if (!r2.ok) expect(r2.error).toContain('不是本应用');
     expect(useAppStore.getState().messages).toEqual(before);
+  });
+});
+
+describe('native Android WebDAV sync: MKCOL folder creation', () => {
+  beforeEach(() => {
+    resetStore();
+    saveSyncConfig({ ...enabledConfig(), remotePath: 'daigan-sync/game-boosting-sync.json' });
+  });
+  afterEach(() => {
+    delete (window as unknown as { AndroidBridge?: unknown }).AndroidBridge;
+    vi.unstubAllGlobals();
+  });
+
+  function stubNativeDav() {
+    const dirs = new Set<string>(['']);
+    const files = new Map<string, string>();
+    const calls: Array<{ method: string; url: string; body: string }> = [];
+    const davRequest = vi.fn((method: string, url: string, _headersJson: string, body: string) => {
+      calls.push({ method, url, body });
+      const base = 'https://dav.example.com/dav/';
+      const rel = url.slice(base.length);
+      const parentOf = (p: string) => p.replace(/\/+$/, '').split('/').slice(0, -1).join('/');
+      if (method === 'MKCOL') {
+        if (!rel.endsWith('/')) return JSON.stringify({ status: 409, body: '' });
+        const folder = rel.replace(/\/+$/, '');
+        const parent = parentOf(folder);
+        if (parent && !dirs.has(parent)) return JSON.stringify({ status: 409, body: '' });
+        if (dirs.has(folder)) return JSON.stringify({ status: 405, body: '' });
+        dirs.add(folder);
+        return JSON.stringify({ status: 201, body: '' });
+      }
+      const parent = parentOf(rel);
+      if (parent && !dirs.has(parent)) return JSON.stringify({ status: 409, body: '' });
+      if (method === 'GET') {
+        if (!files.has(rel)) return JSON.stringify({ status: 404, body: '' });
+        return JSON.stringify({ status: 200, body: files.get(rel) });
+      }
+      if (method === 'PUT') {
+        files.set(rel, body);
+        return JSON.stringify({ status: 201, body: '' });
+      }
+      return JSON.stringify({ status: 405, body: '' });
+    });
+    (window as unknown as { AndroidBridge: { davRequest: typeof davRequest } }).AndroidBridge = { davRequest };
+    return { dirs, files, calls, davRequest };
+  }
+
+  it('treats pull 409 (missing folder) as no remote, then creates folders with trailing-slash MKCOL and uploads', async () => {
+    const { dirs, files, calls } = stubNativeDav();
+    const result = await syncNow();
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.action).toBe('upload');
+    // 第一次拉取 GET 返回 409（父文件夹不存在），视为云端尚无同步文件
+    expect(calls[0]).toMatchObject({ method: 'GET', url: 'https://dav.example.com/dav/daigan-sync/game-boosting-sync.json' });
+    // 逐级创建文件夹：MKCOL 路径必须以 / 结尾
+    const mkcol = calls.find((c) => c.method === 'MKCOL');
+    expect(mkcol?.url).toBe('https://dav.example.com/dav/daigan-sync/');
+    expect(dirs.has('daigan-sync')).toBe(true);
+    // PUT 上传同步文件
+    const put = calls.find((c) => c.method === 'PUT');
+    expect(put?.url).toBe('https://dav.example.com/dav/daigan-sync/game-boosting-sync.json');
+    expect(files.has('daigan-sync/game-boosting-sync.json')).toBe(true);
+    const remote = JSON.parse(files.get('daigan-sync/game-boosting-sync.json')!);
+    expect(remote.format).toBe(SYNC_FORMAT);
+  });
+
+  it('retries MKCOL + PUT once when the first upload reports a missing folder (409)', async () => {
+    const { files, calls } = stubNativeDav();
+    let putCount = 0;
+    const original = (window as unknown as { AndroidBridge: { davRequest: (m: string, u: string, h: string, b: string) => string } }).AndroidBridge.davRequest;
+    (window as unknown as { AndroidBridge: { davRequest: (m: string, u: string, h: string, b: string) => string } }).AndroidBridge.davRequest = (method, url, headers, body) => {
+      if (method === 'PUT') {
+        putCount += 1;
+        if (putCount === 1) return JSON.stringify({ status: 409, body: '' });
+      }
+      return original(method, url, headers, body);
+    };
+    const result = await syncNow();
+    expect(result.ok).toBe(true);
+    expect(files.has('daigan-sync/game-boosting-sync.json')).toBe(true);
+    const puts = calls.filter((c) => c.method === 'PUT');
+    const mkcols = calls.filter((c) => c.method === 'MKCOL');
+    expect(puts.length).toBeGreaterThanOrEqual(1);
+    expect(mkcols.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -17,9 +17,80 @@ const MIME: Record<string, string> = {
 
 let server: http.Server;
 let base = '';
+const jgyFolders = new Set<string>(['']);
+const jgyFiles = new Map<string, string>();
+
+function resetJgyState() {
+  jgyFolders.clear();
+  jgyFolders.add('');
+  jgyFiles.clear();
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', () => resolve(''));
+  });
+}
+
+/** 模拟坚果云 WebDAV：MKCOL 必须带 / 结尾且父目录存在；PUT/GET 父目录不存在返回 409 */
+async function handleJgyDav(req: http.IncomingMessage, res: http.ServerResponse, rawPath: string) {
+  const method = (req.method || 'GET').toUpperCase();
+  const rel = decodeURIComponent(rawPath.replace(/^\/__jgy\/?/, ''));
+  if (method === 'MKCOL') {
+    if (!rel.endsWith('/')) {
+      res.writeHead(409).end('Conflict');
+      return;
+    }
+    const folder = rel.replace(/\/+$/, '');
+    const parent = folder.split('/').slice(0, -1).join('/');
+    if (parent && !jgyFolders.has(parent)) {
+      res.writeHead(409).end('Conflict');
+      return;
+    }
+    if (jgyFolders.has(folder)) {
+      res.writeHead(405).end('Method Not Allowed');
+      return;
+    }
+    jgyFolders.add(folder);
+    res.writeHead(201).end('Created');
+    return;
+  }
+  if (!rel) {
+    res.writeHead(405).end('Method Not Allowed');
+    return;
+  }
+  const parent = rel.split('/').slice(0, -1).join('/');
+  if (parent && !jgyFolders.has(parent)) {
+    res.writeHead(409).end('Conflict');
+    return;
+  }
+  if (method === 'GET' || method === 'HEAD') {
+    if (!jgyFiles.has(rel)) {
+      res.writeHead(404).end('Not Found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(method === 'HEAD' ? undefined : jgyFiles.get(rel));
+    return;
+  }
+  if (method === 'PUT') {
+    const body = await readBody(req);
+    jgyFiles.set(rel, body);
+    res.writeHead(201).end('Created');
+    return;
+  }
+  res.writeHead(405).end('Method Not Allowed');
+}
 
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
+    if ((req.url || '').startsWith('/__jgy/')) {
+      void handleJgyDav(req, res, (req.url || '/').split('?')[0]);
+      return;
+    }
     const url = decodeURIComponent((req.url || '/').split('?')[0]);
     const rel = url === '/' ? 'home.html' : url.replace(/^\//, '');
     const file = path.resolve(WWW, rel);
@@ -725,6 +796,69 @@ test('android mini: me page revenue and data counts stay in sync with home reven
   await expect(page.locator('.hero-amount')).toHaveText('¥190.00');
 });
 
+test('android mini: WebDAV cloud sync auto-creates remote folders and syncs data across devices', async ({ page }) => {
+  resetJgyState();
+  const davUrl = base + '__jgy/';
+  const remotePath = 'daigan-mini-device/sync.json';
+
+  // 先修改本机用户名（产生本机数据修改时间）
+  await open(page, 'settings.html');
+  await page.locator('#username-input').fill('云端用户');
+  await page.locator('#username-save').click();
+  await expect(page.locator('.toast')).toContainText('用户名已更新');
+
+  // 配置 WebDAV 云端同步
+  await page.locator('#sync-url').fill(davUrl);
+  await page.locator('#sync-username').fill('tester@example.com');
+  await page.locator('#sync-password').fill('app-password');
+  await page.locator('#sync-path').fill(remotePath);
+  await page.locator('#sync-enabled').click();
+  await expect(page.locator('#sync-enabled')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('#sync-save-config').click();
+  await expect(page.locator('.toast')).toContainText('同步配置已保存');
+
+  // 立即同步：云端父文件夹不存在（GET 409）→ 自动 MKCOL 创建 daigan-mini-device/ → PUT 上传
+  await page.locator('#sync-now-btn').click();
+  await expect(page.locator('.toast')).toContainText('已上传：本机数据较新');
+  await expect(page.locator('#sync-status-text')).toContainText('已上传：本机数据较新');
+  expect(jgyFolders.has('daigan-mini-device')).toBe(true);
+  const remote = await page.evaluate(async (p) => {
+    const res = await fetch(p);
+    return res.ok ? await res.json() : null;
+  }, davUrl + remotePath);
+  expect(remote).not.toBeNull();
+  expect(remote.format).toBe('daigan-mini-sync');
+  expect(remote.data.username).toBe('云端用户');
+  expect(remote.data).toBeTruthy();
+
+  // 我的页显示真实同步状态
+  await open(page, 'me.html');
+  await expect(page.locator('#sync-switch')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#sync-sub')).toContainText('已同步');
+
+  // 模拟全新设备（清空本机数据）：配置同一云端文件后立即同步 → 拉取云端数据
+  await page.evaluate(() => localStorage.clear());
+  await open(page, 'settings.html');
+  await page.locator('#sync-url').fill(davUrl);
+  await page.locator('#sync-username').fill('tester@example.com');
+  await page.locator('#sync-password').fill('app-password');
+  await page.locator('#sync-path').fill(remotePath);
+  await page.locator('#sync-enabled').click();
+  await page.locator('#sync-now-btn').click();
+  await expect(page.locator('.toast')).toContainText('已下载：云端数据较新');
+  await page.waitForTimeout(1200);
+  await open(page, 'settings.html');
+  await expect(page.locator('#username-input')).toHaveValue('云端用户');
+  await open(page, 'me.html');
+  await expect(page.locator('.p-name')).toHaveText('云端用户');
+  await expect(page.locator('#sync-sub')).toContainText('已同步');
+
+  // 再次同步：两端一致
+  await open(page, 'settings.html');
+  await page.locator('#sync-now-btn').click();
+  await expect(page.locator('#sync-status-text')).toContainText('无需同步');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');
@@ -1006,7 +1140,13 @@ test('android mini: price sub-items auto-sum, me switch and order-new picker wor
 
   // me: sync switch and backup toast
   await open(page, 'me.html');
+  // 云端同步开关改为真实持久化状态：默认关闭，点击开启，再点击关闭
+  await expect(page.locator('#sync-sub')).toHaveText('已关闭，仅保存在本机');
   await page.locator('#sync-switch').click();
+  await expect(page.locator('#sync-switch')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#sync-sub')).toContainText('已开启');
+  await page.locator('#sync-switch').click();
+  await expect(page.locator('#sync-switch')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#sync-sub')).toHaveText('已关闭，仅保存在本机');
 
   // order-new: picker with map child items, live totals, confirm back to order

@@ -161,7 +161,7 @@ function buildWww(destDir) {
     );
     html = html.replace(
       /<\/body>/,
-      '  <script src="android-data.js"></script>\n  <script src="android-price.js"></script>\n  <script src="android-order.js"></script>\n  <script src="android.js"></script>\n</body>',
+      '  <script src="android-data.js"></script>\n  <script src="android-price.js"></script>\n  <script src="android-order.js"></script>\n  <script src="android-sync.js"></script>\n  <script src="android.js"></script>\n</body>',
     );
     if (/<c-mp-/.test(html)) fail(`${file} 仍有未展开的自定义元素`);
     html = html.replace(/\s*<meta name="dsh-[^>]*>/g, '');
