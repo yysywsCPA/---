@@ -290,7 +290,8 @@
       (isDone
         ? '<a class="btn btn--ghost" href="order-detail.html?id=' + encodeURIComponent(o.id) + '">查看详情</a>'
         : '<button class="btn btn--primary" type="button" data-finish="' + data.esc(o.id) + '">' +
-          '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标记完成</button>');
+          '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标记完成</button>') +
+      '<button class="btn btn--ghost order-delete-btn" type="button" data-delete="' + data.esc(o.id) + '" aria-label="删除订单' + data.esc(o.customer) + '">删除</button>';
     return '<article class="order-card' + (isDone ? ' is-done' : '') + '" data-status="' + (isDone ? 'done' : 'pending') + '" data-order-id="' + data.esc(o.id) + '">' +
       '<a class="oc-link" href="order-detail.html?id=' + encodeURIComponent(o.id) + '">' +
       '<div class="oc-top">' +
@@ -397,6 +398,36 @@
     document.addEventListener('click', function (e) {
       var target = e.target;
       if (!target || !target.closest) return;
+      if (target.closest('[data-confirm-cancel]')) {
+        closeDeleteConfirm();
+        return;
+      }
+      var confirmSheet = document.getElementById('android-confirm-sheet');
+      if (confirmSheet && target === confirmSheet) {
+        closeDeleteConfirm();
+        return;
+      }
+      if (target.closest('[data-confirm-ok]')) {
+        var pendingDelete = deleteConfirmState;
+        closeDeleteConfirm();
+        if (!pendingDelete) return;
+        var removed = null;
+        window.DaiganData.updateStore(function (store) {
+          removed = pendingDelete.order;
+          window.DaiganData.deleteOrder(store, pendingDelete.order.id);
+        });
+        renderOrders();
+        if (removed) showToast('已删除订单「' + removed.customer + '」', 1700);
+        return;
+      }
+      var deleteBtn = target.closest('[data-delete]');
+      if (deleteBtn) {
+        var delId = deleteBtn.getAttribute('data-delete');
+        var list = window.DaiganData.getOrders(window.DaiganData.loadStore());
+        var order = window.DaiganData.findOrder(list, delId);
+        if (order) askDeleteOrder(order);
+        return;
+      }
       var gameCard = target.closest('.hscroll .game-card');
       if (gameCard) {
         e.preventDefault();
@@ -426,6 +457,44 @@
         showToast('已复制订单摘要，可直接发给客户', 1700);
       }
     });
+  }
+
+  var deleteConfirmState = null;
+
+  function ensureConfirmSheet() {
+    var sheet = document.getElementById('android-confirm-sheet');
+    if (sheet) return sheet;
+    sheet = document.createElement('div');
+    sheet.className = 'sheet-mask';
+    sheet.id = 'android-confirm-sheet';
+    sheet.hidden = true;
+    sheet.innerHTML =
+      '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="android-confirm-title">' +
+      '<div class="sheet-title" id="android-confirm-title">确认操作</div>' +
+      '<p class="sheet-desc" id="android-confirm-desc"></p>' +
+      '<div class="sheet-actions">' +
+      '<button class="btn btn--ghost" type="button" data-confirm-cancel>取消</button>' +
+      '<button class="btn order-delete-confirm" type="button" data-confirm-ok>确认删除</button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(sheet);
+    return sheet;
+  }
+
+  function askDeleteOrder(order) {
+    var sheet = ensureConfirmSheet();
+    var title = document.getElementById('android-confirm-title');
+    var desc = document.getElementById('android-confirm-desc');
+    if (title) title.textContent = '删除订单「' + order.customer + '」？';
+    if (desc) desc.textContent = '删除后该订单及其明细将从订单列表移除，不可恢复；可在设置中重置订单恢复默认数据。';
+    deleteConfirmState = { order: order };
+    sheet.hidden = false;
+  }
+
+  function closeDeleteConfirm() {
+    var sheet = document.getElementById('android-confirm-sheet');
+    if (sheet) sheet.hidden = true;
+    deleteConfirmState = null;
   }
 
 })();

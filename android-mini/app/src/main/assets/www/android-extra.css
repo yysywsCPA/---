@@ -380,3 +380,15 @@ html[data-theme="eye"] .game-card.is-active .gc-meta { color: rgba(255, 255, 255
   box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 .name-edit .set-btn { min-height: 44px; padding: 0 16px; }
+
+/* 订单卡片：单个订单删除 */
+.order-delete-btn {
+  color: var(--color-danger);
+  border-color: rgba(255, 112, 112, 0.28);
+}
+.order-delete-confirm {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: #1A0808;
+  font-weight: 650;
+}

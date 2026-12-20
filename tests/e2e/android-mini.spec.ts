@@ -318,6 +318,58 @@ test('android mini: home revenue is derived from completed orders and follows or
   await expect(page.locator('.home-hello p')).toContainText('今天已完成 2 单');
 });
 
+test('android mini: a single order can be deleted with confirmation and counts / revenue stay in sync', async ({ page }) => {
+  await open(page, 'orders.html');
+  await expect(page.locator('.order-card')).toHaveCount(4);
+  await expect(page.locator('.order-card .order-delete-btn')).toHaveCount(4);
+
+  // 取消删除：订单保留
+  await page.locator('.order-card', { hasText: '晚风' }).locator('[data-delete]').click();
+  await expect(page.locator('#android-confirm-sheet')).toBeVisible();
+  await expect(page.locator('#android-confirm-title')).toContainText('晚风');
+  await page.locator('[data-confirm-cancel]').click();
+  await expect(page.locator('#android-confirm-sheet')).toBeHidden();
+  await expect(page.locator('.order-card')).toHaveCount(4);
+
+  // 确认删除待完成订单「小鹿」
+  await page.locator('.order-card', { hasText: '小鹿' }).locator('[data-delete]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator('.toast')).toHaveText('已删除订单「小鹿」');
+  await expect(page.locator('.order-card')).toHaveCount(3);
+  await expect(page.locator('.order-card', { hasText: '小鹿' })).toHaveCount(0);
+  await expect(page.locator('.order-toolbar')).toContainText('共 3 单 · 1 单待完成 · 今日已完成 2 单');
+  await expect(page.locator('.game-card', { hasText: '全部订单' }).locator('.gc-meta')).toHaveText('3 单 · 1 待完成');
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('2 单 · 1 待完成');
+  await expect(page.locator('.seg button[data-status="pending"]')).toHaveText('待完成 1');
+  await expect(page.locator('.mp-tab-orders .mp-tab-badge')).toHaveText('1');
+
+  // 刷新后删除结果保留
+  await page.reload();
+  await expect(page.locator('.order-card')).toHaveCount(3);
+
+  // 删除已完成订单「Kiko」后首页收入同步减少（190 - 120 = 70）
+  await page.locator('.order-card', { hasText: 'Kiko' }).locator('[data-delete]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator('.order-card')).toHaveCount(2);
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.hero-amount')).toHaveText('¥70.00');
+  await expect(page.locator('.home-hello p')).toContainText('今天已完成 1 单');
+
+  // 逐个删除全部订单后为空态；设置中重置订单恢复默认 4 单
+  await page.goto(base + 'orders.html');
+  for (const name of ['晚风', '阿彻']) {
+    await page.locator('.order-card', { hasText: name }).locator('[data-delete]').click();
+    await page.locator('[data-confirm-ok]').click();
+  }
+  await expect(page.locator('.order-card')).toHaveCount(0);
+  await expect(page.locator('.order-empty')).toBeVisible();
+  await expect(page.locator('.order-toolbar')).toContainText('共 0 单 · 0 单待完成 · 今日已完成 0 单');
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="reset-orders"]').click();
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('.order-card')).toHaveCount(4);
+});
+
 test('android mini: price list item and sub-item units are editable and persisted', async ({ page }) => {
   await open(page, 'price.html');
 

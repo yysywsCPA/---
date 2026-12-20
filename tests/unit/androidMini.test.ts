@@ -181,6 +181,18 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     }
   });
 
+  it('lets a single order be deleted with an in-app confirmation sheet', () => {
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('data-delete');
+    expect(js).toContain('android-confirm-sheet');
+    expect(js).toContain('askDeleteOrder');
+    expect(js).toContain('deleteOrder');
+    expect(js).toContain('已删除订单「');
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.order-delete-btn');
+    expect(css).toContain('.order-delete-confirm');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);
