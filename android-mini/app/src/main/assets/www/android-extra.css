@@ -505,3 +505,12 @@ html[data-theme="eye"] .hosting-progress-track { background: rgba(20, 30, 50, 0.
 [hidden] { display: none !important; }
 .sync-manual-box { display: flex; flex-direction: column; gap: 10px; }
 .sync-code-input { height: auto; min-height: 110px; padding: 10px 12px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+
+/* 价目表：分组 / 项目 / 组合项的编辑与删除 */
+.group-head-wrap { display: flex; align-items: center; gap: 2px; }
+.group-head-wrap .group-head { flex: 1; min-width: 0; }
+.group-tools { display: flex; align-items: center; gap: 2px; flex: none; padding-right: 8px; }
+.group-tools .icon-btn { width: 36px; height: 36px; }
+.price-del-btn { color: var(--color-danger); }
+.pf-check { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; color: var(--color-text); }
+.pf-check input { width: 18px; height: 18px; accent-color: var(--color-primary); }

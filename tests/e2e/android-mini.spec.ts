@@ -1044,6 +1044,208 @@ test('cross sync: browser and Android exchange data through manual sync codes', 
   }
 });
 
+test('android mini: existing price groups, items, parents and sub-items can be edited and deleted', async ({ page }) => {
+  await open(page, 'price.html');
+  // 1) 编辑分组名称
+  const careGroup = page.locator('.group', { hasText: '托管养护' });
+  await careGroup.locator('[data-role="edit-group"]').click();
+  await expect(page.locator('#price-form-sheet')).toBeVisible();
+  await expect(page.locator('#price-form-title')).toHaveText('编辑价目分组');
+  await expect(page.locator('#pf-name')).toHaveValue('托管养护');
+  await expect(page.locator('#pf-price-row')).toBeHidden();
+  await page.locator('#pf-name').fill('托管服务');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新分组「托管服务」');
+  await expect(page.locator('.group-title').first()).toHaveText('托管服务');
+  await page.reload();
+  await expect(page.locator('.group-title').first()).toHaveText('托管服务');
+
+  // 2) 编辑已创建项目：名称 / 价格 / 单位 / 说明
+  const careRow = page.locator('.group', { hasText: '托管服务' });
+  await careRow.locator('.group-head').click();
+  const putuo = careRow.locator('.price-item', { hasText: '普托' });
+  await putuo.locator('[data-role="edit-item"]').click();
+  await expect(page.locator('#price-form-title')).toHaveText('编辑价目项目');
+  await expect(page.locator('#pf-name')).toHaveValue('普托');
+  await expect(page.locator('#pf-price')).toHaveValue('68');
+  await expect(page.locator('#pf-unit')).toHaveValue('月');
+  await expect(page.locator('#pf-meta')).toHaveValue('按月 · 每日清体力');
+  await page.locator('#pf-name').fill('普通托管');
+  await page.locator('#pf-price').fill('88');
+  await page.locator('#pf-unit').fill('周');
+  await page.locator('#pf-meta').fill('按周托管');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「普通托管」');
+  const edited = page.locator('.price-item', { hasText: '普通托管' });
+  await expect(edited).toContainText('按周托管');
+  await expect(edited).toContainText('88');
+  await expect(edited.locator('.unit-input')).toHaveValue('周');
+  await page.reload();
+  await page.locator('.group', { hasText: '托管服务' }).locator('.group-head').click();
+  const editedAfterReload = page.locator('.price-item', { hasText: '普通托管' });
+  await expect(editedAfterReload).toContainText('按周托管');
+  await expect(editedAfterReload.locator('.unit-input')).toHaveValue('周');
+
+  // 3) 编辑项目为免费项目
+  const quantuo = page.locator('.price-item', { hasText: '全托' });
+  await quantuo.locator('[data-role="edit-item"]').click();
+  await expect(page.locator('#pf-free')).not.toBeChecked();
+  await page.locator('#pf-free').check();
+  await expect(page.locator('#pf-price-field')).toBeHidden();
+  await page.locator('#pf-name').fill('全托免费体验');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「全托免费体验」');
+  await expect(page.locator('.price-item', { hasText: '全托免费体验' })).toContainText('免费');
+  await page.reload();
+  await page.locator('.group', { hasText: '托管服务' }).locator('.group-head').click();
+  await expect(page.locator('.price-item', { hasText: '全托免费体验' })).toContainText('免费');
+
+  // 4) 编辑地图组合项：名称与子项单位
+  const mapGroup = page.locator('.group', { hasText: '地图收集' });
+  await mapGroup.locator('.price-item--parent', { hasText: '四号谷地' }).locator('[data-role="edit-parent"]').click();
+  await expect(page.locator('#price-form-title')).toHaveText('编辑组合项');
+  await expect(page.locator('#pf-name')).toHaveValue('四号谷地');
+  await expect(page.locator('#pf-price-field')).toBeHidden();
+  await expect(page.locator('#pf-unit')).toHaveValue('张');
+  await page.locator('#pf-name').fill('四号谷地（新）');
+  await page.locator('#pf-unit').fill('区');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新组合项「四号谷地（新）」');
+  await expect(page.locator('.price-item--parent', { hasText: '四号谷地（新）' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.price-item--parent', { hasText: '四号谷地（新）' })).toBeVisible();
+
+  // 5) 删除子项（已有能力回归）
+  const firstSub = page.locator('.sub-list[data-parent-id="sihaogudi"] .sub-item').first();
+  await firstSub.locator('[data-role="sub-del"]').click();
+  await expect(page.locator('.toast')).toContainText('合计已更新');
+
+  // 6) 删除普通项目：取消不生效，确认后删除并更新分组计数
+  await page.locator('.group', { hasText: '托管服务' }).locator('.group-head').click();
+  const delRow = page.locator('.price-item', { hasText: '普通托管' });
+  await delRow.locator('[data-role="del-item"]').click();
+  await expect(page.locator('#price-confirm-sheet')).toBeVisible();
+  await expect(page.locator('#price-confirm-title')).toContainText('普通托管');
+  await page.locator('[data-pc-cancel]').click();
+  await expect(page.locator('#price-confirm-sheet')).toBeHidden();
+  await expect(page.locator('.price-item', { hasText: '普通托管' })).toHaveCount(1);
+  await delRow.locator('[data-role="del-item"]').click();
+  await page.locator('[data-pc-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已删除项目「普通托管」');
+  await expect(page.locator('.price-item', { hasText: '普通托管' })).toHaveCount(0);
+  await expect(page.locator('.group', { hasText: '托管服务' }).locator('.group-meta')).toHaveText('2 项');
+
+  // 7) 删除地图组合项 → 分组统计更新
+  await page.locator('.price-item--parent', { hasText: '四号谷地（新）' }).locator('[data-role="del-parent"]').click();
+  await page.locator('[data-pc-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已删除组合项「四号谷地（新）」');
+  await expect(page.locator('.price-item--parent', { hasText: '四号谷地（新）' })).toHaveCount(0);
+  await expect(page.locator('.group', { hasText: '地图收集' }).locator('.group-meta')).toHaveText('1 张大地图 · 2 个小地图');
+
+  // 8) 删除分组（含确认）→ 分组数与头部统计更新并持久化
+  await page.locator('.group', { hasText: '基建' }).locator('[data-role="del-group"]').click();
+  await expect(page.locator('#price-confirm-title')).toContainText('基建');
+  await page.locator('[data-pc-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已删除分组「基建」');
+  await expect(page.locator('.group')).toHaveCount(3);
+  await expect(page.locator('.price-head .sub')).toContainText('3 个分组');
+  await page.reload();
+  await expect(page.locator('.group')).toHaveCount(3);
+});
+
+test('android mini: existing orders can be edited (customer, items, fees, account, hosting, note) and keep status', async ({ page }) => {
+  await open(page, 'orders.html');
+  // 1) 编辑待完成的托管订单「晚风」
+  await page.locator('.order-card', { hasText: '晚风' }).locator('.oc-link').click();
+  await expect(page.locator('.od-customer')).toHaveText('晚风');
+  await page.locator('#edit-order-btn').click();
+  await expect(page).toHaveURL(/order-new\.html\?id=/);
+  await expect(page.locator('.mp-nav-title')).toHaveText('编辑订单');
+  await expect(page.locator('#customer')).toHaveValue('晚风');
+  await expect(page.locator('#account')).toHaveValue('wanfeng_01');
+  await expect(page.locator('#password')).toHaveValue('wf2026');
+  await expect(page.locator('#note')).toHaveValue('今晚 10 点前清完体力，主线做到第二章开头。');
+  await expect(page.locator('#hosting-card')).toBeVisible();
+  await expect(page.locator('#hosting-days')).toHaveValue('30');
+  await expect(page.locator('#save-btn')).toContainText('保存修改');
+  // 匹配价目的「精托」按快照价显示；无法匹配的「主线任务」作为历史项目保留
+  await expect(page.locator('.pick-list')).toContainText('精托');
+  await expect(page.locator('.pick-list .pick-item--custom')).toContainText('主线任务');
+  await expect(page.locator('.pick-list .pick-item--custom')).toContainText('历史项目');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+  // 调整已有项目数量：+1 后 188 + 128 = 316，再减回 188
+  const jingtuRow = page.locator('#pick-list .pick-item[data-id="jingtu"]');
+  await jingtuRow.locator('[data-step="1"]').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥316.00');
+  await jingtuRow.locator('[data-step="-1"]').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+
+  await page.locator('#customer').fill('晚风改');
+  await page.locator('#f-fee').fill('10');
+  await page.locator('#f-discount').fill('8');
+  await expect(page.locator('#f-total')).toHaveText('190.00');
+  await page.locator('#note').fill('已更新备注');
+  await page.locator('#account').fill('wanfeng_new');
+  await page.locator('#password').fill('newpass');
+  await page.locator('#hosting-days').fill('10');
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  });
+  const expectedEnd = await page.evaluate((dateStr) => {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + 10);
+    const p = (x: number) => String(x).padStart(2, '0');
+    return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate());
+  }, today);
+  await expect(page.locator('#hosting-end')).toHaveValue(expectedEnd);
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已更新');
+  await page.waitForURL(/order-detail\.html\?id=/);
+  await expect(page.locator('.od-customer')).toHaveText('晚风改');
+  await expect(page.locator('.sum-row--total')).toContainText('¥190.00');
+  await expect(page.locator('.od-note')).toHaveText('已更新备注');
+  await expect(page.locator('[data-testid="order-account-value"]')).toHaveText('wanfeng_new');
+  await expect(page.locator('[data-testid="hosting-progress"]')).toContainText('第 1 / 10 天');
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('.order-card')).toHaveCount(4);
+  await expect(page.locator('.order-card', { hasText: '晚风改' })).toContainText('190.00');
+
+  // 2) 编辑订单「小鹿」：加入价目表中的新项目、移除历史项目并改名
+  await page.locator('.order-card', { hasText: '小鹿' }).locator('.oc-link').click();
+  await page.locator('#edit-order-btn').click();
+  await expect(page.locator('#customer')).toHaveValue('小鹿');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥90.00');
+  await expect(page.locator('.pick-item--custom')).toContainText('四号谷地全收集');
+  await page.locator('#open-picker').click();
+  await page.locator('.pk-row[data-id="map-mine"] [data-step="1"]').click();
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥130.00');
+  await page.locator('.pick-item--custom', { hasText: '四号谷地全收集' }).getByRole('button', { name: '移除' }).click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥40.00');
+  await page.locator('#customer').fill('小鹿改');
+  await page.locator('#save-btn').click();
+  await page.waitForURL(/order-detail\.html\?id=/);
+  await expect(page.locator('.od-customer')).toHaveText('小鹿改');
+  await expect(page.locator('.line-item')).toContainText('四号谷地·主矿区');
+  await expect(page.locator('.line-item')).not.toContainText('四号谷地全收集');
+
+  // 3) 编辑已完成订单「阿彻」：保留已完成状态与完成时间
+  await page.goto(base + 'orders.html');
+  await page.locator('.order-card', { hasText: '阿彻' }).locator('.oc-link').click();
+  await expect(page.locator('#od-status-tag')).toHaveText('已完成');
+  await page.locator('#edit-order-btn').click();
+  await expect(page.locator('#customer')).toHaveValue('阿彻');
+  await page.locator('#customer').fill('阿彻改');
+  await page.locator('#save-btn').click();
+  await page.waitForURL(/order-detail\.html\?id=/);
+  await expect(page.locator('.od-customer')).toHaveText('阿彻改');
+  await expect(page.locator('#od-status-tag')).toHaveText('已完成');
+  await expect(page.locator('#finish-btn')).toBeDisabled();
+  await expect(page.locator('#finish-btn')).toHaveText('已完成');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');

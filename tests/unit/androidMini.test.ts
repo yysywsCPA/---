@@ -298,6 +298,45 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(pcSync).toContain('已导入安卓端同步码数据');
   });
 
+  it('supports editing existing price lists and orders on Android', () => {
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    for (const token of [
+      'edit-group',
+      'del-group',
+      'edit-item',
+      'del-item',
+      'edit-parent',
+      'del-parent',
+      'performPriceDelete',
+      'price-confirm-sheet',
+      '编辑价目分组',
+      '编辑价目项目',
+      '编辑组合项',
+      '已更新项目「',
+      '已删除',
+    ]) {
+      expect(priceJs, token).toContain(token);
+    }
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    for (const token of [
+      'editingId',
+      'customItems',
+      'pick-item--custom',
+      'edit-order-btn',
+      '编辑订单',
+      '保存修改',
+      '订单已更新',
+      'writeOrders',
+      'data-role="remove-custom"',
+    ]) {
+      expect(orderJs, token).toContain(token);
+    }
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.group-tools');
+    expect(css).toContain('.price-del-btn');
+    expect(css).toContain('.pf-check');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

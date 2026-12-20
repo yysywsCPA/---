@@ -125,12 +125,15 @@
       '</div>';
   }
 
-  function subtotalCents(selected, leaves) {
+  function subtotalCents(selected, leaves, customItems) {
     var cents = 0;
     Object.keys(selected || {}).forEach(function (id) {
       var leaf = leaves[id];
       if (!leaf) return;
       cents += toCents(leaf.price) * (selected[id] || 0);
+    });
+    (customItems || []).forEach(function (it) {
+      cents += Math.max(0, Math.round(Number(it.amount) || 0));
     });
     return cents;
   }
@@ -145,7 +148,7 @@
 
   function recalcNewTotals() {
     if (!newView) return;
-    var sub = subtotalCents(newView.selected, newView.leaves);
+    var sub = subtotalCents(newView.selected, newView.leaves, newView.customItems);
     var fees = feeValues();
     var total = Math.max(0, sub + toCents(fees.fee) - toCents(fees.discount));
     var subEl = document.getElementById('f-subtotal');
@@ -208,6 +211,17 @@
             '</div>';
         }
       });
+    });
+    (newView.customItems || []).forEach(function (it, idx) {
+      count += 1;
+      html += '<div class="pick-item pick-item--custom" data-custom-idx="' + idx + '">' +
+        '<div class="pick-info">' +
+        '<div class="pick-name">' + esc(it.name) + '<span class="kind-badge">历史项目</span></div>' +
+        '<div class="pick-meta">' + (it.groupName ? esc(it.groupName) + ' · ' : '') + '¥' + D.moneyPlain(it.unitPrice || 0) + ' / ' + esc(it.unit || '') +
+        ' · 数量 ' + esc(it.qty) + '</div>' +
+        '</div>' +
+        '<button class="btn btn--ghost" type="button" data-role="remove-custom" data-custom-idx="' + idx + '">移除</button>' +
+        '</div>';
     });
     listEl.innerHTML = html || '<div class="pick-empty">还没有选择项目，点下方按钮从价目表添加。</div>';
     if (countEl) countEl.textContent = count + ' 项';
@@ -283,9 +297,13 @@
   function selectedHasHosting() {
     if (!newView) return false;
     var selected = newView.selected;
-    return Object.keys(selected).some(function (id) {
+    var hasSelected = Object.keys(selected).some(function (id) {
       var leaf = newView.leaves[id];
       return leaf && (selected[id] || 0) > 0 && String(leaf.groupTitle || '').indexOf('托管') >= 0;
+    });
+    if (hasSelected) return true;
+    return (newView.customItems || []).some(function (it) {
+      return String(it.groupName || '').indexOf('托管') >= 0;
     });
   }
 
@@ -384,7 +402,7 @@
         sumEl.classList.toggle('is-zero', sum === 0);
       }
     });
-    var total = subtotalCents(draft, newView.leaves);
+    var total = subtotalCents(draft, newView.leaves, null);
     var count = 0;
     Object.keys(draft).forEach(function (id) {
       if ((draft[id] || 0) > 0 && newView.leaves[id]) count += 1;
@@ -429,6 +447,16 @@
       var unitPrice = toCents(leaf.price);
       items.push({ name: leaf.name, groupName: leaf.groupTitle || '', qty: qty, unit: leaf.unit, unitPrice: unitPrice, amount: unitPrice * qty });
     });
+    (newView.customItems || []).forEach(function (it) {
+      items.push({
+        name: it.name,
+        groupName: it.groupName || '',
+        qty: Number(it.qty) > 0 ? Number(it.qty) : 1,
+        unit: it.unit || '',
+        unitPrice: Math.max(0, Math.round(Number(it.unitPrice) || 0)),
+        amount: Math.max(0, Math.round(Number(it.amount) || 0))
+      });
+    });
     if (!items.length) {
       showToast('请先添加代肝项目', 1600);
       return;
@@ -468,16 +496,10 @@
       hostingStartAt = startIso;
       hostingEndAt = endIso;
     }
-    var order = {
-      id: 'o-' + now.getTime().toString(36) + Math.floor(Math.random() * 100).toString(36),
+    var fields = {
       customer: customer,
-      avatar: customer.charAt(0).toUpperCase(),
-      avatarTone: tones[existing.length % tones.length],
       gameKey: newView.game,
       gameName: D.gameByKey(newView.game).name,
-      status: 'pending',
-      orderedAt: now.toISOString(),
-      completedAt: null,
       items: items,
       itemsTotal: itemsTotal,
       rushFee: rushFee,
@@ -489,6 +511,56 @@
       hostingDays: hostingDays,
       hostingStartAt: hostingStartAt,
       hostingEndAt: hostingEndAt
+    };
+    if (newView.editingId) {
+      var editId = newView.editingId;
+      var prev = D.findOrder(existing, editId);
+      if (!prev) {
+        showToast('订单不存在或已被删除', 1600);
+        return;
+      }
+      var updated = {};
+      Object.keys(prev).forEach(function (k) { updated[k] = prev[k]; });
+      Object.keys(fields).forEach(function (k) { updated[k] = fields[k]; });
+      updated.avatar = customer.charAt(0).toUpperCase();
+      newView.saved = true;
+      D.updateStore(function (store) {
+        var list = D.getOrders(store);
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === editId) {
+            list[i] = updated;
+            break;
+          }
+        }
+        D.writeOrders(store, list);
+      });
+      showToast('订单已更新', 1200);
+      setTimeout(function () {
+        location.href = 'order-detail.html?id=' + encodeURIComponent(editId);
+      }, 900);
+      return;
+    }
+    var order = {
+      id: 'o-' + now.getTime().toString(36) + Math.floor(Math.random() * 100).toString(36),
+      customer: customer,
+      avatar: customer.charAt(0).toUpperCase(),
+      avatarTone: tones[existing.length % tones.length],
+      gameKey: fields.gameKey,
+      gameName: fields.gameName,
+      status: 'pending',
+      orderedAt: now.toISOString(),
+      completedAt: null,
+      items: fields.items,
+      itemsTotal: fields.itemsTotal,
+      rushFee: fields.rushFee,
+      discount: fields.discount,
+      total: fields.total,
+      note: fields.note,
+      account: fields.account,
+      password: fields.password,
+      hostingDays: fields.hostingDays,
+      hostingStartAt: fields.hostingStartAt,
+      hostingEndAt: fields.hostingEndAt
     };
     newView.saved = true;
     D.updateStore(function (store) {
@@ -502,22 +574,110 @@
 
   function initNewOrder() {
     if (currentPage() !== 'order-new.html') return;
+    var params = new URLSearchParams(location.search);
+    var editId = params.get('id');
+    var existingOrders = D.getOrders(D.loadStore());
+    var existingOrder = editId ? D.findOrder(existingOrders, editId) : null;
+    if (editId && !existingOrder) {
+      showToast('订单不存在或已被删除', 1600);
+      setTimeout(function () { location.href = 'orders.html'; }, 800);
+      return;
+    }
+    var startGame = 'endfield';
+    if (existingOrder) {
+      if (existingOrder.gameKey && D.GAMES.some(function (g) { return g.key === existingOrder.gameKey; })) {
+        startGame = existingOrder.gameKey;
+      } else {
+        var matched = D.GAMES.some(function (g) { return g.name === existingOrder.gameName; });
+        if (matched) {
+          for (var gi = 0; gi < D.GAMES.length; gi++) {
+            if (D.GAMES[gi].name === existingOrder.gameName) { startGame = D.GAMES[gi].key; break; }
+          }
+        }
+      }
+    }
     var data = D.getPriceData(D.loadStore());
-    var initial = buildCatalog('endfield');
+    var initial = buildCatalog(startGame);
     newView = {
-      game: 'endfield',
+      game: startGame,
       catalog: initial.catalog,
       leaves: initial.leaves,
-      selected: defaultSelection(initial.leaves, 'endfield'),
+      selected: {},
       draft: {},
       collapsed: {},
       pickerCollapsed: {},
       saved: false,
+      editingId: existingOrder ? existingOrder.id : null,
+      customItems: [],
       hosting: { days: 30, start: D.dateInputFromDate(new Date()), end: D.addDaysToDateInput(D.dateInputFromDate(new Date()), 30) },
       dataRef: data
     };
     ensureCredentialFields();
     ensureHostingCard();
+    if (existingOrder) {
+      // 把已有订单的项目映射到当前价目表；匹配不到的作为历史项目保留
+      var byKey = {};
+      var byName = {};
+      Object.keys(initial.leaves).forEach(function (id) {
+        var leaf = initial.leaves[id];
+        byKey[leaf.name + '||' + (leaf.groupTitle || '')] = leaf;
+        if (!byName[leaf.name]) byName[leaf.name] = [];
+        byName[leaf.name].push(leaf);
+      });
+      (existingOrder.items || []).forEach(function (it) {
+        var leaf = byKey[(it.name || '') + '||' + (it.groupName || '')];
+        if (!leaf && byName[it.name] && byName[it.name].length === 1) leaf = byName[it.name][0];
+        if (leaf) {
+          // 编辑已有订单时保留订单中记录的价格快照与单位
+          leaf.price = Math.max(0, Number(it.unitPrice) || 0) / 100;
+          if (it.unit) leaf.unit = it.unit;
+          newView.selected[leaf.id] = (newView.selected[leaf.id] || 0) + (Number(it.qty) > 0 ? Number(it.qty) : 1);
+        } else {
+          newView.customItems.push({
+            name: it.name || '项目',
+            groupName: it.groupName || '',
+            qty: Number(it.qty) > 0 ? Number(it.qty) : 1,
+            unit: it.unit || '',
+            unitPrice: Math.max(0, Math.round(Number(it.unitPrice) || 0)),
+            amount: Math.max(0, Math.round(Number(it.amount) || 0))
+          });
+        }
+      });
+
+      document.title = '编辑订单 · 代肝台';
+      var navTitle = document.querySelector('.mp-nav-title');
+      if (navTitle) navTitle.textContent = '编辑订单';
+      var backLink = document.querySelector('.mp-back');
+      if (backLink) backLink.setAttribute('href', 'order-detail.html?id=' + encodeURIComponent(existingOrder.id));
+      var saveBtn = document.getElementById('save-btn');
+      if (saveBtn) saveBtn.innerHTML = ICONS.check + '保存修改';
+      Array.prototype.slice.call(document.querySelectorAll('.chip[data-game]')).forEach(function (c) {
+        var on = c.getAttribute('data-game') === newView.game;
+        c.classList.toggle('is-active', on);
+        c.setAttribute('aria-selected', String(on));
+      });
+      var custEl = document.getElementById('customer');
+      if (custEl) custEl.value = existingOrder.customer || '';
+      var noteEl = document.getElementById('note');
+      if (noteEl) noteEl.value = existingOrder.note || '';
+      var accEl = document.getElementById('account');
+      if (accEl) accEl.value = existingOrder.account || '';
+      var pwdEl = document.getElementById('password');
+      if (pwdEl) pwdEl.value = existingOrder.password || '';
+      var feeEl0 = document.getElementById('f-fee');
+      if (feeEl0) feeEl0.value = D.moneyPlain(existingOrder.rushFee || 0);
+      var discountEl0 = document.getElementById('f-discount');
+      if (discountEl0) discountEl0.value = D.moneyPlain(existingOrder.discount || 0);
+      if (existingOrder.hostingDays || existingOrder.hostingStartAt || existingOrder.hostingEndAt) {
+        newView.hosting = {
+          days: existingOrder.hostingDays || 30,
+          start: D.dateInputFromIso(existingOrder.hostingStartAt) || newView.hosting.start,
+          end: D.dateInputFromIso(existingOrder.hostingEndAt) || newView.hosting.end
+        };
+      }
+    } else {
+      newView.selected = defaultSelection(initial.leaves, startGame);
+    }
     renderHostingCard();
     renderNewMain();
 
@@ -602,6 +762,17 @@
         renderNewMain();
         var hasAny = Object.keys(newView.selected).some(function (k) { return (newView.selected[k] || 0) > 0; });
         showToast(hasAny ? '已加入订单，合计已更新' : '已清空订单项目', 1600);
+        return;
+      }
+      var removeCustomBtn = t.closest('[data-role="remove-custom"]');
+      if (removeCustomBtn) {
+        var ci = parseInt(removeCustomBtn.getAttribute('data-custom-idx'), 10);
+        if (!isNaN(ci) && newView.customItems && newView.customItems[ci]) {
+          var removedName = newView.customItems[ci].name;
+          newView.customItems.splice(ci, 1);
+          renderNewMain();
+          showToast('已移除「' + removedName + '」', 1600);
+        }
         return;
       }
       if (t.closest('#save-btn')) {
@@ -746,11 +917,24 @@
       return;
     }
     detailOrder = order;
+    var actionbar = document.querySelector('.mp-actionbar');
+    if (actionbar && !document.getElementById('edit-order-btn')) {
+      var copyBtn = actionbar.querySelector('[data-copy]');
+      if (copyBtn) {
+        copyBtn.insertAdjacentHTML('afterend', '<button class="btn btn--ghost" type="button" id="edit-order-btn">编辑</button>');
+      } else {
+        actionbar.insertAdjacentHTML('afterbegin', '<button class="btn btn--ghost" type="button" id="edit-order-btn">编辑</button>');
+      }
+    }
     renderDetail(order);
 
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
+      if (t.closest('#edit-order-btn')) {
+        if (detailOrder) location.href = 'order-new.html?id=' + encodeURIComponent(detailOrder.id);
+        return;
+      }
       if (t.closest('[data-toggle-password]')) {
         var pwEl = document.querySelector('[data-testid="order-password-value"]');
         var toggleBtn = t.closest('[data-toggle-password]');
