@@ -26,7 +26,7 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     }
     expect(fs.existsSync(path.join(WWW, 'messages.html'))).toBe(false);
     expect(fs.existsSync(path.join(WWW, 'index.html'))).toBe(true);
-    for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android.js']) {
+    for (const asset of ['tokens.css', 'app.css', 'icons.svg', 'android-extra.css', 'android-data.js', 'android.js']) {
       expect(fs.existsSync(path.join(WWW, asset)), asset).toBe(true);
     }
     // index.html is a copy of the home screen
@@ -42,6 +42,8 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
       expect(html, name).not.toContain('name="dsh-');
       expect(html, name).toContain('<link rel="stylesheet" href="android-extra.css">');
       expect(html, name).toContain('<script src="android.js"></script>');
+      expect(html, name).toContain('<script src="android-data.js"></script>');
+      expect(html.indexOf('src="android-data.js"'), name).toBeLessThan(html.indexOf('src="android.js"'));
       expect(html, name).toContain('class="mp-nav"');
     }
   });
@@ -113,6 +115,25 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     // 源文件位于 android-mini/web，构建时原样复制
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android.js'), 'utf8')).toBe(js);
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
+  });
+
+  it('links home revenue to completed orders through the shared android-data layer', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    for (const fn of ['seedOrders', 'completeOrder', 'computeRevenue', 'clearOrders', 'resetOrders']) {
+      expect(dataJs, fn).toContain(fn);
+    }
+    expect(dataJs).toContain('completedAt');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-data.js'), 'utf8')).toBe(dataJs);
+
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('renderHome');
+    expect(js).toContain('computeRevenue');
+    expect(js).toContain('订单数据已清空');
+
+    const settings = fs.readFileSync(path.join(WWW, 'settings.html'), 'utf8');
+    expect(settings).toContain('<script src="android-data.js"></script>');
+    expect(settings).toContain('data.clearOrders(store)');
+    expect(settings).toContain('data.resetOrders(store)');
   });
 
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {

@@ -155,7 +155,7 @@ function buildWww(destDir) {
       /(<link rel="stylesheet" href="app\.css">)/,
       '$1\n  <link rel="stylesheet" href="android-extra.css">',
     );
-    html = html.replace(/<\/body>/, '  <script src="android.js"></script>\n</body>');
+    html = html.replace(/<\/body>/, '  <script src="android-data.js"></script>\n  <script src="android.js"></script>\n</body>');
     if (/<c-mp-/.test(html)) fail(`${file} 仍有未展开的自定义元素`);
     html = html.replace(/\s*<meta name="dsh-[^>]*>/g, '');
     fs.writeFileSync(path.join(destDir, file), html, 'utf8');
@@ -165,11 +165,9 @@ function buildWww(destDir) {
   fs.copyFileSync(path.join(DESIGN, 'tokens.css'), path.join(destDir, 'tokens.css'));
   fs.copyFileSync(path.join(DESIGN, 'app.css'), path.join(destDir, 'app.css'));
   fs.copyFileSync(path.join(DESIGN, 'icons.svg'), path.join(destDir, 'icons.svg'));
-  fs.copyFileSync(path.join(ANDROID_WEB, 'android-extra.css'), path.join(destDir, 'android-extra.css'));
-  fs.copyFileSync(path.join(ANDROID_WEB, 'android.js'), path.join(destDir, 'android.js'));
-  // 安卓端特有页面（设置等）原样复制
+  // 安卓端特有的样式、脚本与页面（数据层、增强脚本、设置页等）原样复制
   for (const entry of fs.readdirSync(ANDROID_WEB)) {
-    if (entry.endsWith('.html')) {
+    if (fs.statSync(path.join(ANDROID_WEB, entry)).isFile()) {
       fs.copyFileSync(path.join(ANDROID_WEB, entry), path.join(destDir, entry));
     }
   }

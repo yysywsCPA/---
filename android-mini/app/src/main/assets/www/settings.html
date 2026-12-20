@@ -164,10 +164,12 @@
     <div class="toast" role="status" aria-live="polite"></div>
   </div>
 
+  <script src="android-data.js"></script>
   <script src="android.js"></script>
   <script>
     (function () {
       var api = window.DaiganAndroid;
+      var data = window.DaiganData;
       var sheet = document.getElementById('confirm-sheet');
       var titleEl = document.getElementById('confirm-title');
       var descEl = document.getElementById('confirm-desc');
@@ -213,7 +215,11 @@
         api.updateStore(function (store) {
           if (!store.dataCleared) store.dataCleared = {};
           store.dataCleared[key] = true;
-          if (key === 'price') delete store.priceUnits;
+          if (key === 'orders') data.clearOrders(store);
+          if (key === 'price') {
+            delete store.priceUnits;
+            delete store.priceData;
+          }
         });
         renderState();
         api.showToast(key === 'orders' ? '已删除订单数据' : '已删除价目表与分组数据');
@@ -223,7 +229,11 @@
         api.updateStore(function (store) {
           if (!store.dataCleared) store.dataCleared = {};
           store.dataCleared[key] = false;
-          if (key === 'price') delete store.priceUnits;
+          if (key === 'orders') data.resetOrders(store);
+          if (key === 'price') {
+            delete store.priceUnits;
+            delete store.priceData;
+          }
         });
         renderState();
         api.showToast(key === 'orders' ? '已重置订单数据' : '已重置价目表与分组数据');
@@ -245,7 +255,9 @@
           ask('重置全部数据？', '将恢复默认的订单、价目表与分组数据，并清除自定义单位。', function () {
             api.updateStore(function (store) {
               store.dataCleared = { orders: false, price: false };
+              delete store.orders;
               delete store.priceUnits;
+              delete store.priceData;
             });
             renderState();
             api.showToast('已重置全部数据');

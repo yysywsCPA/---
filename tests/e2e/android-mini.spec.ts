@@ -142,6 +142,57 @@ test('android mini: home completion toast, tab navigation and order flows work',
   await expect(page).toHaveURL(/orders\.html$/);
 });
 
+test('android mini: home revenue is derived from completed orders and follows order changes', async ({ page }) => {
+  await open(page, 'home.html');
+  // 种子：Kiko 120 + 阿彻 70 今日已完成 => 今日/本周/本月 190.00，今天已完成 2 单，待完成 2 单
+  await expect(page.locator('.hero-amount')).toHaveText('¥190.00');
+  await expect(page.locator('.hero-sub')).toContainText('本周 ¥190.00');
+  await expect(page.locator('.hero-sub')).toContainText('本月 ¥190.00');
+  await expect(page.locator('.home-hello p')).toContainText('今天已完成 2 单');
+  await expect(page.locator('.quick[href="orders.html"] .quick-num')).toHaveText('2单');
+  await expect(page.locator('[aria-label="待完成订单"] .mini-order')).toHaveCount(2);
+  await expect(page.locator('.bars .bar-col')).toHaveCount(7);
+  await expect(page.locator('.bars .bar--today')).toBeVisible();
+
+  // 标记「晚风」完成（188）=> 今日收入 378.00、今日完成 3 单、待完成 1 单
+  await page.locator('.mo-check').first().click();
+  await expect(page.locator('.toast')).toHaveText('已完成「晚风」的订单，计入今日收入');
+  await expect(page.locator('.hero-amount')).toHaveText('¥378.00');
+  await expect(page.locator('.hero-sub')).toContainText('本周 ¥378.00');
+  await expect(page.locator('.home-hello p')).toContainText('今天已完成 3 单');
+  await expect(page.locator('.quick[href="orders.html"] .quick-num')).toHaveText('1单');
+  await expect(page.locator('[aria-label="待完成订单"] .mini-order')).toHaveCount(1);
+  await expect(page.locator('[aria-label="待完成订单"]')).not.toContainText('晚风');
+
+  // 刷新后仍按已完成订单统计
+  await page.reload();
+  await expect(page.locator('.hero-amount')).toHaveText('¥378.00');
+  await expect(page.locator('.home-hello p')).toContainText('今天已完成 3 单');
+
+  // 设置中清除订单数据后收入归零
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-orders"]').click();
+  await page.locator('#confirm-ok').click();
+  await expect(page.locator('.toast')).toHaveText('已删除订单数据');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.hero-amount')).toHaveText('¥0.00');
+  await expect(page.locator('.hero-sub')).toContainText('本周 ¥0.00');
+  await expect(page.locator('.hero-sub')).toContainText('本月 ¥0.00');
+  await expect(page.locator('.home-hello p')).toContainText('今天已完成 0 单');
+  await expect(page.locator('.quick[href="orders.html"] .quick-num')).toHaveText('0单');
+  await expect(page.locator('.bars .bar')).toHaveCount(0);
+  await expect(page.locator('.bars .bar-placeholder')).toHaveCount(7);
+  await expect(page.locator('[aria-label="待完成订单"]')).toContainText('订单数据已清空');
+
+  // 重置订单后恢复默认收入 190.00
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="reset-orders"]').click();
+  await expect(page.locator('.toast')).toHaveText('已重置订单数据');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.hero-amount')).toHaveText('¥190.00');
+  await expect(page.locator('.home-hello p')).toContainText('今天已完成 2 单');
+});
+
 test('android mini: price list item and sub-item units are editable and persisted', async ({ page }) => {
   await open(page, 'price.html');
 

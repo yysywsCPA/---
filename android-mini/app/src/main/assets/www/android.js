@@ -54,6 +54,10 @@
     applyUsername: applyUsername
   };
 
+  function pageName() {
+    return location.pathname.split('/').pop() || 'home.html';
+  }
+
   /* ==================== 个人设置：用户名 ==================== */
   function currentUsername() {
     var store = loadStore();
@@ -184,11 +188,6 @@
           empty.textContent = '订单数据已清空，可在设置中重置恢复。';
           empty.classList.add('is-show');
         }
-      } else if (page === 'home.html') {
-        var orderCard = document.querySelector('[aria-label="待完成订单"]');
-        if (orderCard) orderCard.innerHTML = '<div class="android-empty">暂无待完成订单（订单数据已清空）</div>';
-        var quickOrders = document.querySelector('.quick[href="orders.html"] .quick-num');
-        if (quickOrders) quickOrders.innerHTML = '0<small>单</small>';
       }
     }
 
@@ -337,6 +336,104 @@
   applyAppearance();
   applyUsername();
   upgradePriceUnits();
+  initHome();
+
+  /* ==================== 首页：收入与订单完成情况联动 ==================== */
+  function renderHome() {
+    if (pageName() !== 'home.html' || !window.DaiganData) return;
+    var data = window.DaiganData;
+    var store = data.loadStore();
+    var orders = data.getOrders(store);
+    var stats = data.orderStats(orders);
+    var revenue = data.computeRevenue(orders);
+    var now = new Date();
+
+    var sub = document.querySelector('.home-hello p');
+    if (sub) {
+      sub.textContent = (now.getMonth() + 1) + ' 月 ' + now.getDate() + ' 日 周' + '日一二三四五六'.charAt(now.getDay()) +
+        ' · 今天已完成 ' + stats.todayDone + ' 单 · 本机已保存';
+    }
+
+    var label = document.querySelector('.hero-label');
+    if (label) {
+      var deltaHtml = revenue.delta ? '<span class="hero-delta">' + data.esc(revenue.delta) + '</span>' : '';
+      label.innerHTML = '今日进账 ' + deltaHtml;
+    }
+    var amount = document.querySelector('.hero-amount');
+    if (amount) {
+      var parts = data.moneyParts(revenue.today);
+      amount.innerHTML = '<span class="yen">¥</span>' + parts.whole + '<span class="frac">' + parts.frac + '</span>';
+    }
+    var heroSub = document.querySelector('.hero-sub');
+    if (heroSub) {
+      heroSub.innerHTML = '本周 <b>' + data.moneyText(revenue.week) + '</b> · 本月 <b>' + data.moneyText(revenue.month) + '</b>';
+    }
+    var bars = document.querySelector('.bars');
+    if (bars) {
+      var aria = '近 7 天收入：' + revenue.bars.map(function (b) {
+        return '周' + b.label + ' ' + data.moneyPlain(b.revenue) + ' 元';
+      }).join('、');
+      bars.setAttribute('aria-label', aria);
+      var barsHtml = '';
+      for (var i = 0; i < revenue.bars.length; i++) {
+        var bar = revenue.bars[i];
+        barsHtml += '<div class="bar-col' + (bar.today ? ' is-today' : '') + '">' +
+          '<div class="bar-track">' +
+          (bar.revenue > 0
+            ? '<span class="bar' + (bar.today ? ' bar--today' : '') + '" style="--h:' + bar.height + '%"></span>'
+            : '<span class="bar-placeholder"></span>') +
+          '</div>' +
+          '<span class="bar-label">' + bar.label + '</span>' +
+          '</div>';
+      }
+      bars.innerHTML = barsHtml;
+    }
+
+    var quickNum = document.querySelector('.quick[href="orders.html"] .quick-num');
+    if (quickNum) quickNum.innerHTML = stats.pending + '<small>单</small>';
+
+    var pendingList = document.querySelector('[aria-label="待完成订单"]');
+    if (pendingList) {
+      var pendingOrders = orders.filter(function (o) { return o.status !== 'done'; });
+      if (pendingOrders.length === 0) {
+        var clearedText = data.ordersAreCleared(store) ? '（订单数据已清空）' : '';
+        pendingList.innerHTML = '<div class="android-empty">暂无待完成订单' + clearedText + '</div>';
+      } else {
+        pendingList.innerHTML = pendingOrders.map(function (o, idx) {
+          return '<div class="mini-order' + (idx === 0 ? ' mini-order--first' : '') + '" data-order-id="' + data.esc(o.id) + '">' +
+            '<a class="mini-link" href="order-detail.html?id=' + encodeURIComponent(o.id) + '">' +
+            '<span class="avatar avatar--' + data.esc(o.avatarTone || 'lime') + '">' + data.esc(o.avatar || o.customer.charAt(0)) + '</span>' +
+            '<span class="mo-main">' +
+            '<div class="mo-title">' + data.esc(data.orderTitle(o)) + '</div>' +
+            '<div class="mo-sub">' + data.esc(o.gameName || '未分类') + ' · ' + data.esc(data.formatOrderTime(o.orderedAt)) + '</div>' +
+            '</span>' +
+            '<span class="mo-side"><div class="mo-price"><span class="yen">¥</span>' + data.moneyPlain(o.total) + '</div></span>' +
+            '</a>' +
+            '<button class="mo-check" type="button" aria-label="标记' + data.esc(o.customer) + '的订单完成" data-complete="' + data.esc(o.id) + '">' +
+            '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>' +
+            '</button>' +
+            '</div>';
+        }).join('');
+      }
+    }
+  }
+
+  function initHome() {
+    if (pageName() !== 'home.html' || !window.DaiganData) return;
+    renderHome();
+    document.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.mo-check[data-complete]') : null;
+      if (!btn) return;
+      var id = btn.getAttribute('data-complete');
+      var completed = null;
+      window.DaiganData.updateStore(function (store) {
+        completed = window.DaiganData.completeOrder(store, id);
+      });
+      if (!completed) return;
+      renderHome();
+      showToast('已完成「' + completed.customer + '」的订单，计入今日收入');
+    });
+  }
 
   if (document.querySelector('.price-head') && !clearedState().price) {
     // 新增子项后，设计稿脚本会插入带 /张、/个 的 span，这里自动升级为单位输入框
