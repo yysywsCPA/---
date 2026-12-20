@@ -340,6 +340,7 @@
         if (item.children) {
           var collapsed = !!newView.pickerCollapsed[item.id];
           html += '<div class="pk-parent" data-parent-id="' + esc(item.id) + '">' +
+            '<div class="pk-parent-head-row">' +
             '<button class="pk-parent-head" type="button" aria-expanded="' + (!collapsed) + '">' +
             '<span class="pk-caret">' + ICONS.chevronDown + '</span>' +
             '<span class="pk-info">' +
@@ -348,6 +349,8 @@
             '</span>' +
             '<span class="pk-sum-wrap"><span class="pk-sum-lbl">已选</span><span class="pk-sum is-zero" data-parent-sum>¥0.00</span></span>' +
             '</button>' +
+            '<button class="pk-select-all" type="button" data-role="pk-select-all" data-parent-id="' + esc(item.id) + '">全选</button>' +
+            '</div>' +
             '<div class="pk-children"' + (collapsed ? ' hidden' : '') + '>';
           item.children.forEach(function (leaf) {
             html += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
@@ -401,6 +404,16 @@
         sumEl.textContent = '¥' + D.moneyPlain(sum);
         sumEl.classList.toggle('is-zero', sum === 0);
       }
+      var selectAllBtn = parentEl.querySelector('.pk-select-all');
+      if (selectAllBtn) {
+        var rows = Array.prototype.slice.call(parentEl.querySelectorAll('.pk-row'));
+        var allOn = rows.length > 0 && rows.every(function (row) {
+          return (draft[row.getAttribute('data-id')] || 0) > 0;
+        });
+        selectAllBtn.textContent = allOn ? '取消全选' : '全选';
+        selectAllBtn.classList.toggle('is-active', allOn);
+        selectAllBtn.setAttribute('aria-pressed', String(allOn));
+      }
     });
     var total = subtotalCents(draft, newView.leaves, null);
     var count = 0;
@@ -421,6 +434,18 @@
     renderPicker();
     syncPicker();
     sheet.hidden = false;
+  }
+
+  function parentChildrenIds(parentId) {
+    var ids = [];
+    (newView.catalog || []).forEach(function (group) {
+      group.items.forEach(function (item) {
+        if (item.children && item.id === parentId) {
+          ids = item.children.map(function (leaf) { return leaf.id; });
+        }
+      });
+    });
+    return ids;
   }
 
   function closePicker() {
@@ -709,6 +734,24 @@
       }
       if (t.closest('#picker-close')) {
         closePicker();
+        return;
+      }
+      var selectAllBtn = t.closest('.pk-select-all');
+      if (selectAllBtn) {
+        var selParentId = selectAllBtn.getAttribute('data-parent-id');
+        var ids = parentChildrenIds(selParentId);
+        if (ids.length) {
+          var allSelected = ids.every(function (id) { return (newView.draft[id] || 0) > 0; });
+          ids.forEach(function (id) {
+            if (allSelected) {
+              delete newView.draft[id];
+            } else if (!((newView.draft[id] || 0) > 0)) {
+              newView.draft[id] = 1;
+            }
+          });
+          syncPicker();
+          showToast(allSelected ? '已取消全选' : '已全选 ' + ids.length + ' 个子项', 1500);
+        }
         return;
       }
       var sheet = document.getElementById('picker-sheet');

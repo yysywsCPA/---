@@ -514,3 +514,22 @@ html[data-theme="eye"] .hosting-progress-track { background: rgba(20, 30, 50, 0.
 .price-del-btn { color: var(--color-danger); }
 .pf-check { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; color: var(--color-text); }
 .pf-check input { width: 18px; height: 18px; accent-color: var(--color-primary); }
+
+/* 新建订单选择弹层：有子项的组合项一键全选 */
+.pk-parent-head-row { display: flex; align-items: center; gap: 6px; }
+.pk-parent-head-row .pk-parent-head { flex: 1; min-width: 0; }
+.pk-select-all {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-2);
+  color: var(--color-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pk-select-all.is-active { background: var(--color-primary); color: #10130a; border-color: transparent; }
+.pk-select-all:active { transform: scale(0.96); }

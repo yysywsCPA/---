@@ -1306,6 +1306,48 @@ test('android mini: manual sync code can be exported as a file and imported from
   await expect(page.locator('.order-card')).toHaveCount(4);
 });
 
+test('android mini: order picker can select all children of a parent project at once', async ({ page }) => {
+  await open(page, 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('#picker-sheet')).toBeVisible();
+  const parent = page.locator('.pk-parent[data-parent-id="sihaogudi"]');
+  const selectAll = parent.locator('.pk-select-all');
+  await expect(selectAll).toHaveText('全选');
+  // 默认选中精托 + 主线子项共 3 项，合计 188
+  await expect(page.locator('#pk-count')).toHaveText('3');
+  await expect(page.locator('#pk-total')).toHaveText('188.00');
+
+  // 先手动选 1 个子项，再点击「全选」补齐该组合项下其余子项
+  await parent.locator('.pk-row[data-id="map-mine"] [data-step="1"]').click();
+  await expect(page.locator('#pk-count')).toHaveText('4');
+  await selectAll.click();
+  await expect(selectAll).toHaveText('取消全选');
+  await expect(selectAll).toHaveAttribute('aria-pressed', 'true');
+  await expect(parent.locator('.pk-row[data-id="map-mine"] .num')).toHaveText('1');
+  await expect(parent.locator('.pk-row[data-id="map-factory"] .num')).toHaveText('1');
+  await expect(parent.locator('.pk-row[data-id="map-forest"] .num')).toHaveText('1');
+  await expect(parent.locator('[data-parent-sum]')).toHaveText('¥90.00');
+  await expect(page.locator('#pk-count')).toHaveText('6');
+  await expect(page.locator('#pk-total')).toHaveText('278.00');
+
+  // 再次点击「取消全选」清空该组合项下全部子项
+  await selectAll.click();
+  await expect(selectAll).toHaveText('全选');
+  await expect(parent.locator('.pk-row[data-id="map-mine"] .num')).toHaveText('0');
+  await expect(parent.locator('.pk-row[data-id="map-factory"] .num')).toHaveText('0');
+  await expect(parent.locator('[data-parent-sum]')).toHaveText('¥0.00');
+  await expect(page.locator('#pk-count')).toHaveText('3');
+  await expect(page.locator('#pk-total')).toHaveText('188.00');
+
+  // 全选并确认加入订单：已选列表按组合项显示 3 个子项
+  await selectAll.click();
+  await expect(selectAll).toHaveText('取消全选');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#pick-list .pick-group[data-parent-id="sihaogudi"] .pick-item--child')).toHaveCount(3);
+  await expect(page.locator('#pick-list')).toContainText('四号谷地');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥278.00');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');
