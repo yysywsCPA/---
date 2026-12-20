@@ -114,24 +114,28 @@ test('android mini: home completion toast, tab navigation and order flows work',
   await page.locator('.mp-tab-orders').click();
   await expect(page).toHaveURL(/orders\.html$/);
   await expect(page.locator('.mp-tabbar')).toHaveAttribute('data-active', 'orders');
+  await expect(page.locator('.order-toolbar')).toContainText('共 4 单 · 1 单待完成 · 今日已完成 3 单');
 
   // game category filter + status filter
   await page.locator('.seg button[data-status="pending"]').click();
-  await expect(page.locator('.order-card:not([hidden])')).toHaveCount(2);
-  await page.locator('.order-card:not([hidden])').first().getByRole('button', { name: '标记完成' }).click();
-  await expect(page.locator('.toast')).toHaveText('已完成「晚风」的订单，计入今日收入');
-  await expect(page.locator('.order-card:not([hidden])').first().locator('.oc-status')).toHaveText('已完成');
+  await expect(page.locator('.order-card')).toHaveCount(1);
+  await expect(page.locator('.order-card')).toContainText('小鹿');
+  await page.locator('.order-card').first().getByRole('button', { name: '标记完成' }).click();
+  await expect(page.locator('.toast')).toHaveText('已完成「小鹿」的订单，计入今日收入');
+  await expect(page.locator('.order-toolbar')).toContainText('共 4 单 · 0 单待完成 · 今日已完成 4 单');
+  await expect(page.locator('.order-empty')).toBeVisible();
   await page.locator('.seg button[data-status="done"]').click();
-  await expect(page.locator('.order-card:not([hidden])')).toHaveCount(3);
+  await expect(page.locator('.order-card')).toHaveCount(4);
   await page.locator('.game-card', { hasText: '鸣潮' }).click();
-  await expect(page.locator('.order-card:not([hidden])')).toHaveCount(1);
-  await expect(page.locator('.order-card:not([hidden])')).toContainText('Kiko');
+  await expect(page.locator('.order-card')).toHaveCount(1);
+  await expect(page.locator('.order-card')).toContainText('Kiko');
   await page.locator('.game-card', { hasText: '全部订单' }).click();
   await page.locator('.seg button[data-status="all"]').click();
+  await expect(page.locator('.order-card')).toHaveCount(4);
 
   // detail page: confirm finish sheet, then back button returns to orders
   await page.locator('.order-card .oc-link').first().click();
-  await expect(page).toHaveURL(/order-detail\.html$/);
+  await expect(page).toHaveURL(/order-detail\.html/);
   await expect(page.locator('.mp-actionbar')).toBeVisible();
   await page.locator('#finish-btn').click();
   await expect(page.locator('#finish-sheet')).toBeVisible();
@@ -140,6 +144,58 @@ test('android mini: home completion toast, tab navigation and order flows work',
   await expect(page.locator('#finish-btn')).toBeDisabled();
   await page.locator('.mp-back').click();
   await expect(page).toHaveURL(/orders\.html$/);
+});
+
+test('android mini: order counts, game groups and tab badge follow order data after clearing', async ({ page }) => {
+  await open(page, 'orders.html');
+  await expect(page.locator('.order-toolbar')).toContainText('共 4 单 · 2 单待完成 · 今日已完成 2 单');
+  await expect(page.locator('.game-card', { hasText: '全部订单' }).locator('.gc-meta')).toHaveText('4 单 · 2 待完成');
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('3 单 · 2 待完成');
+  await expect(page.locator('.game-card', { hasText: '鸣潮' }).locator('.gc-meta')).toHaveText('1 单 · 0 待完成');
+  await expect(page.locator('.game-card', { hasText: '崩铁' }).locator('.gc-meta')).toHaveText('0 单 · 0 待完成');
+  await expect(page.locator('.seg button[data-status="all"]')).toHaveText('全部 4');
+  await expect(page.locator('.seg button[data-status="pending"]')).toHaveText('待完成 2');
+  await expect(page.locator('.seg button[data-status="done"]')).toHaveText('已完成 2');
+  await expect(page.locator('.mp-tab-orders .mp-tab-badge')).toHaveText('2');
+  await expect(page.locator('.order-card')).toHaveCount(4);
+
+  // 设置中删除订单数据后：全部计数、游戏分组数量、角标全部归零
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-orders"]').click();
+  await page.locator('#confirm-ok').click();
+  await expect(page.locator('.toast')).toHaveText('已删除订单数据');
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('.order-toolbar')).toContainText('共 0 单 · 0 单待完成 · 今日已完成 0 单');
+  await expect(page.locator('.game-card', { hasText: '全部订单' }).locator('.gc-meta')).toHaveText('0 单 · 0 待完成');
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('0 单 · 0 待完成');
+  await expect(page.locator('.game-card', { hasText: '鸣潮' }).locator('.gc-meta')).toHaveText('0 单 · 0 待完成');
+  await expect(page.locator('.game-card', { hasText: '崩铁' }).locator('.gc-meta')).toHaveText('0 单 · 0 待完成');
+  await expect(page.locator('.seg button[data-status="all"]')).toHaveText('全部 0');
+  await expect(page.locator('.seg button[data-status="pending"]')).toHaveText('待完成 0');
+  await expect(page.locator('.seg button[data-status="done"]')).toHaveText('已完成 0');
+  await expect(page.locator('.order-card')).toHaveCount(0);
+  await expect(page.locator('.order-empty')).toHaveText('订单数据已清空，可在设置中重置恢复。');
+  await expect(page.locator('.mp-tab-orders .mp-tab-badge')).toBeHidden();
+
+  // 首页 / 我的页底栏角标同样不显示待完成数量
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.quick[href="orders.html"] .quick-num')).toHaveText('0单');
+  await expect(page.locator('.mp-tab-orders .mp-tab-badge')).toBeHidden();
+  await page.goto(base + 'me.html');
+  await expect(page.locator('.mp-tab-orders .mp-tab-badge')).toBeHidden();
+
+  // 重置订单后恢复默认计数；完成一单后各项计数与角标同步减少
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="reset-orders"]').click();
+  await page.goto(base + 'orders.html');
+  await expect(page.locator('.order-toolbar')).toContainText('共 4 单 · 2 单待完成 · 今日已完成 2 单');
+  await expect(page.locator('.order-card')).toHaveCount(4);
+  await expect(page.locator('.mp-tab-orders .mp-tab-badge')).toHaveText('2');
+  await page.locator('.order-card', { hasText: '小鹿' }).getByRole('button', { name: '标记完成' }).click();
+  await expect(page.locator('.order-toolbar')).toContainText('共 4 单 · 1 单待完成 · 今日已完成 3 单');
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('3 单 · 1 待完成');
+  await expect(page.locator('.seg button[data-status="pending"]')).toHaveText('待完成 1');
+  await expect(page.locator('.mp-tab-orders .mp-tab-badge')).toHaveText('1');
 });
 
 test('android mini: home revenue is derived from completed orders and follows order changes', async ({ page }) => {

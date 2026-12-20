@@ -149,6 +149,10 @@ function buildWww(destDir) {
       html = html.replace(/\s*<button class="menu-row"[\s\S]*?<\/button>/, '');
       html = html.replace(/\s*<div class="data-cell">\s*<div class="lbl">消息<\/div>[\s\S]*?<\/div><\/div>/, '');
     }
+    // 订单页由 android.js 按订单数据重新渲染，移除设计稿自带的静态脚本避免旧逻辑叠加
+    if (file === 'orders.html') {
+      html = html.replace(/\s*<script>[\s\S]*?<\/script>\n?/, '\n');
+    }
     if (/messages\.html/.test(html)) fail(`${file} 仍引用了已移除的消息页面`);
     // 3) 追加安卓适配样式与脚本
     html = html.replace(

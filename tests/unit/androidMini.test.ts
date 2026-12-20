@@ -136,6 +136,18 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(settings).toContain('data.resetOrders(store)');
   });
 
+  it('computes order summary, game-group counts and tab badge from order data (not static text)', () => {
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('renderOrders');
+    expect(js).toContain('initOrders');
+    expect(js).toContain('applyTabBadge');
+    expect(js).toContain('orderStats');
+    expect(js).toContain('gameCounts');
+    const orders = readScreen('orders.html');
+    // 订单页不再保留设计稿的静态内联脚本（旧计数逻辑），改由 android.js 数据渲染
+    expect(orders).not.toMatch(/<script>[\s\S]*?<\/script>/);
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

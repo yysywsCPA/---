@@ -58,6 +58,8 @@
     return location.pathname.split('/').pop() || 'home.html';
   }
 
+  var ordersView = { game: 'all', status: 'all' };
+
   /* ==================== 个人设置：用户名 ==================== */
   function currentUsername() {
     var store = loadStore();
@@ -120,43 +122,6 @@
     }
   }, true);
 
-  // 代肝订单页：游戏分类卡片筛选（与小程序的分类筛选一致），并与状态筛选联动
-  var orderCards = Array.prototype.slice.call(document.querySelectorAll('.order-list .order-card'));
-  var gameCards = Array.prototype.slice.call(document.querySelectorAll('.hscroll .game-card'));
-  var emptyEl = document.querySelector('.order-empty');
-  if (orderCards.length && gameCards.length && !clearedState().orders) {
-    var applyFilters = function () {
-      var activeGame = document.querySelector('.hscroll .game-card.is-active');
-      var gameName = activeGame && activeGame.querySelector('.gc-name')
-        ? activeGame.querySelector('.gc-name').textContent.trim()
-        : '全部订单';
-      var activeStatus = document.querySelector('.seg button.is-active');
-      var status = activeStatus ? activeStatus.dataset.status : 'all';
-      var shown = 0;
-      orderCards.forEach(function (order) {
-        var badge = order.querySelector('.game-badge');
-        var gn = badge ? badge.textContent.trim() : '';
-        var gameOk = gameName === '全部订单' || (gameName === '未分类' ? !gn : gn === gameName);
-        var statusOk = status === 'all' || order.dataset.status === status;
-        var ok = gameOk && statusOk;
-        order.hidden = !ok;
-        if (ok) shown++;
-      });
-      if (emptyEl) emptyEl.classList.toggle('is-show', shown === 0);
-    };
-    gameCards.forEach(function (card) {
-      card.addEventListener('click', function (e) {
-        e.preventDefault();
-        gameCards.forEach(function (c) { c.classList.toggle('is-active', c === card); });
-        applyFilters();
-      });
-    });
-    // 设计稿脚本先按状态筛选，这里在其后再叠加当前游戏分类
-    Array.prototype.slice.call(document.querySelectorAll('.seg button')).forEach(function (btn) {
-      btn.addEventListener('click', function () { applyFilters(); });
-    });
-  }
-
   /* ==================== 设置入口 & 数据删除/重置状态 ==================== */
   function wireSettingsEntry() {
     var gear = document.querySelector('.profile .icon-btn[aria-label="设置"]');
@@ -178,18 +143,6 @@
   function applyDataState() {
     var c = clearedState();
     var page = location.pathname.split('/').pop() || 'home.html';
-
-    if (c.orders) {
-      if (page === 'orders.html') {
-        var list = document.querySelector('.order-list');
-        if (list) list.hidden = true;
-        var empty = document.querySelector('.order-empty');
-        if (empty) {
-          empty.textContent = '订单数据已清空，可在设置中重置恢复。';
-          empty.classList.add('is-show');
-        }
-      }
-    }
 
     if (c.price) {
       if (page === 'price.html') {
@@ -337,6 +290,8 @@
   applyUsername();
   upgradePriceUnits();
   initHome();
+  initOrders();
+  applyTabBadge();
 
   /* ==================== 首页：收入与订单完成情况联动 ==================== */
   function renderHome() {
@@ -416,6 +371,7 @@
         }).join('');
       }
     }
+    applyTabBadge();
   }
 
   function initHome() {
@@ -432,6 +388,183 @@
       if (!completed) return;
       renderHome();
       showToast('已完成「' + completed.customer + '」的订单，计入今日收入');
+    });
+  }
+
+  /* ==================== 底栏订单角标（待完成订单数） ==================== */
+  function applyTabBadge() {
+    if (!window.DaiganData) return;
+    var orders = window.DaiganData.getOrders(window.DaiganData.loadStore());
+    var stats = window.DaiganData.orderStats(orders);
+    var tab = document.querySelector('.mp-tab-orders');
+    if (!tab) return;
+    tab.setAttribute('aria-label', '订单，' + stats.pending + ' 单待完成');
+    var badge = tab.querySelector('.mp-tab-badge');
+    if (!badge) {
+      if (stats.pending > 0) {
+        var ic = tab.querySelector('.mp-tab-ic');
+        if (ic) {
+          badge = document.createElement('span');
+          badge.className = 'mp-tab-badge';
+          ic.appendChild(badge);
+        }
+      }
+    }
+    if (badge) {
+      badge.textContent = String(stats.pending);
+      badge.style.display = stats.pending > 0 ? '' : 'none';
+    }
+  }
+
+  /* ==================== 代肝订单页：按订单数据渲染 ==================== */
+  function orderCardHtml(o) {
+    var data = window.DaiganData;
+    var isDone = o.status === 'done';
+    var itemsHtml = (o.items || []).map(function (it) {
+      return '<div class="oc-item"><span>' + data.esc(it.name) +
+        '<span class="qty">× ' + data.esc(it.qty) + ' ' + data.esc(it.unit || '') + '</span></span>' +
+        '<span class="amt">' + data.moneyText(it.amount) + '</span></div>';
+    }).join('');
+    var actions =
+      '<button class="btn btn--ghost" type="button" data-copy>复制摘要</button>' +
+      (isDone
+        ? '<a class="btn btn--ghost" href="order-detail.html?id=' + encodeURIComponent(o.id) + '">查看详情</a>'
+        : '<button class="btn btn--primary" type="button" data-finish="' + data.esc(o.id) + '">' +
+          '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>标记完成</button>');
+    return '<article class="order-card' + (isDone ? ' is-done' : '') + '" data-status="' + (isDone ? 'done' : 'pending') + '" data-order-id="' + data.esc(o.id) + '">' +
+      '<a class="oc-link" href="order-detail.html?id=' + encodeURIComponent(o.id) + '">' +
+      '<div class="oc-top">' +
+      '<span class="avatar avatar--' + data.esc(o.avatarTone || 'lime') + '">' + data.esc(o.avatar || o.customer.charAt(0)) + '</span>' +
+      '<span class="grow">' +
+      '<div class="oc-name">' + data.esc(o.customer) + '</div>' +
+      '<div class="oc-meta">' + data.esc(data.formatOrderTime(o.orderedAt)) + ' <span class="game-badge">' + data.esc(o.gameName || '未分类') + '</span></div>' +
+      '</span>' +
+      '<span class="tag ' + (isDone ? 'tag--done' : 'tag--todo') + ' oc-status">' + (isDone ? '已完成' : '待完成') + '</span>' +
+      '</div>' +
+      '<div class="oc-items">' + itemsHtml + '</div>' +
+      '<div class="oc-foot"><span class="oc-total"><span class="lbl">实收</span><span class="val"><span class="yen">¥</span>' + data.moneyPlain(o.total) + '</span></span></div>' +
+      '</a>' +
+      '<div class="oc-actions">' + actions + '</div>' +
+      '</article>';
+  }
+
+  function renderOrders() {
+    if (pageName() !== 'orders.html' || !window.DaiganData) return;
+    var data = window.DaiganData;
+    var store = data.loadStore();
+    var orders = data.getOrders(store);
+    var stats = data.orderStats(orders);
+
+    var summary = document.querySelector('.order-toolbar .grow p');
+    if (summary) {
+      summary.textContent = '共 ' + stats.total + ' 单 · ' + stats.pending + ' 单待完成 · 今日已完成 ' + stats.todayDone + ' 单';
+    }
+
+    // 游戏分类卡片：始终可点击（清空后仍可切换，显示 0 单）
+    var scroll = document.querySelector('.hscroll');
+    if (scroll) {
+      var cardsHtml = '';
+      cardsHtml += '<a class="game-card' + (ordersView.game === 'all' ? ' is-active' : '') + '" href="orders.html" data-game="all"' +
+        (ordersView.game === 'all' ? ' aria-current="page"' : '') + '>' +
+        '<span class="gc-name">全部订单</span>' +
+        '<span class="gc-meta">' + stats.total + ' 单 · ' + stats.pending + ' 待完成</span></a>';
+      data.GAMES.forEach(function (g) {
+        var c = data.gameCounts(orders, g.key);
+        cardsHtml += '<a class="game-card' + (ordersView.game === g.key ? ' is-active' : '') + '" href="orders.html?game=' + g.key + '" data-game="' + g.key + '"' +
+          (ordersView.game === g.key ? ' aria-current="page"' : '') + '>' +
+          '<span class="gc-name">' + data.esc(g.name) + '</span>' +
+          '<span class="gc-meta">' + c.total + ' 单 · ' + c.pending + ' 待完成</span></a>';
+      });
+      var none = data.gameCounts(orders, null);
+      if (none.total > 0 || ordersView.game === 'none') {
+        cardsHtml += '<a class="game-card' + (ordersView.game === 'none' ? ' is-active' : '') + '" href="orders.html?game=none" data-game="none"' +
+          (ordersView.game === 'none' ? ' aria-current="page"' : '') + '>' +
+          '<span class="gc-name">未分类</span>' +
+          '<span class="gc-meta">' + none.total + ' 单 · ' + none.pending + ' 待完成</span></a>';
+      }
+      scroll.innerHTML = cardsHtml;
+    }
+
+    // 状态分段
+    var seg = document.querySelector('.seg');
+    if (seg) {
+      var segDefs = [
+        { key: 'all', label: '全部 ' + stats.total },
+        { key: 'pending', label: '待完成 ' + stats.pending },
+        { key: 'done', label: '已完成 ' + stats.done }
+      ];
+      seg.innerHTML = segDefs.map(function (def) {
+        var active = ordersView.status === def.key;
+        return '<button class="' + (active ? 'is-active' : '') + '" type="button" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-status="' + def.key + '">' + def.label + '</button>';
+      }).join('');
+    }
+
+    var cleared = data.ordersAreCleared(store);
+    var visible = orders.filter(function (o) {
+      var gameOk = ordersView.game === 'all' ||
+        (ordersView.game === 'none' ? !o.gameKey : o.gameKey === ordersView.game);
+      var statusOk = ordersView.status === 'all' || o.status === ordersView.status;
+      return gameOk && statusOk;
+    });
+    var list = document.querySelector('.order-list');
+    var empty = document.querySelector('.order-empty');
+    if (list) {
+      if (cleared) {
+        list.hidden = true;
+        list.innerHTML = '';
+      } else {
+        list.hidden = false;
+        list.innerHTML = visible.map(orderCardHtml).join('');
+      }
+    }
+    if (empty) {
+      if (cleared) {
+        empty.textContent = '订单数据已清空，可在设置中重置恢复。';
+        empty.classList.add('is-show');
+      } else if (visible.length === 0) {
+        empty.textContent = '这个状态下暂时没有订单。';
+        empty.classList.add('is-show');
+      } else {
+        empty.classList.remove('is-show');
+      }
+    }
+    applyTabBadge();
+  }
+
+  function initOrders() {
+    if (pageName() !== 'orders.html' || !window.DaiganData) return;
+    renderOrders();
+    document.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!target || !target.closest) return;
+      var gameCard = target.closest('.hscroll .game-card');
+      if (gameCard) {
+        e.preventDefault();
+        ordersView.game = gameCard.getAttribute('data-game') || 'all';
+        renderOrders();
+        return;
+      }
+      var tab = target.closest('.seg button[data-status]');
+      if (tab) {
+        ordersView.status = tab.getAttribute('data-status') || 'all';
+        renderOrders();
+        return;
+      }
+      var finish = target.closest('[data-finish]');
+      if (finish) {
+        var completed = null;
+        window.DaiganData.updateStore(function (store) {
+          completed = window.DaiganData.completeOrder(store, finish.getAttribute('data-finish'));
+        });
+        if (!completed) return;
+        renderOrders();
+        showToast('已完成「' + completed.customer + '」的订单，计入今日收入');
+        return;
+      }
+      var copy = target.closest('[data-copy]');
+      if (copy) {
+        showToast('已复制订单摘要，可直接发给客户', 1700);
+      }
     });
   }
 

@@ -172,58 +172,6 @@
 </nav>
     <div class="toast" role="status" aria-live="polite"></div>
   </div>
-
-  <script>
-    (function () {
-      const toast = document.querySelector('.toast');
-      let timer;
-      function say(text) {
-        toast.textContent = text;
-        toast.classList.add('is-show');
-        clearTimeout(timer);
-        timer = setTimeout(() => toast.classList.remove('is-show'), 1700);
-      }
-
-      const tabs = Array.from(document.querySelectorAll('.seg button[data-status]'));
-      const cards = Array.from(document.querySelectorAll('.order-card'));
-      const empty = document.getElementById('order-empty');
-      tabs.forEach((tab) => {
-        tab.addEventListener('click', () => {
-          tabs.forEach((t) => {
-            t.classList.toggle('is-active', t === tab);
-            t.setAttribute('aria-selected', String(t === tab));
-          });
-          const status = tab.dataset.status;
-          let shown = 0;
-          cards.forEach((card) => {
-            const ok = status === 'all' || card.dataset.status === status;
-            card.hidden = !ok;
-            if (ok) shown++;
-          });
-          empty.classList.toggle('is-show', shown === 0);
-        });
-      });
-
-      document.querySelectorAll('[data-copy]').forEach((btn) => {
-        btn.addEventListener('click', () => say('已复制订单摘要，可直接发给客户'));
-      });
-
-      document.querySelectorAll('[data-finish]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const card = btn.closest('.order-card');
-          const name = btn.getAttribute('data-finish');
-          card.dataset.status = 'done';
-          card.classList.add('is-done');
-          const tag = card.querySelector('.oc-status');
-          if (tag) { tag.className = 'tag tag--done oc-status'; tag.textContent = '已完成'; }
-          btn.disabled = true;
-          btn.className = 'btn btn--soft';
-          btn.textContent = '已完成';
-          say('已完成「' + name + '」的订单，计入今日收入');
-        });
-      });
-    })();
-  </script>
   <script src="android-data.js"></script>
   <script src="android.js"></script>
 </body>
