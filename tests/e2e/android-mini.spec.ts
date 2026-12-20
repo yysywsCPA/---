@@ -465,6 +465,79 @@ test('android mini: game categories stay switchable on orders and price pages ev
   await expect(page.locator('.android-empty-card')).toContainText('价目表数据已清空');
 });
 
+test('android mini: price list can add groups and items after data is cleared', async ({ page }) => {
+  // 清空价目表数据
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-price"]').click();
+  await page.locator('#confirm-ok').click();
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.group')).toHaveCount(0);
+  await expect(page.locator('.android-empty-card')).toContainText('价目表数据已清空');
+  await expect(page.locator('.add-group')).toBeVisible();
+
+  // 新增分组
+  await page.locator('.add-group').click();
+  await expect(page.locator('#price-form-sheet')).toBeVisible();
+  await expect(page.locator('#price-form-title')).toHaveText('新增价目分组');
+  await page.locator('#pf-name').fill('自建分组');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toHaveText('已新增分组「自建分组」');
+  await expect(page.locator('#price-form-sheet')).toBeHidden();
+  await expect(page.locator('.group')).toHaveCount(1);
+  await expect(page.locator('.group-title')).toHaveText('自建分组');
+  await expect(page.locator('.android-empty-card')).toHaveCount(0);
+  await expect(page.locator('.price-head .sub')).toContainText('1 个分组 · 0 个项目');
+
+  // 分组内新增项目：名称为空时提示且不关闭
+  await page.locator('.group [data-role="add-item"]').click();
+  await expect(page.locator('#price-form-sheet')).toBeVisible();
+  await expect(page.locator('#price-form-title')).toHaveText('新增价目项目');
+  await page.locator('#pf-name').fill('   ');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('#pf-error')).toHaveText('请填写名称');
+  await expect(page.locator('#price-form-sheet')).toBeVisible();
+
+  // 填写名称 / 价格 / 单位 / 说明后保存
+  await page.locator('#pf-name').fill('新项目');
+  await page.locator('#pf-price').fill('88');
+  await page.locator('#pf-unit').fill('次');
+  await page.locator('#pf-meta').fill('自定义说明');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toHaveText('已新增项目「新项目」');
+  await expect(page.locator('#price-form-sheet')).toBeHidden();
+  const row = page.locator('.price-item', { hasText: '新项目' });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('自定义说明');
+  await expect(row).toContainText('88');
+  await expect(row.locator('.unit-input')).toHaveValue('次');
+  await expect(page.locator('.group-meta')).toHaveText('1 项');
+  await expect(page.locator('.price-head .sub')).toContainText('1 个分组 · 1 个项目');
+  await expect(page.locator('.game-card', { hasText: '终末地' }).locator('.gc-meta')).toHaveText('1 组 · 1 项');
+
+  // 刷新后新增的数据保留，单位仍可编辑并持久化
+  await page.reload();
+  await expect(row).toHaveCount(1);
+  await row.locator('.unit-input').fill('套');
+  await row.locator('.unit-input').blur();
+  await expect(page.locator('.toast')).toHaveText('单位已更新：/套');
+  await page.reload();
+  await expect(row.locator('.unit-input')).toHaveValue('套');
+  await page.reload();
+  await expect(page.locator('.price-item', { hasText: '新项目' }).locator('.unit-input')).toHaveValue('套');
+
+  // 新增的项目可在新建订单的价目选择器中选择
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('#pk-body')).toContainText('自建分组');
+  await expect(page.locator('#pk-body')).toContainText('新项目');
+  await page.locator('.pk-row', { hasText: '新项目' }).locator('[data-step="1"]').click();
+  // 价目表已清空重建，默认选中的种子项目不存在，因此只选中新增的「新项目」
+  await expect(page.locator('#pk-count')).toHaveText('1');
+  await expect(page.locator('#pk-total')).toHaveText('88.00');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥88.00');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');

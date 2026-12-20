@@ -392,3 +392,30 @@ html[data-theme="eye"] .game-card.is-active .gc-meta { color: rgba(255, 255, 255
   color: #1A0808;
   font-weight: 650;
 }
+
+/* 价目表：新增分组 / 项目弹层表单 */
+.add-item-btn {
+  margin: 4px 12px 10px;
+  width: calc(100% - 24px);
+}
+.pf-form { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; text-align: left; }
+.pf-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.pf-label { font-size: 12px; color: var(--color-muted); }
+.pf-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  outline: none;
+}
+.pf-input:focus {
+  border-color: rgba(215, 246, 92, 0.55);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+.pf-row { display: flex; gap: 8px; }
+.pf-error { min-height: 16px; font-size: 12px; color: var(--color-danger); }

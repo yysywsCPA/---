@@ -180,7 +180,10 @@
       '<span class="group-meta"' + metaAttr + '>' + D.esc(groupMeta(group)) + '</span>' +
       '<span class="group-chevron">' + ICONS.chevronDown + '</span>' +
       '</button>' +
-      '<div class="group-body">' + body + '</div>' +
+      '<div class="group-body">' + body +
+      '<button class="add-sub add-item-btn" type="button" data-role="add-item" data-group-id="' + D.esc(group.id) + '">' +
+      ICONS.plus + '添加项目</button>' +
+      '</div>' +
       '</section>';
   }
 
@@ -344,6 +347,143 @@
     showToast('已添加' + label + '，填写名称与价格', 1600);
   }
 
+  /* ==================== 新增分组 / 新增价目项目 ==================== */
+  var formState = null;
+
+  function ensureFormSheet() {
+    var sheet = document.getElementById('price-form-sheet');
+    if (sheet) return sheet;
+    sheet = document.createElement('div');
+    sheet.className = 'sheet-mask';
+    sheet.id = 'price-form-sheet';
+    sheet.hidden = true;
+    sheet.innerHTML =
+      '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="price-form-title">' +
+      '<div class="sheet-title" id="price-form-title">新增价目</div>' +
+      '<div class="pf-form">' +
+      '<label class="pf-field"><span class="pf-label" id="pf-name-label">名称</span>' +
+      '<input class="pf-input" id="pf-name" type="text" maxlength="30" autocomplete="off"></label>' +
+      '<div class="pf-row" id="pf-price-row">' +
+      '<label class="pf-field"><span class="pf-label">价格（元）</span>' +
+      '<input class="pf-input" id="pf-price" type="text" inputmode="decimal" value="0"></label>' +
+      '<label class="pf-field"><span class="pf-label">单位</span>' +
+      '<input class="pf-input" id="pf-unit" type="text" maxlength="4" value="个"></label>' +
+      '</div>' +
+      '<label class="pf-field" id="pf-meta-field"><span class="pf-label">说明（选填）</span>' +
+      '<input class="pf-input" id="pf-meta" type="text" maxlength="30" placeholder="例如：按月 · 每日清体力"></label>' +
+      '<div class="pf-error" id="pf-error" role="alert"></div>' +
+      '</div>' +
+      '<div class="sheet-actions">' +
+      '<button class="btn btn--ghost" type="button" data-pf-cancel>取消</button>' +
+      '<button class="btn btn--primary" type="button" data-pf-ok>保存</button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(sheet);
+    return sheet;
+  }
+
+  function openPriceForm(mode, groupId) {
+    var sheet = ensureFormSheet();
+    formState = { mode: mode, groupId: groupId || null };
+    var title = document.getElementById('price-form-title');
+    var err = document.getElementById('pf-error');
+    var nameLabel = document.getElementById('pf-name-label');
+    var priceRow = document.getElementById('pf-price-row');
+    var metaField = document.getElementById('pf-meta-field');
+    var nameInput = document.getElementById('pf-name');
+    var priceInput = document.getElementById('pf-price');
+    var unitInput = document.getElementById('pf-unit');
+    var metaInput = document.getElementById('pf-meta');
+    if (title) title.textContent = mode === 'group' ? '新增价目分组' : '新增价目项目';
+    if (nameLabel) nameLabel.textContent = mode === 'group' ? '分组名称' : '项目名称';
+    if (priceRow) priceRow.hidden = mode === 'group';
+    if (metaField) metaField.hidden = mode === 'group';
+    if (nameInput) nameInput.value = '';
+    if (priceInput) priceInput.value = '0';
+    if (unitInput) unitInput.value = '个';
+    if (metaInput) metaInput.value = '';
+    if (err) err.textContent = '';
+    sheet.hidden = false;
+    if (nameInput) setTimeout(function () { nameInput.focus(); }, 30);
+  }
+
+  function closePriceForm() {
+    var sheet = document.getElementById('price-form-sheet');
+    if (sheet) sheet.hidden = true;
+    formState = null;
+  }
+
+  function submitPriceForm() {
+    if (!formState) return;
+    var nameInput = document.getElementById('pf-name');
+    var err = document.getElementById('pf-error');
+    var name = nameInput ? String(nameInput.value || '').trim() : '';
+    if (!name) {
+      if (err) err.textContent = '请填写名称';
+      return;
+    }
+    var mode = formState.mode;
+    var groupId = formState.groupId;
+    if (mode === 'group') {
+      var data = loadPriceData();
+      var groups = data[view.game] || [];
+      var gid = 'g-' + Date.now().toString(36) + Math.floor(Math.random() * 100);
+      groups.push({ id: gid, title: name, collapsed: false, kind: '', items: [] });
+      savePriceData(data);
+      collapseState['g:' + gid] = false;
+      closePriceForm();
+      render();
+      showToast('已新增分组「' + name + '」', 1600);
+      return;
+    }
+    var priceInput = document.getElementById('pf-price');
+    var unitInput = document.getElementById('pf-unit');
+    var metaInput = document.getElementById('pf-meta');
+    var rawPrice = String(priceInput ? priceInput.value : '0').replace(/\s+/g, '');
+    var price = parseFloat(rawPrice);
+    if (!isFinite(price) || price < 0) {
+      if (err) err.textContent = '请输入有效的价格';
+      return;
+    }
+    var unit = (unitInput ? String(unitInput.value || '') : '').replace(/\s+/g, '').slice(0, 4) || '个';
+    var meta = metaInput ? String(metaInput.value || '').trim() : '';
+    var itemId = 'item-' + Date.now().toString(36) + Math.floor(Math.random() * 100);
+    var saved = false;
+    withPriceData(function (groups) {
+      var group = findGroup(groups, groupId);
+      if (!group) return false;
+      if (group.kind) {
+        group.parents = group.parents || [];
+        var isMap = group.kind === 'map';
+        group.parents.push({
+          id: itemId,
+          name: name,
+          kindLabel: isMap ? '大地图' : '任务类型',
+          childLabel: isMap ? '小地图' : '具体任务',
+          childUnit: unit,
+          collapsed: false,
+          children: []
+        });
+      } else {
+        group.items = group.items || [];
+        group.items.push({
+          id: itemId,
+          name: name,
+          meta: meta,
+          price: String(price),
+          unit: unit,
+          unitDefault: unit,
+          free: false
+        });
+      }
+      saved = true;
+    });
+    if (!saved) return;
+    closePriceForm();
+    render();
+    showToast('已新增项目「' + name + '」', 1600);
+  }
+
   function bind() {
     document.addEventListener('click', function (e) {
       var t = e.target;
@@ -371,11 +511,24 @@
         return;
       }
       if (t.closest('.add-group')) {
-        if (window.DaiganPriceActions && window.DaiganPriceActions.openAddGroup) {
-          window.DaiganPriceActions.openAddGroup();
-        } else {
-          showToast('新增价目分组', 1600);
-        }
+        openPriceForm('group', null);
+        return;
+      }
+      if (t.closest('[data-role="add-item"]')) {
+        openPriceForm('item', t.closest('[data-role="add-item"]').getAttribute('data-group-id'));
+        return;
+      }
+      if (t.closest('[data-pf-cancel]')) {
+        closePriceForm();
+        return;
+      }
+      if (t.closest('[data-pf-ok]')) {
+        submitPriceForm();
+        return;
+      }
+      var formSheet = document.getElementById('price-form-sheet');
+      if (formSheet && t === formSheet) {
+        closePriceForm();
         return;
       }
       var groupHead = t.closest('[data-role="toggle-group"]');

@@ -193,6 +193,19 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.order-delete-confirm');
   });
 
+  it('allows adding price groups and items from the price page (even after clearing data)', () => {
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    for (const fn of ['openPriceForm', 'submitPriceForm', 'ensureFormSheet', 'data-role="add-item"']) {
+      expect(priceJs, fn).toContain(fn);
+    }
+    expect(priceJs).toContain('已新增分组「');
+    expect(priceJs).toContain('已新增项目「');
+    expect(priceJs).toContain('请填写名称');
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.pf-input');
+    expect(css).toContain('.add-item-btn');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);
