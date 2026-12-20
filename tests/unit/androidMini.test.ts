@@ -240,6 +240,17 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.cred-password');
   });
 
+  it('renders me-page revenue and data counts from the same data layer as the home page', () => {
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('renderMe');
+    expect(js).toContain("pageName() !== 'me.html'");
+    expect(js).toContain('computeRevenue(orders)');
+    expect(js).toContain('近 7 天 ');
+    expect(js).toContain('每日收入');
+    expect(js).toContain('.stats-row .stat');
+    expect(js).toContain('价目项目');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

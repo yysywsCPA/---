@@ -151,7 +151,56 @@
   if (window.DaiganPrice) window.DaiganPrice.init();
   initHome();
   initOrders();
+  renderMe();
   applyTabBadge();
+
+  /* ==================== 我的页：收入与本地数据统计（与首页同一数据源） ==================== */
+  function renderMe() {
+    if (pageName() !== 'me.html' || !window.DaiganData) return;
+    var data = window.DaiganData;
+    var store = data.loadStore();
+    var orders = data.getOrders(store);
+    var revenue = data.computeRevenue(orders);
+    var stats = data.orderStats(orders);
+    var priceData = data.getPriceData(store);
+
+    var values = [revenue.today, revenue.week, revenue.month];
+    Array.prototype.slice.call(document.querySelectorAll('.stats-row .stat')).forEach(function (stat, idx) {
+      if (idx >= values.length) return;
+      var val = stat.querySelector('.val');
+      if (val) val.innerHTML = '<span class="yen">¥</span>' + data.moneyText(values[idx]).replace('¥', '');
+    });
+
+    // 每日收入菜单副标题：近 7 天汇总与日均
+    var week7 = 0;
+    revenue.bars.forEach(function (b) { week7 += b.revenue; });
+    var avg = Math.round(week7 / 7);
+    Array.prototype.slice.call(document.querySelectorAll('.menu-row')).forEach(function (row) {
+      if (!row.textContent || row.textContent.indexOf('每日收入') < 0) return;
+      var sub = row.querySelector('.menu-sub');
+      if (sub) sub.textContent = '近 7 天 ' + data.moneyText(week7) + ' · 日均 ' + data.moneyText(avg);
+    });
+
+    // 本地数据统计卡片：订单 / 游戏分类 / 价目项目数量
+    var priceItems = 0;
+    data.GAMES.forEach(function (g) {
+      priceItems += data.priceStats(priceData[g.key] || []).items;
+    });
+    var cells = {
+      '订单': stats.total + '单',
+      '游戏分类': data.GAMES.length + '个',
+      '价目项目': priceItems + '项'
+    };
+    Array.prototype.slice.call(document.querySelectorAll('.data-cell')).forEach(function (cell) {
+      var lbl = cell.querySelector('.lbl');
+      var val = cell.querySelector('.val');
+      if (!lbl || !val) return;
+      var key = lbl.textContent.trim();
+      if (!Object.prototype.hasOwnProperty.call(cells, key)) return;
+      var unit = cells[key].replace(/^\d+/, '');
+      val.innerHTML = cells[key].replace(unit, '') + '<small>' + unit + '</small>';
+    });
+  }
 
   /* ==================== 首页：收入与订单完成情况联动 ==================== */
   function renderHome() {

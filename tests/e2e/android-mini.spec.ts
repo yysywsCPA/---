@@ -673,6 +673,58 @@ test('android mini: order detail shows customer account and password (masked by 
   await expect(credAfter).not.toContainText('pwd_android');
 });
 
+test('android mini: me page revenue and data counts stay in sync with home revenue and order data', async ({ page }) => {
+  await open(page, 'home.html');
+  await expect(page.locator('.hero-amount')).toHaveText('¥190.00');
+
+  // 我的页收入概览与首页使用同一份已完成订单统计数据
+  await page.goto(base + 'me.html');
+  const stats = page.locator('.stats-row .stat');
+  await expect(stats.nth(0)).toContainText('今日');
+  await expect(stats.nth(0).locator('.val')).toHaveText('¥190.00');
+  await expect(stats.nth(1)).toContainText('本周');
+  await expect(stats.nth(1).locator('.val')).toHaveText('¥190.00');
+  await expect(stats.nth(2)).toContainText('本月');
+  await expect(stats.nth(2).locator('.val')).toHaveText('¥190.00');
+  const dailyRow = page.locator('.menu-row', { hasText: '每日收入' });
+  await expect(dailyRow.locator('.menu-sub')).toHaveText('近 7 天 ¥190.00 · 日均 ¥27.14');
+  const cells = page.locator('.data-cell');
+  await expect(cells.filter({ hasText: '订单' }).locator('.val')).toHaveText('4单');
+  await expect(cells.filter({ hasText: '游戏分类' }).locator('.val')).toHaveText('3个');
+  await expect(cells.filter({ hasText: '价目项目' }).locator('.val')).toHaveText('20项');
+
+  // 首页标记「晚风」完成（+188）后，首页与我的页同步变为 378.00
+  await page.goto(base + 'home.html');
+  await page.locator('.mo-check').first().click();
+  await expect(page.locator('.hero-amount')).toHaveText('¥378.00');
+  await page.goto(base + 'me.html');
+  await expect(stats.nth(0).locator('.val')).toHaveText('¥378.00');
+  await expect(stats.nth(1).locator('.val')).toHaveText('¥378.00');
+  await expect(stats.nth(2).locator('.val')).toHaveText('¥378.00');
+  await expect(page.locator('.menu-row', { hasText: '每日收入' }).locator('.menu-sub')).toHaveText('近 7 天 ¥378.00 · 日均 ¥54.00');
+
+  // 设置中清除订单后，我的页收入归零、订单数量归零，与首页一致
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="delete-orders"]').click();
+  await page.locator('#confirm-ok').click();
+  await page.goto(base + 'me.html');
+  await expect(stats.nth(0).locator('.val')).toHaveText('¥0.00');
+  await expect(stats.nth(1).locator('.val')).toHaveText('¥0.00');
+  await expect(stats.nth(2).locator('.val')).toHaveText('¥0.00');
+  await expect(page.locator('.menu-row', { hasText: '每日收入' }).locator('.menu-sub')).toHaveText('近 7 天 ¥0.00 · 日均 ¥0.00');
+  await expect(cells.filter({ hasText: '订单' }).locator('.val')).toHaveText('0单');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.hero-amount')).toHaveText('¥0.00');
+
+  // 重置订单后两页同步恢复 190.00
+  await page.goto(base + 'settings.html');
+  await page.locator('[data-action="reset-orders"]').click();
+  await page.goto(base + 'me.html');
+  await expect(stats.nth(0).locator('.val')).toHaveText('¥190.00');
+  await page.goto(base + 'home.html');
+  await expect(page.locator('.hero-amount')).toHaveText('¥190.00');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');
