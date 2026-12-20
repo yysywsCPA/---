@@ -135,6 +135,9 @@ export interface Order {
   hostingDays?: number | null;
   hostingStartAt?: ISODate | null;
   hostingEndAt?: ISODate | null;
+  /** 客户游戏账号与密码（方便完成订单；仅保存在本机并随备份导出） */
+  account?: string;
+  password?: string;
   createdAt: ISODate;
   updatedAt: ISODate;
 }
@@ -180,4 +183,6 @@ export interface OrderDraft {
   hostingDays?: number | null;
   hostingStartAt?: ISODate | null;
   hostingEndAt?: ISODate | null;
+  account?: string;
+  password?: string;
 }

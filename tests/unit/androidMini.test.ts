@@ -226,6 +226,20 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.hosting-form-grid');
   });
 
+  it('supports customer account / password on Android orders (form fields + detail view with masking)', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    expect(dataJs).toContain("account: 'wanfeng_01'");
+    expect(dataJs).toContain("password: 'wf2026'");
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    for (const token of ['ensureCredentialFields', 'id="account"', 'id="password"', 'order-credentials', 'data-toggle-password', 'data-copy-cred']) {
+      expect(orderJs, token).toContain(token);
+    }
+    expect(orderJs).toContain('客户账号信息');
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.cred-value');
+    expect(css).toContain('.cred-password');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

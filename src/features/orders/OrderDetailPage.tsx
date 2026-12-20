@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
@@ -6,6 +7,7 @@ import { formatCents } from '@/domain/money';
 import { referencePriceLabel } from '@/domain/orderSnapshot';
 import { formatDateTime } from '@/lib/date';
 import { getHostingProgress } from '@/domain/hosting';
+import { copyText } from '@/lib/clipboard';
 import { CopySummaryButton } from './CopySummaryButton';
 
 export function OrderDetailPage() {
@@ -15,6 +17,7 @@ export function OrderDetailPage() {
   const completeOrder = useAppStore((s) => s.completeOrder);
   const reopenOrder = useAppStore((s) => s.reopenOrder);
   const deleteOrder = useAppStore((s) => s.deleteOrder);
+  const [showPassword, setShowPassword] = useState(false);
 
   if (!order) {
     return (
@@ -64,6 +67,17 @@ export function OrderDetailPage() {
   };
 
   const hostingProgress = getHostingProgress(order);
+  const account = (order.account ?? '').trim();
+  const password = order.password ?? '';
+  const copyCredential = async (value: string, label: string) => {
+    if (!value) {
+      toast.info(`${label}为空`);
+      return;
+    }
+    const ok = await copyText(value);
+    if (ok) toast.success(`${label}已复制到剪贴板`);
+    else toast.error(`${label}复制失败，请手动选择文本`);
+  };
 
   return (
     <>
@@ -180,6 +194,34 @@ export function OrderDetailPage() {
               </div>
             </GlassCard>
           )}
+          <GlassCard className="stack-sm" data-testid="order-credentials">
+            <div className="section-head">
+              <h3 className="section-title">客户账号信息</h3>
+              <span className="muted">仅本机可见</span>
+            </div>
+            <div className="cred-row">
+              <span className="cred-label">账号</span>
+              <span className="cred-value" data-testid="order-account-value">
+                {account || '未填写'}
+              </span>
+              <Button size="sm" icon="copy" aria-label="复制账号" disabled={!account} onClick={() => copyCredential(account, '账号')}>
+                复制
+              </Button>
+            </div>
+            <div className="cred-row">
+              <span className="cred-label">密码</span>
+              <span className="cred-value cred-password" data-testid="order-password-value">
+                {password ? (showPassword ? password : '•'.repeat(Math.min(12, Math.max(6, password.length)))) : '未填写'}
+              </span>
+              <Button size="sm" disabled={!password} onClick={() => setShowPassword((v) => !v)}>
+                {showPassword ? '隐藏密码' : '显示密码'}
+              </Button>
+              <Button size="sm" icon="copy" aria-label="复制密码" disabled={!password} onClick={() => copyCredential(password, '密码')}>
+                复制
+              </Button>
+            </div>
+            <div className="hint-box">账号密码仅保存在当前电脑本机，请勿在公共设备上展示。</div>
+          </GlassCard>
           <GlassCard className="stack-sm">
             <h3 className="section-title">费用汇总</h3>
             <div className="summary-row">

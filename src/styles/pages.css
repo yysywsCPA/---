@@ -3540,3 +3540,25 @@
 .hosting-progress-day { font-size: 16px; font-weight: 700; color: var(--accent-strong); font-variant-numeric: tabular-nums; }
 .hosting-progress-track { height: 8px; border-radius: 999px; background: rgba(30, 45, 80, 0.1); overflow: hidden; }
 .hosting-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3f6bf0, #62b6a8); }
+
+/* ============ 订单客户账号信息 ============ */
+.cred-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(30, 45, 80, 0.08);
+}
+.cred-row:first-of-type { border-top: none; }
+.cred-label { flex: none; width: 40px; font-size: 12px; color: var(--muted); }
+.cred-value {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  user-select: text;
+  word-break: break-all;
+}
+.cred-password { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.04em; }

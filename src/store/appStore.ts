@@ -92,6 +92,8 @@ export interface OrderSaveInput {
   hostingDays?: number | null;
   hostingStartAt?: string | null;
   hostingEndAt?: string | null;
+  account?: string;
+  password?: string;
 }
 
 export type ActionResult<T = undefined> = { ok: true; id: T } | { ok: false; error: string };
@@ -314,6 +316,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
         hostingDays,
         hostingStartAt,
         hostingEndAt,
+        account: (input.account ?? '').trim(),
+        password: input.password ?? '',
       },
     };
   };

@@ -38,6 +38,8 @@ interface FormState {
   hostingDays: string;
   hostingStartAt: string;
   hostingEndAt: string;
+  account: string;
+  password: string;
 }
 
 function initialState(): FormState {
@@ -57,6 +59,8 @@ function initialState(): FormState {
     hostingDays: String(DEFAULT_HOSTING_DAYS),
     hostingStartAt: start,
     hostingEndAt: addDaysIso(start, DEFAULT_HOSTING_DAYS),
+    account: '',
+    password: '',
   };
 }
 
@@ -101,6 +105,8 @@ export function OrderFormPage() {
         hostingEndAt:
           existing.hostingEndAt ??
           addDaysIso(existing.hostingStartAt ?? startOfDayIso(new Date(existing.orderedAt)), existing.hostingDays ?? DEFAULT_HOSTING_DAYS),
+        account: existing.account ?? '',
+        password: existing.password ?? '',
       });
     } else {
       const firstEnabled = sortBySort(games.filter((g) => g.enabled))[0];
@@ -266,6 +272,8 @@ export function OrderFormPage() {
       hostingDays,
       hostingStartAt,
       hostingEndAt,
+      account: form.account,
+      password: form.password,
     };
     if (existing) {
       const res = updateOrder(existing.id, input);
@@ -361,6 +369,34 @@ export function OrderFormPage() {
         <Field label="订单备注" htmlFor="order-note">
           <TextArea id="order-note" rows={2} value={form.note} placeholder="可选：客户要求、交付时间等" onChange={(e) => updateForm('note', e.target.value)} />
         </Field>
+      </GlassCard>
+
+      <GlassCard className="stack" data-testid="credentials-card">
+        <h3 className="section-title">客户账号信息</h3>
+        <p className="page-desc">填写下单客户的游戏账号与密码，方便在订单详情里查看并登录完成订单。仅保存在本机并随备份导出。</p>
+        <div className="form-grid-2">
+          <Field label="客户账号" htmlFor="order-account">
+            <TextInput
+              id="order-account"
+              value={form.account}
+              maxLength={80}
+              placeholder="例如：游戏账号 / 手机号"
+              autoComplete="off"
+              onChange={(e) => updateForm('account', e.target.value)}
+            />
+          </Field>
+          <Field label="客户密码" htmlFor="order-password">
+            <TextInput
+              id="order-password"
+              type="text"
+              value={form.password}
+              maxLength={80}
+              placeholder="客户登录密码（详情中默认隐藏）"
+              autoComplete="off"
+              onChange={(e) => updateForm('password', e.target.value)}
+            />
+          </Field>
+        </div>
       </GlassCard>
 
       <GlassCard className="stack">

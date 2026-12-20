@@ -439,6 +439,8 @@
     var discount = toCents(fees.discount);
     var total = Math.max(0, itemsTotal + rushFee - discount);
     var noteEl = document.getElementById('note');
+    var accountEl = document.getElementById('account');
+    var passwordEl = document.getElementById('password');
     var now = new Date();
     var tones = ['lime', 'amber', 'blue', 'pink'];
     var existing = D.getOrders(D.loadStore());
@@ -482,6 +484,8 @@
       discount: discount,
       total: total,
       note: noteEl ? noteEl.value.trim() : '',
+      account: accountEl ? accountEl.value.trim() : '',
+      password: passwordEl ? passwordEl.value : '',
       hostingDays: hostingDays,
       hostingStartAt: hostingStartAt,
       hostingEndAt: hostingEndAt
@@ -512,6 +516,7 @@
       hosting: { days: 30, start: D.dateInputFromDate(new Date()), end: D.addDaysToDateInput(D.dateInputFromDate(new Date()), 30) },
       dataRef: data
     };
+    ensureCredentialFields();
     ensureHostingCard();
     renderHostingCard();
     renderNewMain();
@@ -610,6 +615,20 @@
     if (discountEl) discountEl.addEventListener('input', recalcNewTotals);
   }
 
+  function ensureCredentialFields() {
+    if (document.getElementById('account')) return;
+    var customerEl = document.getElementById('customer');
+    var field = customerEl ? customerEl.closest('.field') : null;
+    if (!field || !field.parentNode) return;
+    field.insertAdjacentHTML(
+      'afterend',
+      '<label class="field" for="account"><span class="field-label">客户账号</span>' +
+        '<input class="input" id="account" type="text" maxlength="80" placeholder="游戏账号（选填）" autocomplete="off"></label>' +
+        '<label class="field" for="password"><span class="field-label">客户密码</span>' +
+        '<input class="input" id="password" type="text" maxlength="80" placeholder="游戏密码（选填，详情中默认隐藏）" autocomplete="off"></label>',
+    );
+  }
+
   /* ==================== 订单详情 ==================== */
   var detailOrder = null;
 
@@ -630,6 +649,28 @@
         '<div class="hosting-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + hp.percent + '" aria-label="托管进度">' +
         '<div class="hosting-progress-fill" style="width:' + hp.percent + '%"></div></div>' +
         '<div class="hosting-progress-meta"><span>开始：' + esc(D.formatDetailTime(hp.startAt)) + '</span><span>结束：' + esc(D.formatDetailTime(hp.endAt)) + '</span></div>' +
+        '</section>';
+    }
+    var account = (order.account || '').trim();
+    var password = order.password || '';
+    var credHtml = '';
+    if (account || password) {
+      credHtml =
+        '<section class="card detail-card android-credentials" data-testid="order-credentials">' +
+        '<div class="card-label">客户账号信息</div>' +
+        '<div class="cred-row"><span class="cred-label">账号</span>' +
+        '<span class="cred-value" data-testid="order-account-value">' + esc(account || '未填写') + '</span>' +
+        (account ? '<button class="cred-copy" type="button" data-copy-cred="account">复制</button>' : '') +
+        '</div>' +
+        '<div class="cred-row"><span class="cred-label">密码</span>' +
+        '<span class="cred-value cred-password" data-testid="order-password-value" data-password="' + esc(password) + '" data-visible="0">' +
+        (password ? '••••••' : '未填写') + '</span>' +
+        (password
+          ? '<button class="cred-toggle" type="button" data-toggle-password>显示密码</button>' +
+            '<button class="cred-copy" type="button" data-copy-cred="password">复制</button>'
+          : '') +
+        '</div>' +
+        '<div class="hint-box">账号密码仅保存在本机，请勿在公共设备上展示。</div>' +
         '</section>';
     }
     var wrap = document.querySelector('.wrap');
@@ -656,6 +697,7 @@
         '<span id="od-done-meta">' + (done && order.completedAt ? ' · 完成于 ' + esc(D.formatClock(order.completedAt)) : '') + '</span></div>' +
         '</section>' +
         hostingHtml +
+        credHtml +
         '<section class="card detail-card" aria-label="订单明细">' +
         '<div class="card-label">订单明细</div>' + itemsHtml +
         '<div class="sum-rows">' +
@@ -709,6 +751,27 @@
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
+      if (t.closest('[data-toggle-password]')) {
+        var pwEl = document.querySelector('[data-testid="order-password-value"]');
+        var toggleBtn = t.closest('[data-toggle-password]');
+        if (pwEl) {
+          var visible = pwEl.getAttribute('data-visible') === '1';
+          pwEl.textContent = visible ? '••••••' : pwEl.getAttribute('data-password') || '';
+          pwEl.setAttribute('data-visible', visible ? '0' : '1');
+          toggleBtn.textContent = visible ? '显示密码' : '隐藏密码';
+        }
+        return;
+      }
+      var copyCred = t.closest('[data-copy-cred]');
+      if (copyCred) {
+        var kind = copyCred.getAttribute('data-copy-cred');
+        var value = detailOrder ? (kind === 'account' ? String(detailOrder.account || '').trim() : String(detailOrder.password || '')) : '';
+        if (value && navigator.clipboard && navigator.clipboard.writeText) {
+          try { navigator.clipboard.writeText(value); } catch (err) {}
+        }
+        showToast(kind === 'account' ? '已复制账号' : '已复制密码', 1600);
+        return;
+      }
       if (t.closest('[data-copy]')) {
         showToast('已复制订单摘要，可直接发给客户', 1700);
         return;

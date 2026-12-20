@@ -114,7 +114,9 @@
         note: '今晚 10 点前清完体力，主线做到第二章开头。',
         hostingDays: 30,
         hostingStartAt: startOfDayIso(now),
-        hostingEndAt: addDaysIso(startOfDayIso(now), 30)
+        hostingEndAt: addDaysIso(startOfDayIso(now), 30),
+        account: 'wanfeng_01',
+        password: 'wf2026'
       },
       {
         id: 'xl',
@@ -131,7 +133,9 @@
         rushFee: 0,
         discount: 0,
         total: 9000,
-        note: ''
+        note: '',
+        account: 'xiaolu_88',
+        password: 'xl2026'
       },
       {
         id: 'kiko',

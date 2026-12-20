@@ -623,6 +623,56 @@ test('android mini: hosting orders set days and start/end dates, show hosting pr
   await expect(reminders).not.toContainText('普通安卓');
 });
 
+test('android mini: order detail shows customer account and password (masked by default) and new orders can save them', async ({ page }) => {
+  // 种子订单「晚风」带客户账号密码
+  await page.goto(base + 'order-detail.html?id=wf');
+  await expect(page.locator('.od-customer')).toHaveText('晚风');
+  const cred = page.locator('[data-testid="order-credentials"]');
+  await expect(cred).toBeVisible();
+  await expect(cred).toContainText('客户账号信息');
+  await expect(cred.locator('[data-testid="order-account-value"]')).toHaveText('wanfeng_01');
+  const pw = cred.locator('[data-testid="order-password-value"]');
+  await expect(pw).toHaveText('••••••');
+  await expect(cred).not.toContainText('wf2026');
+
+  // 显示 / 隐藏密码
+  await cred.locator('[data-toggle-password]').click();
+  await expect(pw).toHaveText('wf2026');
+  await expect(cred.locator('[data-toggle-password]')).toHaveText('隐藏密码');
+  await cred.locator('[data-toggle-password]').click();
+  await expect(pw).toHaveText('••••••');
+  await expect(cred).not.toContainText('wf2026');
+
+  // 复制账号 / 密码
+  await cred.locator('[data-copy-cred="account"]').click();
+  await expect(page.locator('.toast')).toHaveText('已复制账号');
+  await cred.locator('[data-copy-cred="password"]').click();
+  await expect(page.locator('.toast')).toHaveText('已复制密码');
+
+  // 新建订单时填写客户账号密码
+  await page.goto(base + 'order-new.html');
+  await expect(page.locator('#account')).toBeVisible();
+  await expect(page.locator('#password')).toBeVisible();
+  await page.locator('#customer').fill('账号安卓');
+  await page.locator('#account').fill('acc_android');
+  await page.locator('#password').fill('pwd_android');
+  await page.locator('#save-btn').click();
+  await page.waitForURL(/orders\.html$/);
+  await page.locator('.order-card', { hasText: '账号安卓' }).locator('.oc-link').click();
+  await expect(page.locator('.od-customer')).toHaveText('账号安卓');
+  const cred2 = page.locator('[data-testid="order-credentials"]');
+  await expect(cred2.locator('[data-testid="order-account-value"]')).toHaveText('acc_android');
+  await expect(cred2).not.toContainText('pwd_android');
+  await cred2.locator('[data-toggle-password]').click();
+  await expect(cred2.locator('[data-testid="order-password-value"]')).toHaveText('pwd_android');
+
+  // 刷新后保留，密码默认重新隐藏
+  await page.reload();
+  const credAfter = page.locator('[data-testid="order-credentials"]');
+  await expect(credAfter.locator('[data-testid="order-account-value"]')).toHaveText('acc_android');
+  await expect(credAfter).not.toContainText('pwd_android');
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');
