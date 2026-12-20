@@ -6,8 +6,10 @@ import {
   SYNC_CONFIG_KEY,
   SYNC_FORMAT,
   buildSyncFile,
+  buildManualSyncCode,
   decideSyncAction,
   defaultSyncConfig,
+  importManualSyncCode,
   parseSyncFile,
   readLocalSnapshot,
   readSyncConfig,
@@ -331,5 +333,94 @@ describe('native Android WebDAV sync: MKCOL folder creation', () => {
     const mkcols = calls.filter((c) => c.method === 'MKCOL');
     expect(puts.length).toBeGreaterThanOrEqual(1);
     expect(mkcols.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('multiple sync providers: config, validation, manual sync code and proxy dispatch', () => {
+  afterEach(() => {
+    delete (window as unknown as { AndroidBridge?: unknown }).AndroidBridge;
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults provider to webdav and persists gist / token / provider fields', () => {
+    resetStore();
+    expect(readSyncConfig()).toMatchObject({ provider: 'webdav', token: '', gistId: '' });
+    saveSyncConfig({ ...enabledConfig(), provider: 'gist', token: 'ghp_token', gistId: 'gist-abc' });
+    expect(readSyncConfig()).toMatchObject({ provider: 'gist', token: 'ghp_token', gistId: 'gist-abc' });
+    saveSyncConfig({ ...enabledConfig(), provider: 'http', url: 'https://sync.example.com/api', token: 'http-token' });
+    expect(readSyncConfig()).toMatchObject({ provider: 'http', url: 'https://sync.example.com/api', token: 'http-token' });
+  });
+
+  it('validates each provider with its own required fields', () => {
+    const base = enabledConfig();
+    expect(validateSyncConfig({ ...base, provider: 'webdav' })).toBeNull();
+    expect(validateSyncConfig({ ...base, provider: 'http', url: 'ftp://bad' })).toContain('HTTP 同步接口地址');
+    expect(validateSyncConfig({ ...base, provider: 'http', url: 'https://sync.example.com/api', username: '', password: '' })).toBeNull();
+    expect(validateSyncConfig({ ...base, provider: 'gist', token: '' })).toContain('GitHub Token');
+    expect(validateSyncConfig({ ...base, provider: 'gist', token: 'ghp_x' })).toBeNull();
+    expect(validateSyncConfig({ ...base, provider: 'manual' })).toContain('同步码');
+  });
+
+  it('manual sync code exports local data and imports it into a fresh device', () => {
+    resetStore();
+    const added = useAppStore.getState().addMessage({ platformId: useAppStore.getState().platforms[0].id, title: '手动同步消息', content: '来自设备 A' });
+    expect(added.ok).toBe(true);
+    const gen = buildManualSyncCode();
+    expect(gen.ok).toBe(true);
+    if (!gen.ok) return;
+    expect(gen.code).toContain('game-boosting-personal-backend-sync');
+    expect(gen.code).toContain('手动同步消息');
+
+    resetStore();
+    expect(useAppStore.getState().messages).toHaveLength(0);
+    const imported = importManualSyncCode(gen.code);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) expect(imported.message).toContain('已导入同步码数据');
+    expect(useAppStore.getState().messages.map((m) => m.title)).toEqual(['手动同步消息']);
+    expect(useAppStore.getState().meta.pristine).toBe(false);
+    expect(importManualSyncCode('not-json').ok).toBe(false);
+  });
+
+  it('browser proxy passes provider / token / gistId and saves a newly created gist id', async () => {
+    resetStore();
+    saveSyncConfig({ ...enabledConfig(), provider: 'gist', token: 'ghp_token', gistId: '' });
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body || '{}')));
+        if (String(url) === '/api/sync/pull') return new Response(JSON.stringify({ ok: true, exists: false }), { status: 200 });
+        return new Response(JSON.stringify({ ok: true, gistId: 'gist-created' }), { status: 200 });
+      }),
+    );
+    const res = await syncNow();
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.action).toBe('upload');
+    expect(bodies[0]).toMatchObject({ provider: 'gist', token: 'ghp_token', gistId: '' });
+    expect(bodies[1]).toMatchObject({ provider: 'gist', token: 'ghp_token' });
+    expect(readSyncConfig().gistId).toBe('gist-created');
+    // 第二次同步使用已保存的 Gist ID
+    const res2 = await syncNow();
+    expect(res2.ok).toBe(true);
+    expect(bodies[bodies.length - 1]).toMatchObject({ provider: 'gist', gistId: 'gist-created' });
+  });
+
+  it('native Android Gist sync uses POST to create a gist via the bridge and saves its id', async () => {
+    resetStore();
+    saveSyncConfig({ ...enabledConfig(), provider: 'gist', token: 'ghp_native', gistId: '' });
+    const calls: Array<{ method: string; url: string; headers: string }> = [];
+    (window as unknown as { AndroidBridge: { davRequest: (m: string, u: string, h: string, b: string) => string } }).AndroidBridge = {
+      davRequest: (method, url, headersJson) => {
+        calls.push({ method, url, headers: headersJson });
+        if (method === 'POST' && url === 'https://api.github.com/gists') {
+          return JSON.stringify({ status: 201, body: JSON.stringify({ id: 'gist-native' }) });
+        }
+        return JSON.stringify({ status: 404, body: '' });
+      },
+    };
+    const res = await syncNow();
+    expect(res.ok).toBe(true);
+    expect(calls.some((c) => c.method === 'POST' && c.url === 'https://api.github.com/gists' && c.headers.includes('Bearer ghp_native'))).toBe(true);
+    expect(readSyncConfig().gistId).toBe('gist-native');
   });
 });

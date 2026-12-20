@@ -270,6 +270,20 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(build).toContain('<script src="android-sync.js"></script>');
   });
 
+  it('supports multiple sync methods on Android (WebDAV, GitHub Gist, custom HTTP, manual sync code)', () => {
+    const syncJs = fs.readFileSync(path.join(WWW, 'android-sync.js'), 'utf8');
+    for (const token of ['httpPull', 'httpPush', 'gistPull', 'gistPush', 'buildManualCode', 'importManualCode', 'api.github.com', 'Bearer ']) {
+      expect(syncJs, token).toContain(token);
+    }
+    const settings = fs.readFileSync(path.join(WWW, 'settings.html'), 'utf8');
+    for (const id of ['sync-provider', 'sync-http-url', 'sync-http-token', 'sync-gist-token', 'sync-gist-id', 'sync-manual-box', 'sync-code-input', 'sync-code-generate', 'sync-code-import']) {
+      expect(settings, id).toContain(id);
+    }
+    for (const label of ['GitHub Gist', '自定义 HTTP 接口', '手动同步码']) {
+      expect(settings, label).toContain(label);
+    }
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

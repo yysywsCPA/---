@@ -78,6 +78,33 @@ const mockDavFiles = new Map();
 // 模拟坚果云 WebDAV 的目录规则：MKCOL 必须以 / 结尾且父目录存在，PUT/GET 需父目录存在，父目录缺失返回 409
 const jgyFolders = new Set(['']);
 const jgyFiles = new Map();
+let httpSyncBody = '';
+
+/** 自定义 HTTP 同步接口夹具：GET/PUT 同一地址，需 Bearer http-token */
+async function handleHttpSyncFixture(req, res) {
+  if ((req.headers.authorization || '') !== 'Bearer http-token') {
+    res.writeHead(401, { 'Content-Type': 'text/plain' }).end('Unauthorized');
+    return;
+  }
+  if (req.method === 'GET') {
+    if (!httpSyncBody) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not Found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(httpSyncBody);
+    return;
+  }
+  if (req.method === 'PUT') {
+    try {
+      httpSyncBody = await readRawBody(req);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}');
+    } catch (e) {
+      res.writeHead(e.statusCode || 400).end(String(e.message || e));
+    }
+    return;
+  }
+  res.writeHead(405).end('Method Not Allowed');
+}
 
 async function handleJgyDav(req, res, url) {
   const rel = decodeURIComponent(url.pathname.replace(/^\/__jgy\/?/, ''));
@@ -238,6 +265,10 @@ export function startServer({ port = Number(process.env.PORT) || 5178 } = {}) {
       }
       if (process.env.ENABLE_TEST_FIXTURES === '1' && url.pathname.startsWith('/__jgy/')) {
         await handleJgyDav(req, res, url);
+        return;
+      }
+      if (process.env.ENABLE_TEST_FIXTURES === '1' && url.pathname === '/__http/sync') {
+        await handleHttpSyncFixture(req, res);
         return;
       }
       let pathname = decodeURIComponent(url.pathname);

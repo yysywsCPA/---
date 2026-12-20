@@ -138,3 +138,113 @@ describe('WebDAV proxy sync (Jianguoyun folder creation)', () => {
     expect(res.error).toContain('应用密码');
   });
 });
+
+describe('multiple sync providers on the local sync service (HTTP / GitHub Gist)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('HTTP provider: pull 404 means no remote, PUT sends Bearer token + JSON, then pull reads it back', async () => {
+    const endpoint = 'https://sync.example.com/api/sync';
+    let stored = '';
+    const calls: Array<{ method: string; auth?: string; body?: string }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method || 'GET').toUpperCase();
+        const headers = (init?.headers || {}) as Record<string, string>;
+        calls.push({ method, auth: headers.Authorization, body: init?.body === undefined ? undefined : String(init.body) });
+        if (url !== endpoint) return new Response('nope', { status: 404 });
+        if (headers.Authorization !== 'Bearer http-token') return new Response('Unauthorized', { status: 401 });
+        if (method === 'GET') {
+          if (!stored) return new Response('Not Found', { status: 404 });
+          return new Response(stored, { status: 200 });
+        }
+        if (method === 'PUT') {
+          stored = String(init?.body ?? '');
+          return new Response('{"ok":true}', { status: 200 });
+        }
+        return new Response('Method Not Allowed', { status: 405 });
+      }),
+    );
+
+    const cfg = { provider: 'http', url: endpoint, token: 'http-token' };
+    const empty = (await pullRemoteSync(cfg)) as { ok: boolean; exists?: boolean };
+    expect(empty).toEqual({ ok: true, exists: false });
+
+    const pushed = (await pushRemoteSync({ ...cfg, file: makeSyncFile() })) as { ok: boolean };
+    expect(pushed.ok).toBe(true);
+    expect(calls.some((c) => c.method === 'PUT' && c.auth === 'Bearer http-token' && String(c.body).includes('game-boosting-personal-backend-sync'))).toBe(true);
+    const pulled = (await pullRemoteSync(cfg)) as { ok: boolean; exists?: boolean; file?: { deviceName: string } };
+    expect(pulled.ok).toBe(true);
+    expect(pulled.exists).toBe(true);
+    expect(pulled.file?.deviceName).toBe('电脑端');
+
+    const noToken = (await pushRemoteSync({ provider: 'http', url: endpoint, token: 'wrong', file: makeSyncFile() })) as { ok: boolean; error?: string };
+    expect(noToken.ok).toBe(false);
+    expect(noToken.error).toContain('鉴权失败');
+  });
+
+  it('GitHub Gist provider: creates a private gist when Gist ID is empty, updates it afterwards and pulls content back', async () => {
+    const gists = new Map<string, string>();
+    const calls: Array<{ method: string; url: string; body?: string }> = [];
+    let seq = 0;
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      const headers = (init?.headers || {}) as Record<string, string>;
+      calls.push({ method, url, body: init?.body === undefined ? undefined : String(init.body) });
+      if (headers.Authorization !== 'Bearer gist-token') return new Response('Unauthorized', { status: 401 });
+      const m = url.match(/^https:\/\/api\.github\.com\/gists(?:\/([^/]+))?$/);
+      if (!m) return new Response('Not Found', { status: 404 });
+      const id = m[1];
+      if (!id) {
+        if (method === 'POST') {
+          const body = JSON.parse(String(init?.body ?? '{}'));
+          expect(body.public).toBe(false);
+          const newId = `gist-${++seq}`;
+          gists.set(newId, body.files['game-boosting-sync.json'].content);
+          return new Response(JSON.stringify({ id: newId }), { status: 201 });
+        }
+        return new Response('Method Not Allowed', { status: 405 });
+      }
+      if (!gists.has(id)) return new Response('Not Found', { status: 404 });
+      if (method === 'GET') {
+        return new Response(
+          JSON.stringify({ id, files: { 'game-boosting-sync.json': { content: gists.get(id), truncated: false } } }),
+          { status: 200 },
+        );
+      }
+      if (method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        gists.set(id, body.files['game-boosting-sync.json'].content);
+        return new Response(JSON.stringify({ id }), { status: 200 });
+      }
+      return new Response('Method Not Allowed', { status: 405 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const cfg = { provider: 'gist', token: 'gist-token', gistId: '' };
+    expect(await pullRemoteSync(cfg)).toEqual({ ok: true, exists: false });
+    const created = (await pushRemoteSync({ ...cfg, file: makeSyncFile() })) as { ok: boolean; gistId?: string };
+    expect(created.ok).toBe(true);
+    expect(created.gistId).toBe('gist-1');
+    expect(calls[0]).toMatchObject({ method: 'POST', url: 'https://api.github.com/gists' });
+
+    const pulled = (await pullRemoteSync({ ...cfg, gistId: 'gist-1' })) as { ok: boolean; exists?: boolean; file?: { savedAt: string } };
+    expect(pulled.ok).toBe(true);
+    expect(pulled.exists).toBe(true);
+    expect(pulled.file?.savedAt).toBe('2026-12-20T04:00:00.000Z');
+
+    const updated = (await pushRemoteSync({ ...cfg, gistId: 'gist-1', file: { ...makeSyncFile(), savedAt: '2026-12-20T05:00:00.000Z' } })) as { ok: boolean; gistId?: string };
+    expect(updated.ok).toBe(true);
+    expect(calls.some((c) => c.method === 'PATCH' && c.url === 'https://api.github.com/gists/gist-1')).toBe(true);
+    const pulled2 = (await pullRemoteSync({ ...cfg, gistId: 'gist-1' })) as { ok: boolean; file?: { savedAt: string } };
+    expect(pulled2.file?.savedAt).toBe('2026-12-20T05:00:00.000Z');
+
+    const badToken = (await pullRemoteSync({ provider: 'gist', token: 'wrong', gistId: 'gist-1' })) as { ok: boolean; error?: string };
+    expect(badToken.ok).toBe(false);
+    expect(badToken.error).toContain('Token');
+  });
+});

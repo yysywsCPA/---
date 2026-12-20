@@ -19,11 +19,13 @@ let server: http.Server;
 let base = '';
 const jgyFolders = new Set<string>(['']);
 const jgyFiles = new Map<string, string>();
+let httpSyncBody = '';
 
 function resetJgyState() {
   jgyFolders.clear();
   jgyFolders.add('');
   jgyFiles.clear();
+  httpSyncBody = '';
 }
 
 function readBody(req: http.IncomingMessage): Promise<string> {
@@ -85,10 +87,36 @@ async function handleJgyDav(req: http.IncomingMessage, res: http.ServerResponse,
   res.writeHead(405).end('Method Not Allowed');
 }
 
+/** 自定义 HTTP 同步接口夹具：需 Authorization: Bearer http-token */
+async function handleHttpSync(req: http.IncomingMessage, res: http.ServerResponse) {
+  if ((req.headers.authorization || '') !== 'Bearer http-token') {
+    res.writeHead(401).end('Unauthorized');
+    return;
+  }
+  if (req.method === 'GET') {
+    if (!httpSyncBody) {
+      res.writeHead(404).end('Not Found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(httpSyncBody);
+    return;
+  }
+  if (req.method === 'PUT') {
+    httpSyncBody = await readBody(req);
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}');
+    return;
+  }
+  res.writeHead(405).end('Method Not Allowed');
+}
+
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
     if ((req.url || '').startsWith('/__jgy/')) {
       void handleJgyDav(req, res, (req.url || '/').split('?')[0]);
+      return;
+    }
+    if ((req.url || '').split('?')[0] === '/__http/sync') {
+      void handleHttpSync(req, res);
       return;
     }
     const url = decodeURIComponent((req.url || '/').split('?')[0]);
@@ -857,6 +885,83 @@ test('android mini: WebDAV cloud sync auto-creates remote folders and syncs data
   await open(page, 'settings.html');
   await page.locator('#sync-now-btn').click();
   await expect(page.locator('#sync-status-text')).toContainText('无需同步');
+});
+
+test('android mini: multiple sync methods work (manual sync code, custom HTTP endpoint, GitHub Gist fields)', async ({ page }) => {
+  resetJgyState();
+  await open(page, 'settings.html');
+  await expect(page.locator('#sync-provider option')).toHaveCount(4);
+
+  // 1) 手动同步码：生成 → 新设备粘贴导入恢复
+  await page.locator('#username-input').fill('离线用户');
+  await page.locator('#username-save').click();
+  await expect(page.locator('.toast')).toContainText('用户名已更新');
+  await page.locator('#sync-provider').selectOption('manual');
+  await expect(page.locator('#sync-manual-box')).toBeVisible();
+  await expect(page.locator('#sync-remote-actions')).toBeHidden();
+  await page.locator('#sync-code-generate').click();
+  const code = await page.locator('#sync-code-input').inputValue();
+  expect(code).toContain('daigan-mini-sync');
+  expect(code).toContain('离线用户');
+
+  await page.evaluate(() => localStorage.clear());
+  await open(page, 'settings.html');
+  await expect(page.locator('#username-input')).toHaveValue('阿澈');
+  await page.locator('#sync-provider').selectOption('manual');
+  await page.locator('#sync-code-input').fill('invalid-code');
+  await page.locator('#sync-code-import').click();
+  await expect(page.locator('.toast')).toContainText('同步码格式不正确');
+  await page.locator('#sync-code-input').fill(code);
+  await page.locator('#sync-code-import').click();
+  await expect(page.locator('.toast')).toContainText('已导入同步码数据');
+  await page.waitForTimeout(1000);
+  await open(page, 'settings.html');
+  await expect(page.locator('#username-input')).toHaveValue('离线用户');
+
+  // 2) 自定义 HTTP 接口：上传后新设备拉取
+  await page.locator('#sync-provider').selectOption('http');
+  await expect(page.locator('#sync-http-fields')).toBeVisible();
+  await expect(page.locator('#sync-webdav-fields')).toBeHidden();
+  await page.locator('#sync-http-url').fill(base + '__http/sync');
+  await page.locator('#sync-http-token').fill('http-token');
+  await page.locator('#sync-enabled').click();
+  await page.locator('#sync-save-config').click();
+  await expect(page.locator('.toast')).toContainText('同步配置已保存');
+  await page.locator('#sync-now-btn').click();
+  await expect(page.locator('#sync-status-text')).toContainText('已上传：本机数据较新');
+  const remote = await page.evaluate(async () => {
+    const res = await fetch('/__http/sync', { headers: { Authorization: 'Bearer http-token' } });
+    return res.ok ? await res.json() : null;
+  });
+  expect(remote.format).toBe('daigan-mini-sync');
+  expect(remote.data.username).toBe('离线用户');
+
+  await page.evaluate(() => localStorage.clear());
+  await open(page, 'settings.html');
+  await page.locator('#sync-provider').selectOption('http');
+  await page.locator('#sync-http-url').fill(base + '__http/sync');
+  await page.locator('#sync-http-token').fill('http-token');
+  await page.locator('#sync-enabled').click();
+  await page.locator('#sync-now-btn').click();
+  await expect(page.locator('.toast')).toContainText('已下载：云端数据较新');
+  await page.waitForTimeout(1000);
+  await open(page, 'settings.html');
+  await expect(page.locator('#username-input')).toHaveValue('离线用户');
+
+  // 3) GitHub Gist：Token 校验与字段持久化
+  await page.locator('#sync-provider').selectOption('gist');
+  await expect(page.locator('#sync-gist-fields')).toBeVisible();
+  await page.locator('#sync-gist-token').fill('');
+  await page.locator('#sync-save-config').click();
+  await expect(page.locator('.toast')).toContainText('GitHub Token');
+  await page.locator('#sync-gist-token').fill('ghp_android_token');
+  await page.locator('#sync-gist-id').fill('gist-android-1');
+  await page.locator('#sync-save-config').click();
+  await expect(page.locator('.toast')).toContainText('同步配置已保存');
+  await page.reload();
+  await expect(page.locator('#sync-provider')).toHaveValue('gist');
+  await expect(page.locator('#sync-gist-token')).toHaveValue('ghp_android_token');
+  await expect(page.locator('#sync-gist-id')).toHaveValue('gist-android-1');
 });
 
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {

@@ -53,13 +53,20 @@
   }
 
   function validateConfig(cfg) {
+    var provider = cfg.provider || 'webdav';
+    if (provider === 'manual') return null;
+    if (provider === 'gist') {
+      if (!String(cfg.token || '').trim()) return '请填写 GitHub Token（在 GitHub Settings → Developer settings 生成，需勾选 gist 权限）';
+      return null;
+    }
     var url = String(cfg.url || '').trim();
     try {
       var u = new URL(url);
       if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('protocol');
     } catch (e) {
-      return 'WebDAV 地址无效，需以 http:// 或 https:// 开头';
+      return provider === 'http' ? 'HTTP 同步接口地址无效，需以 http:// 或 https:// 开头' : 'WebDAV 地址无效，需以 http:// 或 https:// 开头';
     }
+    if (provider === 'http') return null;
     if (!String(cfg.username || '').trim()) return '请填写 WebDAV 账号（坚果云登录邮箱）';
     if (!String(cfg.password || '')) return '请填写应用密码（坚果云「安全 → 第三方应用管理」生成的应用密码）';
     var path = normalizeRemotePath(cfg.remotePath);
@@ -187,12 +194,138 @@
     });
   }
 
+  /* ==================== 自定义 HTTP 同步接口 ==================== */
+  function httpPull(cfg) {
+    var headers = { Accept: 'application/json, */*' };
+    var token = String(cfg.token || '').trim();
+    if (token) headers.Authorization = 'Bearer ' + token;
+    return httpRequest('GET', String(cfg.url || '').trim(), headers, '').then(function (res) {
+      if (!res.ok) return res;
+      if (res.status === 404) return { ok: true, exists: false };
+      if (res.status < 200 || res.status >= 300) {
+        if (res.status === 401 || res.status === 403) return { ok: false, error: 'HTTP 同步接口鉴权失败（HTTP ' + res.status + '），请检查接口 Token 是否正确' };
+        if (res.status === 405) return { ok: false, error: 'HTTP 同步接口不允许该操作（HTTP 405），需要支持 GET（拉取）与 PUT（上传）' };
+        return { ok: false, error: '读取云端同步数据失败（HTTP ' + res.status + '）' };
+      }
+      if (!String(res.text || '').trim()) return { ok: true, exists: false };
+      try {
+        return { ok: true, exists: true, file: JSON.parse(res.text) };
+      } catch (e) {
+        return { ok: false, error: '云端同步数据损坏（不是有效的 JSON），已停止同步，当前数据未改变' };
+      }
+    });
+  }
+
+  function httpPush(cfg, file) {
+    var text = JSON.stringify(file);
+    var headers = { 'Content-Type': 'application/json; charset=utf-8' };
+    var token = String(cfg.token || '').trim();
+    if (token) headers.Authorization = 'Bearer ' + token;
+    return httpRequest('PUT', String(cfg.url || '').trim(), headers, text).then(function (res) {
+      if (!res.ok) return res;
+      if (res.status < 200 || res.status >= 300) {
+        if (res.status === 401 || res.status === 403) return { ok: false, error: 'HTTP 同步接口鉴权失败（HTTP ' + res.status + '），请检查接口 Token 是否正确' };
+        if (res.status === 405) return { ok: false, error: 'HTTP 同步接口不允许该操作（HTTP 405），需要支持 GET 与 PUT' };
+        return { ok: false, error: '上传云端同步数据失败（HTTP ' + res.status + '）' };
+      }
+      return { ok: true };
+    });
+  }
+
+  /* ==================== GitHub Gist ==================== */
+  var GITHUB_API = 'https://api.github.com';
+  var GIST_FILENAME = 'game-boosting-sync.json';
+
+  function githubHeaders(token, extra) {
+    var headers = {
+      Authorization: 'Bearer ' + String(token || '').trim(),
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'daigan-sync'
+    };
+    if (extra) Object.keys(extra).forEach(function (k) { headers[k] = extra[k]; });
+    return headers;
+  }
+
+  function friendlyGistError(status, action) {
+    if (status === 401) return 'GitHub Token 无效或已过期（HTTP 401）';
+    if (status === 403) return 'GitHub 拒绝访问（HTTP 403）：请确认 Token 具有 gist 权限，或稍后重试';
+    if (status === 404) return 'GitHub Gist 不存在（HTTP 404），请清空 Gist ID 后重新同步以创建新的 Gist';
+    if (status === 422) return 'GitHub Gist 数据无效（HTTP 422）';
+    return action + '失败（HTTP ' + status + '）';
+  }
+
+  function gistPull(cfg) {
+    var gistId = String(cfg.gistId || '').trim();
+    if (!gistId) return Promise.resolve({ ok: true, exists: false });
+    return httpRequest('GET', GITHUB_API + '/gists/' + encodeURIComponent(gistId), githubHeaders(cfg.token), '').then(function (res) {
+      if (!res.ok) return res;
+      if (res.status === 404) return { ok: true, exists: false };
+      if (res.status < 200 || res.status >= 300) return { ok: false, error: friendlyGistError(res.status, '读取 GitHub Gist') };
+      var json;
+      try {
+        json = JSON.parse(res.text);
+      } catch (e) {
+        return { ok: false, error: 'GitHub Gist 返回内容损坏，已停止同步' };
+      }
+      var file = json && json.files ? json.files[GIST_FILENAME] : null;
+      if (!file) return { ok: true, exists: false };
+      var readContent = function (content) {
+        if (!String(content || '').trim()) return { ok: true, exists: false };
+        try {
+          return { ok: true, exists: true, file: JSON.parse(content) };
+        } catch (e) {
+          return { ok: false, error: '云端同步文件损坏（不是有效的 JSON），已停止同步，当前数据未改变' };
+        }
+      };
+      if (file.truncated && file.raw_url) {
+        return httpRequest('GET', String(file.raw_url), githubHeaders(cfg.token, { Accept: '*/*' }), '').then(function (raw) {
+          if (!raw.ok) return raw;
+          if (raw.status < 200 || raw.status >= 300) return { ok: false, error: friendlyGistError(raw.status, '读取 GitHub Gist 原始文件') };
+          return readContent(raw.text);
+        });
+      }
+      return readContent(String(file.content || ''));
+    });
+  }
+
+  function gistPush(cfg, file) {
+    var gistId = String(cfg.gistId || '').trim();
+    var text = JSON.stringify(file);
+    var payload = { files: {} };
+    payload.files[GIST_FILENAME] = { content: text };
+    if (gistId) {
+      return httpRequest('PATCH', GITHUB_API + '/gists/' + encodeURIComponent(gistId), githubHeaders(cfg.token, { 'Content-Type': 'application/json; charset=utf-8' }), JSON.stringify(payload)).then(function (res) {
+        if (!res.ok) return res;
+        if (res.status < 200 || res.status >= 300) return { ok: false, error: friendlyGistError(res.status, '更新 GitHub Gist') };
+        return { ok: true, gistId: gistId };
+      });
+    }
+    var createBody = { description: '代肝台云端同步数据（私有）', public: false, files: payload.files };
+    return httpRequest('POST', GITHUB_API + '/gists', githubHeaders(cfg.token, { 'Content-Type': 'application/json; charset=utf-8' }), JSON.stringify(createBody)).then(function (res) {
+      if (!res.ok) return res;
+      if (res.status < 200 || res.status >= 300) return { ok: false, error: friendlyGistError(res.status, '创建 GitHub Gist') };
+      try {
+        var json = JSON.parse(res.text);
+        return { ok: true, gistId: json && typeof json.id === 'string' ? json.id : '' };
+      } catch (e) {
+        return { ok: true };
+      }
+    });
+  }
+
   /* ==================== 同步核心 ==================== */
   function providerPull(cfg) {
+    var provider = cfg.provider || 'webdav';
+    if (provider === 'http') return httpPull(cfg);
+    if (provider === 'gist') return gistPull(cfg);
     return webdavPull(cfg);
   }
 
   function providerPush(cfg, file) {
+    var provider = cfg.provider || 'webdav';
+    if (provider === 'http') return httpPush(cfg, file);
+    if (provider === 'gist') return gistPush(cfg, file);
     return webdavPush(cfg, file);
   }
 
@@ -255,6 +388,9 @@
 
   function doSyncNow() {
     var cfg = readConfig();
+    if ((cfg.provider || 'webdav') === 'manual') {
+      return Promise.resolve({ ok: false, error: '当前为手动同步码方式：请使用同步码区域的「生成本机同步码」与「导入同步码」' });
+    }
     if (!cfg.enabled) return Promise.resolve({ ok: false, error: '请先启用云端同步并保存配置' });
     var err = validateConfig(cfg);
     if (err) return Promise.resolve({ ok: false, error: err });
@@ -277,6 +413,11 @@
         var file = { format: SYNC_FORMAT, schemaVersion: SYNC_SCHEMA_VERSION, savedAt: savedAt, deviceName: '安卓端', data: local.data };
         return providerPush(cfg, file).then(function (pushed) {
           if (!pushed.ok) return pushed;
+          if (pushed.gistId && pushed.gistId !== cfg.gistId) {
+            var latestGist = readConfig();
+            latestGist.gistId = pushed.gistId;
+            saveConfig(latestGist);
+          }
           return { ok: true, action: 'upload', savedAt: savedAt, message: '已上传：本机数据较新，已同步到云端' };
         });
       }
@@ -339,48 +480,115 @@
     }
   }
 
+  function buildManualCode() {
+    var local = localSnapshot();
+    var savedAt = local.savedAt || new Date().toISOString();
+    var file = { format: SYNC_FORMAT, schemaVersion: SYNC_SCHEMA_VERSION, savedAt: savedAt, deviceName: '安卓端', data: local.data };
+    return { ok: true, code: JSON.stringify(file) };
+  }
+
+  function importManualCode(text) {
+    var raw;
+    try {
+      raw = JSON.parse(String(text || '').trim());
+    } catch (e) {
+      return { ok: false, error: '同步码格式不正确（需要完整的同步码文本）' };
+    }
+    var parsed = parseRemoteFile(raw);
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+    var cfg = readConfig();
+    applyDownload(parsed.file, cfg);
+    var latest = readConfig();
+    latest.lastSyncAt = new Date().toISOString();
+    latest.lastSyncAction = 'download';
+    latest.lastSyncMessage = '已导入同步码数据（来自' + (raw.deviceName || '另一台设备') + '）';
+    saveConfig(latest);
+    return { ok: true, message: latest.lastSyncMessage };
+  }
+
   function settingsInit() {
     if ((location.pathname.split('/').pop() || '') !== 'settings.html') return;
     var section = document.getElementById('sync-section');
     if (!section) return;
     var fields = {
+      provider: document.getElementById('sync-provider'),
       url: document.getElementById('sync-url'),
       username: document.getElementById('sync-username'),
       password: document.getElementById('sync-password'),
       path: document.getElementById('sync-path'),
+      httpUrl: document.getElementById('sync-http-url'),
+      httpToken: document.getElementById('sync-http-token'),
+      gistToken: document.getElementById('sync-gist-token'),
+      gistId: document.getElementById('sync-gist-id'),
       enabled: document.getElementById('sync-enabled'),
       status: document.getElementById('sync-status-text'),
-      provider: document.getElementById('sync-provider')
+      webdavFields: document.getElementById('sync-webdav-fields'),
+      httpFields: document.getElementById('sync-http-fields'),
+      gistFields: document.getElementById('sync-gist-fields'),
+      manualBox: document.getElementById('sync-manual-box'),
+      remoteActions: document.getElementById('sync-remote-actions'),
+      toggleWrap: document.getElementById('sync-toggle-wrap'),
+      code: document.getElementById('sync-code-input')
     };
     var toast = function (text) {
       if (window.DaiganAndroid && window.DaiganAndroid.showToast) window.DaiganAndroid.showToast(text, 1800);
     };
 
+    function currentProvider() {
+      return fields.provider ? fields.provider.value || 'webdav' : 'webdav';
+    }
+
+    function updateProviderFields() {
+      var provider = currentProvider();
+      if (fields.webdavFields) fields.webdavFields.hidden = provider !== 'webdav';
+      if (fields.httpFields) fields.httpFields.hidden = provider !== 'http';
+      if (fields.gistFields) fields.gistFields.hidden = provider !== 'gist';
+      if (fields.manualBox) fields.manualBox.hidden = provider !== 'manual';
+      if (fields.remoteActions) fields.remoteActions.hidden = provider === 'manual';
+      if (fields.toggleWrap) fields.toggleWrap.hidden = provider === 'manual';
+    }
+
     function fill() {
       var cfg = readConfig();
-      if (fields.provider && cfg.provider) fields.provider.value = cfg.provider;
+      var provider = cfg.provider || 'webdav';
+      if (fields.provider) fields.provider.value = provider;
       if (fields.url) fields.url.value = cfg.url;
       if (fields.username) fields.username.value = cfg.username;
       if (fields.password) fields.password.value = cfg.password;
       if (fields.path) fields.path.value = cfg.remotePath;
-      if (fields.enabled) fields.enabled.setAttribute('aria-checked', String(cfg.enabled));
+      if (fields.httpUrl) fields.httpUrl.value = cfg.url.indexOf('https://dav.jianguoyun.com') === 0 ? '' : cfg.url;
+      if (fields.gistId) fields.gistId.value = cfg.gistId || '';
+      if (fields.httpToken) fields.httpToken.value = cfg.token || '';
+      if (fields.gistToken) fields.gistToken.value = cfg.token || '';
+      if (fields.enabled) fields.enabled.setAttribute('aria-checked', String(!!cfg.enabled));
       if (fields.status) {
         if (cfg.lastSyncAt && cfg.lastSyncMessage) fields.status.textContent = formatSyncTime(cfg.lastSyncAt) + ' · ' + cfg.lastSyncMessage;
         else fields.status.textContent = cfg.enabled ? '尚未同步' : '未启用云端同步';
       }
+      updateProviderFields();
     }
 
     function collect() {
       var cfg = readConfig();
-      cfg.provider = fields.provider ? fields.provider.value : cfg.provider;
-      if (fields.url) cfg.url = fields.url.value.trim() || DEFAULT_URL;
-      if (fields.username) cfg.username = fields.username.value.trim();
-      if (fields.password) cfg.password = fields.password.value;
-      if (fields.path) cfg.remotePath = normalizeRemotePath(fields.path.value);
+      var provider = currentProvider();
+      cfg.provider = provider;
+      if (provider === 'webdav') {
+        if (fields.url) cfg.url = fields.url.value.trim() || DEFAULT_URL;
+        if (fields.username) cfg.username = fields.username.value.trim();
+        if (fields.password) cfg.password = fields.password.value;
+        if (fields.path) cfg.remotePath = normalizeRemotePath(fields.path.value);
+      } else if (provider === 'http') {
+        if (fields.httpUrl) cfg.url = fields.httpUrl.value.trim();
+        if (fields.httpToken) cfg.token = fields.httpToken.value.trim();
+      } else if (provider === 'gist') {
+        if (fields.gistToken) cfg.token = fields.gistToken.value.trim();
+        if (fields.gistId) cfg.gistId = fields.gistId.value.trim();
+      }
       if (fields.enabled) cfg.enabled = fields.enabled.getAttribute('aria-checked') === 'true';
       return cfg;
     }
 
+    if (fields.provider) fields.provider.addEventListener('change', updateProviderFields);
     if (fields.enabled) {
       fields.enabled.addEventListener('click', function () {
         var on = fields.enabled.getAttribute('aria-checked') !== 'true';
@@ -392,8 +600,7 @@
     if (saveBtn) {
       saveBtn.addEventListener('click', function () {
         var cfg = collect();
-        cfg.remotePath = normalizeRemotePath(cfg.remotePath);
-        if (cfg.enabled) {
+        if (currentProvider() !== 'manual' && cfg.enabled) {
           var err = validateConfig(cfg);
           if (err) { toast(err); if (fields.status) fields.status.textContent = err; return; }
         }
@@ -407,7 +614,6 @@
     if (nowBtn) {
       nowBtn.addEventListener('click', function () {
         var cfg = collect();
-        cfg.remotePath = normalizeRemotePath(cfg.remotePath);
         var err = validateConfig(cfg);
         if (err) { toast(err); if (fields.status) fields.status.textContent = err; return; }
         if (!cfg.enabled) {
@@ -433,6 +639,39 @@
         });
       });
     }
+
+    var genBtn = document.getElementById('sync-code-generate');
+    if (genBtn) {
+      genBtn.addEventListener('click', function () {
+        var built = buildManualCode();
+        if (fields.code) fields.code.value = built.code;
+        toast('已生成当前设备的同步码');
+      });
+    }
+    var copyBtn = document.getElementById('sync-code-copy');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        if (fields.code && !fields.code.value && currentProvider() === 'manual') fields.code.value = buildManualCode().code;
+        var text = fields.code ? fields.code.value.trim() : '';
+        if (!text) { toast('请先生成或粘贴同步码'); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try { navigator.clipboard.writeText(text); } catch (e) {}
+        }
+        toast('同步码已复制，可发送给另一台设备导入');
+      });
+    }
+    var importBtn = document.getElementById('sync-code-import');
+    if (importBtn) {
+      importBtn.addEventListener('click', function () {
+        var text = fields.code ? fields.code.value.trim() : '';
+        if (!text) { toast('请先粘贴另一台设备的同步码'); return; }
+        var res = importManualCode(text);
+        if (!res.ok) { toast(res.error); if (fields.status) fields.status.textContent = res.error; return; }
+        toast(res.message);
+        if (fields.status) fields.status.textContent = res.message;
+        setTimeout(function () { location.reload(); }, 700);
+      });
+    }
     fill();
   }
 
@@ -444,6 +683,8 @@
     normalizeRemotePath: normalizeRemotePath,
     ensureWebdavDirs: ensureWebdavDirs,
     syncNow: syncNow,
+    buildManualCode: buildManualCode,
+    importManualCode: importManualCode,
     httpRequest: httpRequest
   };
 
