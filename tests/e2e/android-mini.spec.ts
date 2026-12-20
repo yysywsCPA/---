@@ -964,6 +964,86 @@ test('android mini: multiple sync methods work (manual sync code, custom HTTP en
   await expect(page.locator('#sync-gist-id')).toHaveValue('gist-android-1');
 });
 
+test('cross sync: browser and Android exchange data through manual sync codes', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const PC = 'http://127.0.0.1:4180';
+  const pcCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+  const pc = await pcCtx.newPage();
+  try {
+    // 浏览器端（PC）新建一条订单并生成手动同步码
+    await pc.goto(PC + '/#/home');
+    await expect(pc.locator('.topbar-title')).toHaveText('首页');
+    await pc.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
+    await expect(pc.locator('#order-game')).not.toHaveValue('');
+    await pc.locator('#order-customer').fill('跨端客户');
+    await pc.locator('.order-form').getByRole('button', { name: '添加代肝项目' }).first().click();
+    const picker = pc.locator('.modal-card');
+    await expect(picker).toBeVisible();
+    await picker.locator('.picker-item', { hasText: '基建毕业蓝图' }).locator('input[type=checkbox]').check();
+    await picker.getByRole('button', { name: '添加所选项目' }).click();
+    await expect(picker).toBeHidden();
+    await pc.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
+    await expect(pc.locator('.topbar-title')).toHaveText('订单详情');
+    await pc.goto(PC + '/#/backup');
+    await expect(pc.getByTestId('sync-panel')).toBeVisible();
+    await pc.getByTestId('sync-provider').selectOption('manual');
+    await pc.getByTestId('sync-code-generate').click();
+    const pcCode = await pc.getByTestId('sync-code').inputValue();
+    expect(pcCode).toContain('game-boosting-personal-backend-sync');
+    expect(pcCode).toContain('跨端客户');
+
+    // 安卓端导入浏览器同步码：订单替换为 PC 的订单，价目表转换为安卓分组
+    await open(page, 'settings.html');
+    await page.evaluate(() => localStorage.clear());
+    await open(page, 'settings.html');
+    await page.locator('#sync-provider').selectOption('manual');
+    await page.locator('#sync-code-input').fill(pcCode);
+    await page.locator('#sync-code-import').click();
+    await expect(page.locator('.toast')).toContainText('已导入浏览器同步码数据');
+    await page.waitForTimeout(1000);
+    await open(page, 'orders.html');
+    await expect(page.locator('.order-card')).toHaveCount(1);
+    await expect(page.locator('.order-card')).toContainText('跨端客户');
+    await expect(page.locator('.order-card')).toContainText('基建毕业蓝图');
+    await open(page, 'price.html');
+    await expect(page.locator('.group')).toHaveCount(5);
+    await expect(page.locator('.group-title', { hasText: '托管' })).toBeVisible();
+    await expect(page.locator('.group-title', { hasText: '地图收集' })).toBeVisible();
+    await expect(page.locator('.group-title', { hasText: '常驻活动' })).toBeVisible();
+    // 转换后的地图大区可展开看到子项
+    await page.locator('.group', { hasText: '地图收集' }).locator('.price-item--parent').first().locator('.pi-toggle').click();
+    await expect(page.locator('.sub-item').first()).toBeVisible();
+
+    // 安卓端修改用户名后生成同步码，浏览器端导入
+    await open(page, 'settings.html');
+    await page.locator('#username-input').fill('安卓跨端');
+    await page.locator('#username-save').click();
+    await expect(page.locator('.toast')).toContainText('用户名已更新');
+    await page.locator('#sync-provider').selectOption('manual');
+    await page.locator('#sync-code-generate').click();
+    const androidCode = await page.locator('#sync-code-input').inputValue();
+    expect(androidCode).toContain('daigan-mini-sync');
+    expect(androidCode).toContain('跨端客户');
+
+    await pc.goto(PC + '/#/backup');
+    await pc.getByTestId('sync-provider').selectOption('manual');
+    await pc.getByTestId('sync-code').fill(androidCode);
+    await pc.getByTestId('sync-code-import').click();
+    await expect(pc.locator('.toast').filter({ hasText: '已导入安卓端同步码数据' }).last()).toBeVisible();
+    await pc.goto(PC + '/#/orders');
+    await expect(pc.locator('.order-row')).toHaveCount(1);
+    await expect(pc.locator('.order-row')).toContainText('跨端客户');
+    await expect(pc.locator('.order-row')).toContainText('待完成');
+    await pc.goto(PC + '/#/price');
+    await expect(pc.locator('.game-item')).toHaveCount(3);
+    await expect(pc.locator('.game-item', { hasText: '鸣潮' })).toBeVisible();
+    await expect(pc.locator('.group-card')).toHaveCount(5);
+    await expect(pc.locator('.group-card', { hasText: '地图收集' })).toBeVisible();
+  } finally {
+    await pcCtx.close();
+  }
+});
+
 test('android mini: settings can delete and reset orders, price groups and all data', async ({ page }) => {
   // 我的页齿轮进入设置页
   await open(page, 'me.html');

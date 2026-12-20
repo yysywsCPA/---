@@ -284,6 +284,20 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     }
   });
 
+  it('converts browser sync codes (game-boosting-personal-backend-sync) on both platforms', () => {
+    const syncJs = fs.readFileSync(path.join(WWW, 'android-sync.js'), 'utf8');
+    for (const token of ['PC_SYNC_FORMAT', 'game-boosting-personal-backend-sync', 'convertPcSyncToStoreData', '已导入浏览器同步码数据']) {
+      expect(syncJs, token).toContain(token);
+    }
+    const pcConvert = fs.readFileSync(path.resolve(process.cwd(), 'src', 'domain', 'syncConvert.ts'), 'utf8');
+    for (const token of ['ANDROID_SYNC_FORMAT', 'daigan-mini-sync', 'convertAndroidDataToAppData', 'androidGameKeyOf']) {
+      expect(pcConvert, token).toContain(token);
+    }
+    const pcSync = fs.readFileSync(path.resolve(process.cwd(), 'src', 'domain', 'sync.ts'), 'utf8');
+    expect(pcSync).toContain('convertAndroidDataToAppData');
+    expect(pcSync).toContain('已导入安卓端同步码数据');
+  });
+
   it('ships an Android settings page that can delete / reset orders and price-list data', () => {
     const settingsPath = path.join(WWW, 'settings.html');
     expect(fs.existsSync(settingsPath)).toBe(true);

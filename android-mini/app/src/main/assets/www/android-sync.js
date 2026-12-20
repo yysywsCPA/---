@@ -480,10 +480,190 @@
     }
   }
 
+  /* ==================== 浏览器端同步码格式转换（AppData ⇄ 安卓存储） ==================== */
+  var PC_SYNC_FORMAT = 'game-boosting-personal-backend-sync';
+  var ANDROID_GAME_DEFS = [
+    { key: 'endfield', name: '终末地' },
+    { key: 'wuthering', name: '鸣潮' },
+    { key: 'starrail', name: '崩铁' }
+  ];
+
+  function androidKeyFromPcName(name) {
+    var n = String(name || '');
+    if (n.indexOf('终末地') >= 0) return 'endfield';
+    if (n.indexOf('鸣潮') >= 0) return 'wuthering';
+    if (n.indexOf('崩铁') >= 0 || n.indexOf('星穹') >= 0) return 'starrail';
+    return null;
+  }
+
+  function yuanFromCents(cents) {
+    if (typeof cents !== 'number' || !isFinite(cents)) return '';
+    var v = Math.round(cents);
+    if (v <= 0) return '0';
+    return v % 100 === 0 ? String(v / 100) : (v / 100).toFixed(2);
+  }
+
+  function isValidIsoDate(value) {
+    return typeof value === 'string' && !!value && !isNaN(Date.parse(value));
+  }
+
+  /** 浏览器端 AppData → 安卓端存储数据（价目表 + 订单），保留本机用户名 / 主题 / 同步配置。 */
+  function convertPcSyncToStoreData(pcData, localStore) {
+    if (!pcData || typeof pcData !== 'object' || !Array.isArray(pcData.groups) || !Array.isArray(pcData.items)) {
+      return { ok: false, error: '浏览器端同步码数据格式不完整' };
+    }
+    var pcGames = Array.isArray(pcData.games) ? pcData.games.slice() : [];
+    var pcGroups = pcData.groups.slice().sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
+    var pcItems = pcData.items.slice();
+    var priceData = { endfield: [], wuthering: [], starrail: [] };
+    var matchedGame = false;
+
+    pcGames.forEach(function (game) {
+      var key = androidKeyFromPcName(game.name);
+      if (!key) return;
+      matchedGame = true;
+      var groupsOfGame = pcGroups.filter(function (g) { return g.gameId === game.id && g.enabled !== false; });
+      groupsOfGame.forEach(function (g, gi) {
+        var kind = /地图/.test(String(g.name || '')) ? 'map' : /任务/.test(String(g.name || '')) ? 'task' : '';
+        var groupItems = pcItems.filter(function (it) { return it.groupId === g.id && it.enabled !== false; });
+        var topItems = groupItems
+          .filter(function (it) { return !it.parentId; })
+          .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
+        var out = {
+          id: 'pc-' + key + '-' + (g.id || gi),
+          title: String(g.name || '分组 ' + (gi + 1)),
+          collapsed: false,
+          kind: kind,
+          items: [],
+          parents: []
+        };
+        if (kind) {
+          topItems.forEach(function (p) {
+            var children = groupItems
+              .filter(function (it) { return it.parentId === p.id; })
+              .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); })
+              .map(function (c) {
+                var freeChild = c.priceType === 'free' || c.price === null || c.price === undefined;
+                return {
+                  id: 'pc-' + key + '-' + (c.id || c.name),
+                  name: String(c.name || '子项'),
+                  price: freeChild ? '' : yuanFromCents(Number(c.price) || 0),
+                  unit: String(c.unit || (kind === 'map' ? '张' : '个'))
+                };
+              });
+            out.parents.push({
+              id: 'pc-' + key + '-' + (p.id || p.name),
+              name: String(p.name || '组合项'),
+              kindLabel: kind === 'map' ? '大地图' : '任务类型',
+              childLabel: kind === 'map' ? '小地图' : '具体任务',
+              childUnit: kind === 'map' ? '张' : '个',
+              collapsed: false,
+              children: children
+            });
+          });
+        } else {
+          topItems.forEach(function (it) {
+            var free = it.priceType === 'free';
+            var cents = it.price !== null && it.price !== undefined ? it.price : it.minPrice;
+            var metaParts = [it.description, it.note].filter(function (s) { return !!s && String(s).trim(); });
+            out.items.push({
+              id: 'pc-' + key + '-' + (it.id || it.name),
+              name: String(it.name || '项目'),
+              meta: metaParts.join(' · '),
+              price: free ? '' : yuanFromCents(Number(cents) || 0),
+              unit: String(it.unit || ''),
+              unitDefault: String(it.unit || ''),
+              free: free
+            });
+          });
+        }
+        priceData[key].push(out);
+      });
+    });
+
+    if (pcGames.length > 0 && !matchedGame) {
+      return { ok: false, error: '浏览器端同步码中没有可识别的游戏分类（终末地 / 鸣潮 / 崩铁）' };
+    }
+
+    var tones = ['lime', 'amber', 'blue', 'pink'];
+    var pcOrders = Array.isArray(pcData.orders) ? pcData.orders : [];
+    var orders = pcOrders.map(function (o, oi) {
+      var customer = String(o.customerName || o.customer || '客户');
+      var key = androidKeyFromPcName(o.gameName) || (function () {
+        for (var i = 0; i < ANDROID_GAME_DEFS.length; i++) {
+          if (ANDROID_GAME_DEFS[i].key === o.gameId) return ANDROID_GAME_DEFS[i].key;
+        }
+        return 'endfield';
+      })();
+      var gameDef = null;
+      ANDROID_GAME_DEFS.forEach(function (d) { if (d.key === key) gameDef = d; });
+      var done = o.status === 'done';
+      var orderedAt = isValidIsoDate(o.orderedAt) ? o.orderedAt : new Date().toISOString();
+      var completedAt = done ? (isValidIsoDate(o.completedAt) ? o.completedAt : orderedAt) : null;
+      var its = (Array.isArray(o.items) ? o.items : []).map(function (it) {
+        var qty = Number(it.quantity) > 0 ? Number(it.quantity) : 1;
+        var unitPrice = Math.max(0, Math.round(Number(it.actualUnitPrice) || 0));
+        var amount = isFinite(Number(it.subtotal)) ? Math.max(0, Math.round(Number(it.subtotal))) : unitPrice * qty;
+        return {
+          name: String(it.name || '项目'),
+          groupName: String(it.groupName || ''),
+          qty: qty,
+          unit: String(it.unit || ''),
+          unitPrice: unitPrice,
+          amount: amount
+        };
+      });
+      var hostingDays = typeof o.hostingDays === 'number' && isFinite(o.hostingDays) && o.hostingDays >= 1 ? Math.round(o.hostingDays) : null;
+      var startAt = isValidIsoDate(o.hostingStartAt) ? o.hostingStartAt : null;
+      var endAt = isValidIsoDate(o.hostingEndAt) ? o.hostingEndAt : null;
+      var hasHosting = !!hostingDays && !!startAt && !!endAt;
+      return {
+        id: 'pc-' + (o.id || oi),
+        customer: customer,
+        avatar: customer.charAt(0) || '客',
+        avatarTone: tones[oi % tones.length],
+        gameKey: key,
+        gameName: String(o.gameName || (gameDef ? gameDef.name : '')),
+        status: done ? 'done' : 'pending',
+        orderedAt: orderedAt,
+        completedAt: completedAt,
+        items: its,
+        itemsTotal: Math.max(0, Math.round(Number(o.itemsTotal) || 0)) || its.reduce(function (s, it) { return s + it.amount; }, 0),
+        rushFee: Math.max(0, Math.round(Number(o.rushFee) || 0)),
+        discount: Math.max(0, Math.round(Number(o.discount) || 0)),
+        total: Math.max(0, Math.round(Number(o.total) || 0)) || its.reduce(function (s, it) { return s + it.amount; }, 0),
+        note: String(o.note || ''),
+        hostingDays: hasHosting ? hostingDays : null,
+        hostingStartAt: hasHosting ? startAt : null,
+        hostingEndAt: hasHosting ? endAt : null,
+        account: String(o.account || ''),
+        password: String(o.password || '')
+      };
+    });
+
+    var totalGroups = 0;
+    ANDROID_GAME_DEFS.forEach(function (d) { totalGroups += priceData[d.key].length; });
+    var next = {};
+    Object.keys(localStore || {}).forEach(function (k) { next[k] = localStore[k]; });
+    next.orders = orders;
+    next.priceData = priceData;
+    next.dataCleared = { orders: orders.length === 0, price: totalGroups === 0 };
+    return { ok: true, store: next, summary: { orders: orders.length, groups: totalGroups } };
+  }
+
   function buildManualCode() {
     var local = localSnapshot();
     var savedAt = local.savedAt || new Date().toISOString();
-    var file = { format: SYNC_FORMAT, schemaVersion: SYNC_SCHEMA_VERSION, savedAt: savedAt, deviceName: '安卓端', data: local.data };
+    var store = D.loadStore();
+    var data = {};
+    Object.keys(local.data).forEach(function (k) { data[k] = local.data[k]; });
+    // 导出时补齐“生效中的”订单与价目表（即使本机从未修改过种子数据），便于浏览器端导入
+    if (!Array.isArray(data.orders)) data.orders = D.getOrders(store);
+    if (!data.priceData || typeof data.priceData !== 'object') {
+      var pd = D.getPriceData(store);
+      data.priceData = { endfield: pd.endfield || [], wuthering: pd.wuthering || [], starrail: pd.starrail || [] };
+    }
+    var file = { format: SYNC_FORMAT, schemaVersion: SYNC_SCHEMA_VERSION, savedAt: savedAt, deviceName: '安卓端', data: data };
     return { ok: true, code: JSON.stringify(file) };
   }
 
@@ -494,16 +674,34 @@
     } catch (e) {
       return { ok: false, error: '同步码格式不正确（需要完整的同步码文本）' };
     }
+    if (raw && raw.format === PC_SYNC_FORMAT) {
+      // 安卓端导入浏览器端生成的同步码：把 AppData 转换为安卓端业务数据
+      if (raw.schemaVersion !== 1) return { ok: false, error: '浏览器端同步码版本不兼容，已停止导入' };
+      if (!isValidIsoDate(raw.savedAt)) return { ok: false, error: '浏览器端同步码缺少有效的保存时间' };
+      var cfg = readConfig();
+      var converted = convertPcSyncToStoreData(raw.data, D.loadStore());
+      if (!converted.ok) return converted;
+      var next = converted.store;
+      next.sync = cfg;
+      next.dataUpdatedAt = raw.savedAt;
+      D.saveStore(next);
+      var latest = readConfig();
+      latest.lastSyncAt = new Date().toISOString();
+      latest.lastSyncAction = 'download';
+      latest.lastSyncMessage = '已导入浏览器同步码数据（来自' + (raw.deviceName || '浏览器端') + '）';
+      saveConfig(latest);
+      return { ok: true, message: latest.lastSyncMessage };
+    }
     var parsed = parseRemoteFile(raw);
     if (!parsed.ok) return { ok: false, error: parsed.error };
-    var cfg = readConfig();
-    applyDownload(parsed.file, cfg);
-    var latest = readConfig();
-    latest.lastSyncAt = new Date().toISOString();
-    latest.lastSyncAction = 'download';
-    latest.lastSyncMessage = '已导入同步码数据（来自' + (raw.deviceName || '另一台设备') + '）';
-    saveConfig(latest);
-    return { ok: true, message: latest.lastSyncMessage };
+    var localCfg = readConfig();
+    applyDownload(parsed.file, localCfg);
+    var latestAndroid = readConfig();
+    latestAndroid.lastSyncAt = new Date().toISOString();
+    latestAndroid.lastSyncAction = 'download';
+    latestAndroid.lastSyncMessage = '已导入同步码数据（来自' + (raw.deviceName || '另一台设备') + '）';
+    saveConfig(latestAndroid);
+    return { ok: true, message: latestAndroid.lastSyncMessage };
   }
 
   function settingsInit() {
@@ -685,6 +883,7 @@
     syncNow: syncNow,
     buildManualCode: buildManualCode,
     importManualCode: importManualCode,
+    convertPcSyncToStoreData: convertPcSyncToStoreData,
     httpRequest: httpRequest
   };
 

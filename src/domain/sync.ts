@@ -3,6 +3,7 @@ import { STORAGE_KEY, getStorage } from '@/data/storage';
 import { validateAppData } from './backup';
 import { useAppStore } from '@/store/appStore';
 import { nowIso } from '@/lib/date';
+import { ANDROID_SYNC_FORMAT, convertAndroidDataToAppData } from './syncConvert';
 
 export const SYNC_CONFIG_KEY = 'gongzuo-shenghuo-sync:v1';
 export const SYNC_FORMAT = 'game-boosting-personal-backend-sync';
@@ -615,6 +616,30 @@ export function importManualSyncCode(text: string): { ok: true; message: string 
     raw = JSON.parse(text);
   } catch {
     return { ok: false, error: '同步码格式不正确（需要完整的同步码文本）' };
+  }
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+  if (obj && obj.format === ANDROID_SYNC_FORMAT) {
+    // 浏览器端导入安卓端生成的同步码：把安卓数据结构转换为浏览器端业务数据
+    if (obj.schemaVersion !== 1) return { ok: false, error: '安卓端同步码版本不兼容，已停止导入' };
+    const savedAt = typeof obj.savedAt === 'string' ? obj.savedAt : '';
+    if (!savedAt || Number.isNaN(Date.parse(savedAt))) return { ok: false, error: '安卓端同步码缺少有效的保存时间' };
+    const state = useAppStore.getState();
+    const local = {
+      platforms: state.platforms,
+      messages: state.messages,
+      games: state.games,
+      groups: state.groups,
+      items: state.items,
+      orders: state.orders,
+      meta: state.meta,
+      settings: state.settings,
+    };
+    const converted = convertAndroidDataToAppData({ data: obj.data }, local);
+    if (!converted.ok) return converted;
+    const applied = useAppStore.getState().applySyncedData(converted.data, savedAt);
+    if (!applied.ok) return applied;
+    const deviceName = typeof obj.deviceName === 'string' && obj.deviceName ? obj.deviceName : '安卓端';
+    return { ok: true, message: `已导入安卓端同步码数据（来自${deviceName}）` };
   }
   const parsed = parseSyncFile(raw);
   if (!parsed.ok) return parsed;
