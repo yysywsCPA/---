@@ -533,7 +533,7 @@ export function HintFormModal({
       <form id="hint-form" className="stack" onSubmit={submit}>
         {target?.kind === 'item' ? (
           <>
-            <Field label="包含内容说明" htmlFor="hint-primary" hint="地图 / 任务项目显示在名称旁边，其他分组在编辑弹窗中查看">
+            <Field label="包含内容说明" htmlFor="hint-primary" hint="显示在项目 / 子项目名称下方，与分组标题下方的提示一致">
               <TextArea
                 id="hint-primary"
                 data-autofocus
@@ -546,7 +546,7 @@ export function HintFormModal({
                 }}
               />
             </Field>
-            <Field label="备注 / 提示" htmlFor="hint-secondary" hint="显示在包含内容说明之后（地图 / 任务项目同样显示在名称旁边）">
+            <Field label="备注 / 提示" htmlFor="hint-secondary" hint="显示在包含内容说明之后（同样位于项目名称下方）">
               <TextArea
                 id="hint-secondary"
                 rows={2}
@@ -578,7 +578,7 @@ export function HintFormModal({
             />
           </Field>
         )}
-        <div className="hint-box">提示文字会随本地数据一起保存与备份；地图 / 任务项目的提示会立即显示在名称旁边，留空即清除该提示。</div>
+        <div className="hint-box">提示文字会随本地数据一起保存与备份；项目 / 子项目的包含内容说明与备注会显示在名称下方，留空即清除该提示。</div>
         {error && (
           <div className="field-error" role="alert">
             {error}
