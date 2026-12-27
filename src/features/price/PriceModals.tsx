@@ -3,6 +3,7 @@ import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/type
 import { useAppStore } from '@/store/appStore';
 import { toast } from '@/store/uiStore';
 import { Badge, Button, Field, Modal, MoneyInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import type { Cents } from '@/data/types';
 import {
   getChildItems,
@@ -214,6 +215,7 @@ export function ItemFormModal({
   const [linkedItemIds, setLinkedItemIds] = useState<string[]>([]);
   const [linkedQuantities, setLinkedQuantities] = useState<Record<string, number>>({});
   const [linkedChildSelections, setLinkedChildSelections] = useState<Record<string, string[]>>({});
+  const [collapsedChildTargets, setCollapsedChildTargets] = useState<Record<string, boolean>>({});
   const [allowLinkedQuantity, setAllowLinkedQuantity] = useState(false);
   const [allowLinkedChildSelection, setAllowLinkedChildSelection] = useState(false);
   const [description, setDescription] = useState('');
@@ -235,6 +237,7 @@ export function ItemFormModal({
     setLinkedItemIds(item ? getLinkedItemIds(item) : []);
     setLinkedQuantities(item?.linkedItemQuantities ?? {});
     setLinkedChildSelections(item?.linkedItemChildIds ?? {});
+    setCollapsedChildTargets({});
     setAllowLinkedQuantity(item?.allowLinkedQuantity ?? false);
     setAllowLinkedChildSelection(item?.allowLinkedChildSelection ?? false);
     setDescription(item?.description ?? '');
@@ -324,6 +327,10 @@ export function ItemFormModal({
     setError(null);
   };
 
+  const toggleChildTargetCollapsed = (targetId: string) => {
+    setCollapsedChildTargets((prev) => ({ ...prev, [targetId]: !prev[targetId] }));
+  };
+
   const buildPayload = () => {
     const isBundle = !parent && bundle;
     const linkedItemQuantities: Record<string, number> = {};
@@ -407,6 +414,7 @@ export function ItemFormModal({
     setLinkedItemIds([]);
     setLinkedQuantities({});
     setLinkedChildSelections({});
+    setCollapsedChildTargets({});
     if (!parent) {
       setBundle(false);
       setMapId('');
@@ -497,11 +505,23 @@ export function ItemFormModal({
                   const qty = resolveLinkedQuantity(target, linkedQuantities);
                   const targetChildren = getChildItems(items, target.id).filter((c) => c.enabled);
                   const showChildPicker = checked && !!target.allowLinkedChildSelection && targetChildren.length > 0;
+                  const childTargetCollapsed = !!collapsedChildTargets[target.id];
                   const selectedChildIds = linkedChildSelections[target.id] ?? targetChildren.map((c) => c.id);
                   const selectedChildCount = targetChildren.filter((c) => selectedChildIds.includes(c.id)).length;
                   return (
                     <div key={target.id} className={`item-link-option ${checked ? 'checked' : ''}`}>
                       <div className="item-link-option-row">
+                        {showChildPicker && (
+                          <button
+                            type="button"
+                            className="item-link-children-toggle"
+                            aria-label={`${childTargetCollapsed ? '展开子项目' : '收起子项目'} ${target.name}`}
+                            aria-expanded={!childTargetCollapsed}
+                            onClick={() => toggleChildTargetCollapsed(target.id)}
+                          >
+                            <Icon name={childTargetCollapsed ? 'chevronRight' : 'down'} size={14} />
+                          </button>
+                        )}
                         <label className="item-link-option-main">
                           <input
                             type="checkbox"
@@ -538,7 +558,7 @@ export function ItemFormModal({
                           </label>
                         )}
                       </div>
-                      {showChildPicker && (
+                      {showChildPicker && !childTargetCollapsed && (
                         <div className="item-link-children" data-testid={`item-link-children-${target.id}`}>
                           <div className="item-link-children-head">
                             选择要包含的子项目（已选 {selectedChildCount}/{targetChildren.length}）
@@ -590,29 +610,44 @@ export function ItemFormModal({
                   }
                   const selectedChildIds = linkedChildSelections[target.id] ?? children.map((c) => c.id);
                   const selectedCount = children.filter((c) => selectedChildIds.includes(c.id)).length;
+                  const childTargetCollapsed = !!collapsedChildTargets[target.id];
                   return (
                     <div key={target.id} className="item-link-children">
                       <div className="item-link-children-head">
-                        {target.name}：选择要包含的子项目（已选 {selectedCount}/{children.length}）
+                        <button
+                          type="button"
+                          className="item-link-children-toggle"
+                          aria-label={`${childTargetCollapsed ? '展开子项目' : '收起子项目'} ${target.name}`}
+                          aria-expanded={!childTargetCollapsed}
+                          onClick={() => toggleChildTargetCollapsed(target.id)}
+                        >
+                          <Icon name={childTargetCollapsed ? 'chevronRight' : 'down'} size={14} />
+                        </button>
+                        <span>
+                          {target.name}：选择要包含的子项目（已选 {selectedCount}/{children.length}）
+                        </span>
                       </div>
-                      {children.map((child) => (
-                        <label key={child.id} className="item-link-child-option">
-                          <input
-                            type="checkbox"
-                            checked={selectedChildIds.includes(child.id)}
-                            aria-label={`关联子项目 ${child.name}`}
-                            onChange={() => toggleLinkedChild(target.id, child.id)}
-                          />
-                          <span className="item-link-child-name">
-                            {child.name}
-                            {getItemMapName(child, items) && (
-                              <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
-                            )}
-                          </span>
-                          <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
-                        </label>
-                      ))}
-                      {selectedCount === 0 && <div className="muted">未选择子项目时按 ¥0.00 计算</div>}
+                      {!childTargetCollapsed &&
+                        children.map((child) => (
+                          <label key={child.id} className="item-link-child-option">
+                            <input
+                              type="checkbox"
+                              checked={selectedChildIds.includes(child.id)}
+                              aria-label={`关联子项目 ${child.name}`}
+                              onChange={() => toggleLinkedChild(target.id, child.id)}
+                            />
+                            <span className="item-link-child-name">
+                              {child.name}
+                              {getItemMapName(child, items) && (
+                                <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
+                              )}
+                            </span>
+                            <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
+                          </label>
+                        ))}
+                      {!childTargetCollapsed && selectedCount === 0 && (
+                        <div className="muted">未选择子项目时按 ¥0.00 计算</div>
+                      )}
                     </div>
                   );
                 })
