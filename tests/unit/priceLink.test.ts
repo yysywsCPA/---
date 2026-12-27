@@ -829,7 +829,7 @@ describe('store multi-linked sub-item actions', () => {
     expect(store().items.find((i) => i.id === top.id)?.price).toBe(14000);
   });
 
-  it('prevents nested association: linked targets cannot link further, and linking projects are not offered as targets', () => {
+  it('prevents linked targets from linking further but allows linking projects (including same-group projects) as targets', () => {
     const store = () => useAppStore.getState();
     const scene = setupScene();
     const top = store().addItem(
@@ -845,18 +845,41 @@ describe('store multi-linked sub-item actions', () => {
       ok: false,
       error: '被关联的项目不能再关联其他项目',
     });
-    // a project that already links others cannot be used as a link target
-    expect(
-      store().addItem(
-        baseItemInput(scene.gameId, scene.packGroupId, {
-          name: '二级关联',
-          linkedItemIds: [top.id],
-        }),
-      ),
-    ).toMatchObject({ ok: false, error: '不能关联已设置关联的代肝项目' });
+    // a project that already links others can still be used as a link target (price resolves through it)
+    const linkedToLinked = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '二级关联',
+        linkedItemIds: [top.id],
+      }),
+    );
+    expect(linkedToLinked.ok).toBe(true);
+    if (linkedToLinked.ok) {
+      expect(store().items.find((i) => i.id === linkedToLinked.id)?.price).toBe(10000);
+    }
     const options = getLinkTargetOptions(store().items, store().groups, scene.gameId, '', null).map((o) => o.item.id);
     expect(options).toContain(scene.putuoId);
-    expect(options).not.toContain(top.id);
+    expect(options).toContain(top.id);
+
+    // same-group projects are eligible link targets
+    const sameGroup = store().addItem(
+      baseItemInput(scene.gameId, scene.hostGroupId, {
+        name: '同组项目',
+        linkedItemIds: [scene.jingtuoId],
+      }),
+    );
+    expect(sameGroup.ok).toBe(true);
+    if (sameGroup.ok) {
+      expect(store().items.find((i) => i.id === sameGroup.id)?.price).toBe(18000);
+    }
+    const sameGroupOptions = getLinkTargetOptions(
+      store().items,
+      store().groups,
+      scene.gameId,
+      '',
+      null,
+    ).filter((o) => o.item.groupId === scene.hostGroupId);
+    expect(sameGroupOptions.map((o) => o.item.id)).toContain(scene.jingtuoId);
+    expect(sameGroupOptions.map((o) => o.item.id)).toContain(sameGroup.ok ? sameGroup.id : '');
   });
 
   it('allows linking free projects (免费项目) as targets with zero price contribution', () => {

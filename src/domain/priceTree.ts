@@ -474,7 +474,6 @@ export function getLinkTargetOptions(
         i.gameId === gameId &&
         !i.parentId &&
         (i.priceType === 'fixed' || i.priceType === 'free') &&
-        getLinkedItemIds(i).length === 0 &&
         i.id !== excludeParentId &&
         i.id !== excludeItemId,
     ),
@@ -486,6 +485,13 @@ export function collectPriceDependencies(items: PriceItem[], startId: string, vi
   const deps = new Set<string>();
   if (visited.has(startId)) return deps;
   visited.add(startId);
+  const start = items.find((i) => i.id === startId);
+  if (start) {
+    for (const linkedId of getLinkedItemIds(start)) {
+      deps.add(linkedId);
+      for (const d of collectPriceDependencies(items, linkedId, visited)) deps.add(d);
+    }
+  }
   for (const child of items.filter((c) => c.parentId === startId)) {
     deps.add(child.id);
     for (const linkedId of getLinkedItemIds(child)) {
