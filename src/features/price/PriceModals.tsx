@@ -244,7 +244,7 @@ export function ItemFormModal({
   }, [open, item, defaultGroupId, parent]);
 
   const linkOptions = useMemo(
-    () => (parent ? getLinkTargetOptions(items, groups, gameId, parent.id, item?.id ?? null) : []),
+    () => getLinkTargetOptions(items, groups, gameId, parent?.id ?? '', item?.id ?? null),
     [parent, items, groups, gameId, item],
   );
   const linkedTargets = useMemo(() => {
@@ -269,7 +269,7 @@ export function ItemFormModal({
       return label;
     })
     .join('、');
-  const isLinked = !!parent && linkedItemIds.length > 0;
+  const isLinked = linkedItemIds.length > 0;
 
   const toggleLinked = (target: PriceItem) => {
     const has = linkedItemIds.includes(target.id);
@@ -477,10 +477,10 @@ export function ItemFormModal({
             子项价格会自动计入组合项「{parent.name}」的合计价格；停用子项后不再计入。
           </div>
         )}
-        {parent && (
+        {!parent && (
           <Field
             label="关联其他代肝项目（可多选）"
-            hint="可同时勾选同一游戏任意分组中的多个固定价 / 组合项代肝项目；关联后子项价格自动等于所有已关联项目当前价格之和（开启“关联时允许设置数量”的项目可按数量倍乘，开启“关联时允许选择子项目”的组合项可自由勾选要包含的子项目），并随目标改价自动同步。不勾选则手动填写价格。"
+            hint="仅分组下的顶层项目可设置关联：可同时勾选同一游戏任意分组中的多个固定价 / 组合项代肝项目；关联后项目价格自动等于所有已关联项目当前价格之和（开启“关联时允许设置数量”的项目可按数量倍乘，开启“关联时允许选择子项目”的组合项可自由勾选要包含的子项目），并随目标改价自动同步。不勾选则手动填写价格或作为组合项自行添加子项。"
           >
             <div className="item-link-picker" data-testid="item-link-options">
               {linkOptions.length === 0 ? (
@@ -559,10 +559,56 @@ export function ItemFormModal({
             </div>
           </Field>
         )}
+        {parent && isLinked && (
+          <Field
+            label="已关联项目的子项目"
+            hint="子项只可勾选已关联项目包含的子项目；关联项目的增删请在分组下的顶层项目编辑中设置。"
+          >
+            <div className="item-link-picker" data-testid="item-link-legacy-children">
+              {linkedTargets.length === 0 ? (
+                <div className="muted">已关联项目已失效</div>
+              ) : (
+                linkedTargets.map((target) => {
+                  const children = getChildItems(items, target.id).filter((c) => c.enabled);
+                  if (!target.allowLinkedChildSelection || children.length === 0) {
+                    return (
+                      <div key={target.id} className="muted">
+                        {target.name}：包含全部启用子项目
+                      </div>
+                    );
+                  }
+                  const selectedChildIds = linkedChildSelections[target.id] ?? children.map((c) => c.id);
+                  const selectedCount = children.filter((c) => selectedChildIds.includes(c.id)).length;
+                  return (
+                    <div key={target.id} className="item-link-children">
+                      <div className="item-link-children-head">
+                        {target.name}：选择要包含的子项目（已选 {selectedCount}/{children.length}）
+                      </div>
+                      {children.map((child) => (
+                        <label key={child.id} className="item-link-child-option">
+                          <input
+                            type="checkbox"
+                            checked={selectedChildIds.includes(child.id)}
+                            aria-label={`关联子项目 ${child.name}`}
+                            onChange={() => toggleLinkedChild(target.id, child.id)}
+                          />
+                          <span className="item-link-child-name">{child.name}</span>
+                          <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
+                        </label>
+                      ))}
+                      {selectedCount === 0 && <div className="muted">未选择子项目时按 ¥0.00 计算</div>}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </Field>
+        )}
         {isLinked && (
           <div className="hint-box" data-testid="item-link-hint">
             已关联 {linkedItemIds.length} 个项目：{linkedSummary || '已失效'}；当前合计{' '}
-            <strong className="mono-num">{formatCents(linkedTotal)}</strong>；保存后子项价格自动同步，并计入组合项「{parent?.name}」合计。
+            <strong className="mono-num">{formatCents(linkedTotal)}</strong>；
+            {parent ? `保存后子项价格自动同步，并计入组合项「${parent.name}」合计。` : '保存后项目价格自动同步。'}
           </div>
         )}
         {!parent && (

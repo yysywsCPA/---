@@ -264,7 +264,12 @@ export function getEffectivePrice(item: PriceItem, allItems: PriceItem[] = [], v
   nextVisited.add(item.id);
   const linkedIds = getLinkedItemIds(item);
   if (linkedIds.length > 0) {
-    return linkedIdsPrice(item, linkedIds, allItems, nextVisited);
+    const linkedSum = linkedIdsPrice(item, linkedIds, allItems, nextVisited);
+    const children = allItems.filter((c) => c.parentId === item.id);
+    const ownSum = children
+      .filter((c) => c.enabled)
+      .reduce((sum, c) => sum + childPriceCents(c, allItems, nextVisited), 0);
+    return linkedSum + ownSum;
   }
   const children = allItems.filter((c) => c.parentId === item.id);
   if (item.autoPrice === 'sum-children' || children.length > 0) {
@@ -279,11 +284,22 @@ export function syncDerivedPrices(items: PriceItem[]): PriceItem[] {
   return items.map((item) => {
     const linkedIds = getLinkedItemIds(item);
     if (linkedIds.length > 0) {
-      const resolved = linkedIdsPrice(item, linkedIds, items, new Set([item.id]));
+      const children = items.filter((c) => c.parentId === item.id);
+      const ownSum = children
+        .filter((c) => c.enabled)
+        .reduce((sum, c) => sum + childPriceCents(c, items), 0);
+      const resolved = linkedIdsPrice(item, linkedIds, items, new Set([item.id])) + ownSum;
       if (item.priceType === 'fixed' && item.price === resolved && item.minPrice === null && item.maxPrice === null) {
         return item;
       }
-      return { ...item, priceType: 'fixed' as const, price: resolved, minPrice: null, maxPrice: null };
+      return {
+        ...item,
+        autoPrice: children.length > 0 ? ('sum-children' as const) : (item.autoPrice ?? null),
+        priceType: 'fixed' as const,
+        price: resolved,
+        minPrice: null,
+        maxPrice: null,
+      };
     }
     const children = items.filter((c) => c.parentId === item.id);
     if (item.autoPrice !== 'sum-children' && children.length === 0) return item;

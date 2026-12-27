@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { navTo } from './helpers';
 
-test('price list: linked targets with allowLinkedChildSelection let the linker choose which sub-items are included, and picker/orders follow the selection', async ({ page }) => {
+test('price list: linked targets with allowLinkedChildSelection let the linking project choose which sub-items are included, and picker/orders follow the selection', async ({ page }) => {
   await page.goto('/#/price');
   const hostCard = page.locator('.group-card', { hasText: '托管' });
 
@@ -25,7 +25,7 @@ test('price list: linked targets with allowLinkedChildSelection let the linker c
   await expect(sgRow.locator('.price-item-price')).toContainText('¥160.00');
   await expect(mapCard.locator('.price-item-row', { hasText: '武陵' })).not.toContainText('关联可选子项');
 
-  // create 开荒套餐 group and bundle project
+  // create 开荒套餐 group and top-level linked project
   await page.getByRole('button', { name: '新建分组' }).first().click();
   modal = page.locator('.modal-card');
   await modal.locator('#group-name').fill('开荒套餐');
@@ -35,17 +35,11 @@ test('price list: linked targets with allowLinkedChildSelection let the linker c
   await packCard.getByRole('button', { name: '添加项目' }).click();
   modal = page.locator('.modal-card');
   await modal.locator('#item-name').fill('开荒套餐A');
-  await modal.getByRole('switch', { name: '价格由子项目合计' }).click();
   await modal.locator('#item-unit').fill('套');
-  await modal.getByRole('button', { name: '保存' }).click();
-  await expect(modal).toBeHidden();
-  const packRow = packCard.locator('.price-item-row', { hasText: '开荒套餐A' });
-
-  // add linked sub-item: 普托 + only 枢纽区 & 供能高地 from 四号谷地 (2 of 6 sub-items)
-  await packRow.getByRole('button', { name: '添加子项' }).click();
-  modal = page.locator('.modal-card');
   const linkOptions = modal.getByTestId('item-link-options');
   const hint = modal.getByTestId('item-link-hint');
+
+  // link 普托 + only 枢纽区 & 供能高地 from 四号谷地 (2 of 6 sub-items)
   await linkOptions.locator('.item-link-option', { hasText: '托管 · 普托' }).locator('input[type=checkbox]').check();
   await expect(modal.locator('.item-link-children')).toHaveCount(0);
 
@@ -74,18 +68,14 @@ test('price list: linked targets with allowLinkedChildSelection let the linker c
   await wlOption.locator('.item-link-option-main input[type=checkbox]').uncheck();
   await expect(hint).toContainText('¥160.00');
 
-  await modal.locator('#item-name').fill('开荒内容');
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
+  const packRow = packCard.locator('.price-item-row', { hasText: '开荒套餐A' });
+  await expect(packRow).toContainText('关联：普托、四号谷地（已选 2/6 子项）');
   await expect(packRow.locator('.price-item-price')).toContainText('¥160.00');
 
-  await packRow.getByRole('button', { name: '展开子项 开荒套餐A' }).click();
-  const childRow = packCard.locator('.price-children .child-row', { hasText: '开荒内容' });
-  await expect(childRow.locator('.price-item-price')).toContainText('¥160.00');
-  await expect(childRow).toContainText('关联：普托、四号谷地（已选 2/6 子项）');
-
   // editing keeps the selected sub-items
-  await childRow.getByRole('button', { name: '编辑项目' }).click();
+  await packRow.getByRole('button', { name: '编辑项目' }).click();
   modal = page.locator('.modal-card');
   const editSgOption = modal.getByTestId('item-link-options').locator('.item-link-option', { hasText: '地图收集 · 四号谷地' });
   const editChildPicker = editSgOption.locator('.item-link-children');
@@ -105,13 +95,10 @@ test('price list: linked targets with allowLinkedChildSelection let the linker c
   const picker = page.locator('.modal-card');
   const foot = page.getByTestId('picker-foot-info');
   const packPicker = picker.locator('.picker-item-parent', { hasText: '开荒套餐A' });
+  await expect(packPicker).toContainText('关联：普托、四号谷地（已选 2/6 子项）');
   await expect(packPicker.locator('.picker-item-price')).toContainText('全部 ¥160.00');
   await expect(packPicker).toContainText('已选 0/3 项');
   await packPicker.getByRole('button', { name: '展开子项 开荒套餐A' }).click();
-  const linkedRow = picker.locator('.picker-linked-parent', { hasText: '开荒内容' });
-  await expect(linkedRow).toContainText('关联：普托、四号谷地（已选 2/6 子项）');
-  await expect(linkedRow.locator('.picker-item-price')).toContainText('全部 ¥160.00');
-  await linkedRow.getByRole('button', { name: '展开子项 开荒内容' }).click();
   const linkedContent = picker.locator('.picker-linked-content');
   const sgTarget = linkedContent.locator('.picker-linked-target', { hasText: '四号谷地' });
   await expect(sgTarget.locator('.picker-item-price')).toContainText('全部 ¥60.00');
@@ -126,8 +113,8 @@ test('price list: linked targets with allowLinkedChildSelection let the linker c
 
   await sgTarget.locator('input[type=checkbox]').first().check();
   await expect(foot).toContainText('已选 2 项 · 合计 ¥60.00');
-  await expect(linkedRow.locator('.picker-item-price')).toContainText('已选 ¥60.00');
-  await expect(linkedRow.locator('.picker-item-price')).toContainText('全部 ¥160.00');
+  await expect(packPicker.locator('.picker-item-price')).toContainText('已选 ¥60.00');
+  await expect(packPicker.locator('.picker-item-price')).toContainText('全部 ¥160.00');
   const putuoLeaf = linkedContent.locator('.picker-linked-leaf', { hasText: '托管 · 普托' });
   await putuoLeaf.locator('input[type=checkbox]').check();
   await expect(foot).toContainText('已选 3 项 · 合计 ¥160.00');
@@ -160,9 +147,7 @@ test('price list: linked targets with allowLinkedChildSelection let the linker c
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
   await expect(mapCard.locator('.price-item-row', { hasText: '四号谷地' })).not.toContainText('关联可选子项');
-  await packRow.getByRole('button', { name: '展开子项 开荒套餐A' }).click();
-  await expect(childRow).toContainText('关联：普托、四号谷地');
-  await expect(childRow).not.toContainText('已选 2/6 子项');
-  await expect(childRow.locator('.price-item-price')).toContainText('¥260.00');
+  await expect(packRow).toContainText('关联：普托、四号谷地');
+  await expect(packRow).not.toContainText('已选 2/6 子项');
   await expect(packRow.locator('.price-item-price')).toContainText('¥260.00');
 });

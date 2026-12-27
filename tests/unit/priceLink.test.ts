@@ -448,10 +448,18 @@ describe('store multi-linked sub-item actions', () => {
     const store = () => useAppStore.getState();
     const scene = setupScene();
 
-    // only sub-items can link
-    expect(
-      store().addItem(baseItemInput(scene.gameId, scene.packGroupId, { name: '顶层关联', linkedItemIds: [scene.putuoId] })),
-    ).toMatchObject({ ok: false, error: '仅子项可以关联其他代肝项目' });
+    // group-level (top-level) projects can also link other projects (association is configured on top-level items)
+    const topLinked = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, { name: '顶层关联', linkedItemIds: [scene.putuoId] }),
+    );
+    expect(topLinked.ok).toBe(true);
+    if (topLinked.ok) {
+      expect(store().items.find((i) => i.id === topLinked.id)).toMatchObject({
+        parentId: null,
+        linkedItemIds: [scene.putuoId],
+        price: 10000,
+      });
+    }
     // cannot link to the parent itself
     expect(
       store().addItem(
@@ -787,5 +795,36 @@ describe('store multi-linked sub-item actions', () => {
     const bad = parseBackupText(JSON.stringify(broken));
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toContain('选择的子项目不属于关联项目');
+  });
+
+  it('supports linking on group-level top projects and combines linked targets with their own sub-items', () => {
+    const store = () => useAppStore.getState();
+    const scene = setupScene();
+    const top = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '四号谷地拓荒',
+        linkedItemIds: [scene.putuoId],
+      }),
+    );
+    expect(top.ok).toBe(true);
+    if (!top.ok) return;
+    expect(store().items.find((i) => i.id === top.id)).toMatchObject({
+      parentId: null,
+      linkedItemIds: [scene.putuoId],
+      price: 10000,
+    });
+    const child = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, { name: '矿点', price: 2000, parentId: top.id }),
+    );
+    expect(child.ok).toBe(true);
+    expect(store().items.find((i) => i.id === top.id)).toMatchObject({
+      autoPrice: 'sum-children',
+      price: 12000,
+    });
+    const all = store().items;
+    expect(getEffectivePrice(all.find((i) => i.id === top.id)!, all)).toBe(12000);
+    // target price changes sync the combined price
+    expect(store().updateItem(scene.putuoId, { price: 12000 }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === top.id)?.price).toBe(14000);
   });
 });

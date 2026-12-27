@@ -37,7 +37,7 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await expect(sgRow).toContainText('关联可设数量');
   await expect(sgRow.locator('.price-item-price')).toContainText('¥160.00');
 
-  // create 开荒套餐 group and bundle project
+  // create 开荒套餐 group and a top-level linked project
   await page.getByRole('button', { name: '新建分组' }).first().click();
   modal = page.locator('.modal-card');
   await modal.locator('#group-name').fill('开荒套餐');
@@ -47,17 +47,11 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await packCard.getByRole('button', { name: '添加项目' }).click();
   modal = page.locator('.modal-card');
   await modal.locator('#item-name').fill('开荒套餐A');
-  await modal.getByRole('switch', { name: '价格由子项目合计' }).click();
   await modal.locator('#item-unit').fill('套');
-  await modal.getByRole('button', { name: '保存' }).click();
-  await expect(modal).toBeHidden();
-  const packRow = packCard.locator('.price-item-row', { hasText: '开荒套餐A' });
-
-  // add linked sub-item: 普托 ×2, 四号谷地 ×2, 精托 (quantity locked to 1)
-  await packRow.getByRole('button', { name: '添加子项' }).click();
-  modal = page.locator('.modal-card');
   const linkOptions = modal.getByTestId('item-link-options');
   const hint = modal.getByTestId('item-link-hint');
+
+  // 普托 ×2, 四号谷地 ×2, 精托 (quantity locked to 1)
   await linkOptions.locator('.item-link-option', { hasText: '托管 · 普托' }).locator('input[type=checkbox]').check();
   const putuoQty = modal.getByLabel('关联 普托 数量');
   await expect(putuoQty).toBeVisible();
@@ -78,18 +72,15 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await expect(hint).toContainText('精托');
   await expect(hint).toContainText('¥700.00');
   await expect(modal.locator('.item-link-qty')).toHaveCount(2);
-  await modal.locator('#item-name').fill('开荒内容');
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
+
+  const packRow = packCard.locator('.price-item-row', { hasText: '开荒套餐A' });
+  await expect(packRow).toContainText('关联：普托 ×2、四号谷地 ×2、精托');
   await expect(packRow.locator('.price-item-price')).toContainText('¥700.00');
 
-  await packRow.getByRole('button', { name: '展开子项 开荒套餐A' }).click();
-  const childRow = packCard.locator('.price-children .child-row', { hasText: '开荒内容' });
-  await expect(childRow.locator('.price-item-price')).toContainText('¥700.00');
-  await expect(childRow).toContainText('关联：普托 ×2、四号谷地 ×2、精托');
-
   // editing preserves the configured quantities
-  await childRow.getByRole('button', { name: '编辑项目' }).click();
+  await packRow.getByRole('button', { name: '编辑项目' }).click();
   modal = page.locator('.modal-card');
   await expect(modal.getByLabel('关联 普托 数量')).toHaveValue('2');
   await expect(modal.getByLabel('关联 四号谷地 数量')).toHaveValue('2');
@@ -109,10 +100,6 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await expect(packPicker.locator('.picker-item-price')).toContainText('全部 ¥700.00');
   await expect(packPicker).toContainText('已选 0/8 项');
   await packPicker.getByRole('button', { name: '展开子项 开荒套餐A' }).click();
-  const linkedRow = picker.locator('.picker-linked-parent', { hasText: '开荒内容' });
-  await expect(linkedRow.locator('.picker-item-price')).toContainText('全部 ¥700.00');
-  await expect(linkedRow).toContainText('关联：普托 ×2、四号谷地 ×2、精托');
-  await linkedRow.getByRole('button', { name: '展开子项 开荒内容' }).click();
   const linkedContent = picker.locator('.picker-linked-content');
 
   const putuoLeaf = linkedContent.locator('.picker-linked-leaf', { hasText: '托管 · 普托' });
@@ -120,7 +107,7 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await expect(putuoLeaf.locator('.picker-item-price')).toContainText('¥100.00 / 月 ×2');
   await putuoLeaf.locator('input[type=checkbox]').check();
   await expect(foot).toContainText('已选 1 项 · 合计 ¥200.00');
-  await expect(linkedRow.locator('.picker-item-price')).toContainText('已选 ¥200.00');
+  await expect(packPicker.locator('.picker-item-price')).toContainText('已选 ¥200.00');
 
   const jingtuoLeaf = linkedContent.locator('.picker-linked-leaf', { hasText: '托管 · 精托' });
   await expect(jingtuoLeaf).not.toContainText('数量 ×');
@@ -139,7 +126,6 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await expect(foot).toContainText('已选 3 项 · 合计 ¥460.00');
   await expect(sgTarget.locator('.picker-item-price')).toContainText('已选 ¥80.00');
   await expect(sgTarget.locator('.picker-item-price')).toContainText('全部 ¥320.00');
-  await expect(linkedRow.locator('.picker-item-price')).toContainText('已选 ¥460.00');
   await expect(packPicker.locator('.picker-item-price')).toContainText('已选 ¥460.00');
   await expect(packPicker).toContainText('已选 3/8 项');
 
@@ -179,8 +165,6 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
   await expect(hostCard.locator('.price-item-row', { hasText: '普托' })).not.toContainText('关联可设数量');
-  await packRow.getByRole('button', { name: '展开子项 开荒套餐A' }).click();
-  await expect(childRow).toContainText('关联：普托、四号谷地 ×2、精托');
-  await expect(childRow.locator('.price-item-price')).toContainText('¥600.00');
+  await expect(packRow).toContainText('关联：普托、四号谷地 ×2、精托');
   await expect(packRow.locator('.price-item-price')).toContainText('¥600.00');
 });

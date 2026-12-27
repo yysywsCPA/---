@@ -96,7 +96,7 @@ export function ItemPicker({
   const linkedViews = useMemo(() => {
     const map = new Map<string, LinkedView>();
     for (const it of items) {
-      if (!it.parentId || getLinkedItemIds(it).length === 0) continue;
+      if (getLinkedItemIds(it).length === 0) continue;
       const parentItem = items.find((p) => p.id === it.parentId);
       const contentGroups = getLinkedContentGroups(it, items, groups);
       const childMatched = !kw || matches(it) || (parentItem ? matches(parentItem) : false);
@@ -170,7 +170,8 @@ export function ItemPicker({
     for (const top of topItems) {
       if (!top.enabled) continue;
       const allChildren = getChildItems(groupItems, top.id);
-      const isBundle = top.autoPrice === 'sum-children' || allChildren.length > 0;
+      const topLinkedView = getLinkedItemIds(top).length > 0 ? linkedViews.get(top.id) : undefined;
+      const isBundle = top.autoPrice === 'sum-children' || allChildren.length > 0 || !!topLinkedView;
       const parentMatched = matches(top);
       if (isBundle) {
         const children = allChildren.filter((c) => {
@@ -179,7 +180,8 @@ export function ItemPicker({
           if (view) return view.units.length > 0;
           return !addedIds.has(c.id) && (parentMatched || matches(c));
         });
-        if (!parentMatched && children.length === 0) continue;
+        const linkedMatched = !!topLinkedView && topLinkedView.units.length > 0;
+        if (!parentMatched && children.length === 0 && !linkedMatched) continue;
         entries.push({ item: top, isBundle: true, children });
       } else {
         if (addedIds.has(top.id) || !parentMatched) continue;
@@ -192,7 +194,11 @@ export function ItemPicker({
   const totalAvailable = enabledGroups.reduce(
     (sum, g) =>
       sum +
-      entriesForGroup(g).reduce((s, e) => s + (e.isBundle ? unitsForChildren(e.children).length : 1), 0),
+      entriesForGroup(g).reduce((s, e) => {
+        if (!e.isBundle) return s + 1;
+        const linkedView = getLinkedItemIds(e.item).length > 0 ? linkedViews.get(e.item.id) : undefined;
+        return s + unitsForChildren(e.children).length + (linkedView?.units.length ?? 0);
+      }, 0),
     0,
   );
 
@@ -264,6 +270,94 @@ export function ItemPicker({
       </label>
     );
   };
+
+  const renderLinkedGroups = (ownerId: string, view: LinkedView) => (
+    <>
+      {view.groups.map((gv) => {
+        const g = gv.group;
+        if (!g.isBundle) {
+          const leafUnit = gv.units[0];
+          return renderLeafRow(leafUnit, {
+            key: `${ownerId}-${g.target.id}`,
+            prefixGroup: g.groupName,
+          });
+        }
+        const targetKey = `lt:${ownerId}:${g.target.id}`;
+        const targetExpanded = !!kw || expandedIds.has(targetKey);
+        const targetUnits = gv.units;
+        const tSelected = targetUnits.filter((u) => isSelected(u.key));
+        const tAllPrice = targetUnits.reduce((s, u) => s + unitPriceCents(u, items), 0);
+        const tSelectedPrice = tSelected.reduce((s, u) => s + unitPriceCents(u, items), 0);
+        return (
+          <Fragment key={`${ownerId}-${g.target.id}`}>
+            <div className={`picker-item picker-linked-target ${tSelected.length > 0 ? 'checked' : ''}`}>
+              <button
+                type="button"
+                className="picker-expand-btn"
+                aria-label={`${targetExpanded ? '收起' : '展开'}子项 ${g.target.name}`}
+                aria-expanded={targetExpanded}
+                onClick={() => toggleExpanded(targetKey)}
+              >
+                <Icon name={targetExpanded ? 'down' : 'chevronRight'} size={14} />
+              </button>
+              <input
+                type="checkbox"
+                aria-label={`全选子项 ${g.target.name}`}
+                checked={targetUnits.length > 0 && tSelected.length === targetUnits.length}
+                disabled={targetUnits.length === 0}
+                ref={(el) => {
+                  if (el) {
+                    el.indeterminate = tSelected.length > 0 && tSelected.length < targetUnits.length;
+                  }
+                }}
+                onChange={() => toggleMany(targetUnits)}
+              />
+              <span className="picker-item-main">
+                <span className="picker-item-name">
+                  <span className="picker-child-branch">↳</span>
+                  {g.groupName ? `${g.groupName} · ` : ''}
+                  {g.target.name}
+                  <Badge tone="violet">组合项 · 可自由选择子项</Badge>
+                  {gv.quantity > 1 && <Badge tone="amber">数量 ×{gv.quantity}</Badge>}
+                  <span className="muted picker-child-count">
+                    已选 {tSelected.length}/{targetUnits.length} 项
+                  </span>
+                </span>
+                {(g.target.description || g.target.note) && (
+                  <span className="picker-item-desc">
+                    {[g.target.description, g.target.note].filter(Boolean).join(' · ')}
+                  </span>
+                )}
+              </span>
+              <span className="picker-item-price mono-num">
+                {tSelected.length > 0 ? (
+                  <>
+                    <span className="picker-selected-price">已选 {formatCents(tSelectedPrice)}</span>
+                    <span className="picker-price-sub"> / 全部 {formatCents(tAllPrice)}</span>
+                  </>
+                ) : (
+                  <>全部 {formatCents(tAllPrice)}</>
+                )}
+              </span>
+            </div>
+            {targetExpanded && (
+              <div
+                className="picker-children picker-linked-children"
+                data-testid={`picker-linked-target-children-${ownerId}-${g.target.id}`}
+              >
+                {targetUnits.map((leafUnit, idx) =>
+                  renderLeafRow(leafUnit, {
+                    key: `${leafUnit.item.id}-${idx}`,
+                    nested: true,
+                  }),
+                )}
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
+    </>
+  );
 
   return (
     <Modal
@@ -350,7 +444,8 @@ export function ItemPicker({
                           );
                         }
                         const topExpanded = !!kw || expandedIds.has(it.id);
-                        const units = unitsForChildren(children);
+                        const topLinkedView = getLinkedItemIds(it).length > 0 ? linkedViews.get(it.id) : undefined;
+                        const units = [...unitsForChildren(children), ...(topLinkedView?.units ?? [])];
                         const selectedUnitCount = units.filter((u) => isSelected(u.key)).length;
                         const allUnitsPrice = units.reduce((s, u) => s + unitPriceCents(u, items), 0);
                         const selectedUnitsPrice = units
@@ -359,7 +454,7 @@ export function ItemPicker({
                         return (
                           <Fragment key={it.id}>
                             <div className={`picker-item picker-item-parent ${selectedUnitCount > 0 ? 'checked' : ''}`}>
-                              {children.length > 0 || it.autoPrice === 'sum-children' ? (
+                              {children.length > 0 || it.autoPrice === 'sum-children' || !!topLinkedView ? (
                                 <button
                                   type="button"
                                   className="picker-expand-btn"
@@ -386,13 +481,16 @@ export function ItemPicker({
                                 <span className="picker-item-name">
                                   {it.name}
                                   <Badge tone="violet">组合项 · 子项合计</Badge>
+                                  {topLinkedView && (
+                                    <Badge tone="violet">关联：{linkedTargetNames(it, items)}</Badge>
+                                  )}
                                   {units.length > 0 && (
                                     <span className="muted picker-child-count">
                                       已选 {selectedUnitCount}/{units.length} 项
                                     </span>
                                   )}
                                 </span>
-                                {children.length === 0 ? (
+                                {children.length === 0 && !topLinkedView ? (
                                   <span className="picker-item-desc">暂无可选子项，请到价目表管理中添加子区域 / 具体任务</span>
                                 ) : (
                                   (it.description || it.note) && (
@@ -414,7 +512,7 @@ export function ItemPicker({
                                 )}
                               </span>
                             </div>
-                            {children.length > 0 && topExpanded && (
+                            {(children.length > 0 || (topLinkedView && topLinkedView.groups.length > 0)) && topExpanded && (
                               <div className="picker-children" data-testid={`picker-children-${it.id}`}>
                                 {children.map((child) => {
                                   const view = linkedViews.get(child.id);
@@ -458,7 +556,7 @@ export function ItemPicker({
                                       </label>
                                     );
                                   }
-                                  // 关联子项：可展开，自由勾选其关联项目下的子项内容
+                                  // 关联子项（兼容历史数据）：可展开，自由勾选其关联项目下的子项内容
                                   const linkedKey = `linked:${child.id}`;
                                   const linkedExpanded = !!kw || expandedIds.has(linkedKey);
                                   const leaves = view.units;
@@ -536,104 +634,20 @@ export function ItemPicker({
                                           className="picker-linked-content"
                                           data-testid={`picker-linked-children-${child.id}`}
                                         >
-                                          {view.groups.map((gv) => {
-                                            const g = gv.group;
-                                            if (!g.isBundle) {
-                                              const leafUnit = gv.units[0];
-                                              return renderLeafRow(leafUnit, {
-                                                key: g.target.id,
-                                                prefixGroup: g.groupName,
-                                              });
-                                            }
-                                            const targetKey = `lt:${child.id}:${g.target.id}`;
-                                            const targetExpanded = !!kw || expandedIds.has(targetKey);
-                                            const targetUnits = gv.units;
-                                            const tSelected = targetUnits.filter((u) => isSelected(u.key));
-                                            const tAllPrice = targetUnits.reduce((s, u) => s + unitPriceCents(u, items), 0);
-                                            const tSelectedPrice = tSelected.reduce((s, u) => s + unitPriceCents(u, items), 0);
-                                            return (
-                                              <Fragment key={g.target.id}>
-                                                <div
-                                                  className={`picker-item picker-linked-target ${tSelected.length > 0 ? 'checked' : ''}`}
-                                                >
-                                                  <button
-                                                    type="button"
-                                                    className="picker-expand-btn"
-                                                    aria-label={`${targetExpanded ? '收起' : '展开'}子项 ${g.target.name}`}
-                                                    aria-expanded={targetExpanded}
-                                                    onClick={() => toggleExpanded(targetKey)}
-                                                  >
-                                                    <Icon name={targetExpanded ? 'down' : 'chevronRight'} size={14} />
-                                                  </button>
-                                                  <input
-                                                    type="checkbox"
-                                                    aria-label={`全选子项 ${g.target.name}`}
-                                                    checked={
-                                                      targetUnits.length > 0 && tSelected.length === targetUnits.length
-                                                    }
-                                                    disabled={targetUnits.length === 0}
-                                                    ref={(el) => {
-                                                      if (el) {
-                                                        el.indeterminate =
-                                                          tSelected.length > 0 && tSelected.length < targetUnits.length;
-                                                      }
-                                                    }}
-                                                    onChange={() => toggleMany(targetUnits)}
-                                                  />
-                                                  <span className="picker-item-main">
-                                                    <span className="picker-item-name">
-                                                      <span className="picker-child-branch">↳</span>
-                                                      {g.groupName ? `${g.groupName} · ` : ''}
-                                                      {g.target.name}
-                                                      <Badge tone="violet">组合项 · 可自由选择子项</Badge>
-                                                      {gv.quantity > 1 && <Badge tone="amber">数量 ×{gv.quantity}</Badge>}
-                                                      <span className="muted picker-child-count">
-                                                        已选 {tSelected.length}/{targetUnits.length} 项
-                                                      </span>
-                                                    </span>
-                                                    {(g.target.description || g.target.note) && (
-                                                      <span className="picker-item-desc">
-                                                        {[g.target.description, g.target.note].filter(Boolean).join(' · ')}
-                                                      </span>
-                                                    )}
-                                                  </span>
-                                                  <span className="picker-item-price mono-num">
-                                                    {tSelected.length > 0 ? (
-                                                      <>
-                                                        <span className="picker-selected-price">
-                                                          已选 {formatCents(tSelectedPrice)}
-                                                        </span>
-                                                        <span className="picker-price-sub">
-                                                          {' '}
-                                                          / 全部 {formatCents(tAllPrice)}
-                                                        </span>
-                                                      </>
-                                                    ) : (
-                                                      <>全部 {formatCents(tAllPrice)}</>
-                                                    )}
-                                                  </span>
-                                                </div>
-                                                {targetExpanded && (
-                                                  <div
-                                                    className="picker-children picker-linked-children"
-                                                    data-testid={`picker-linked-target-children-${child.id}-${g.target.id}`}
-                                                  >
-                                                    {targetUnits.map((leafUnit, idx) =>
-                                                      renderLeafRow(leafUnit, {
-                                                        key: `${leafUnit.item.id}-${idx}`,
-                                                        nested: true,
-                                                      }),
-                                                    )}
-                                                  </div>
-                                                )}
-                                              </Fragment>
-                                            );
-                                          })}
+                                          {renderLinkedGroups(child.id, view)}
                                         </div>
                                       )}
                                     </Fragment>
                                   );
                                 })}
+                                {topLinkedView && topLinkedView.groups.length > 0 && (
+                                  <div
+                                    className="picker-linked-content"
+                                    data-testid={`picker-linked-children-${it.id}`}
+                                  >
+                                    {renderLinkedGroups(it.id, topLinkedView)}
+                                  </div>
+                                )}
                               </div>
                             )}
                           </Fragment>

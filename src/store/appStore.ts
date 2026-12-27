@@ -881,10 +881,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
           : input.linkedItemId
             ? [input.linkedItemId]
             : [];
-      if (rawLinkedIds.length > 0 && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
-      const linkedItemIds = parentId ? normalizeLinkedIds(rawLinkedIds) : [];
+      const linkedItemIds = normalizeLinkedIds(rawLinkedIds);
       if (linkedItemIds.length > 0) {
-        const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId!, null, input.gameId);
+        const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId ?? '', null, input.gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }
       const linkedItemQuantities = linkedItemIds.length
@@ -975,10 +974,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       if (patch.linkedItemIds !== undefined) rawLinkedIds = patch.linkedItemIds ?? [];
       else if (patch.linkedItemId !== undefined) rawLinkedIds = patch.linkedItemId ? [patch.linkedItemId] : [];
       else rawLinkedIds = getLinkedItemIds(current);
-      if (rawLinkedIds.length > 0 && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
-      const linkedItemIds = parentId ? normalizeLinkedIds(rawLinkedIds) : [];
+      const linkedItemIds = normalizeLinkedIds(rawLinkedIds);
       if (linkedItemIds.length > 0) {
-        const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId!, id, gameId);
+        const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId ?? '', id, gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }
       const rawQuantities = patch.linkedItemQuantities !== undefined ? patch.linkedItemQuantities : (current.linkedItemQuantities ?? {});
