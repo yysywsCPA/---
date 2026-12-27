@@ -1680,6 +1680,25 @@
   accent-color: var(--accent);
 }
 
+.linked-target-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--violet);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.linked-target-qty input {
+  width: 56px;
+  padding: 4px 6px;
+  border: 1px solid var(--soft-border);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
 .child-branch {
   color: var(--accent);
   font-size: 14px;

@@ -14,6 +14,7 @@ import {
   getLinkedTargets,
   getMapOptions,
   linkedTargetNames,
+  MAX_LINKED_QUANTITY,
   priceLabelWithItems,
   resolveLinkedQuantity,
   sortBySort,
@@ -172,6 +173,15 @@ export function PricePage() {
     const nextIds = allChildren.filter((c) => nextSet.has(c.id)).map((c) => c.id);
     updateItem(parent.id, {
       linkedItemChildIds: { ...(parent.linkedItemChildIds ?? {}), [target.id]: nextIds },
+    });
+  };
+
+  const updateLinkedTargetQuantity = (parent: PriceItem, target: PriceItem, raw: string) => {
+    const num = raw.trim() === '' ? 1 : Number(raw);
+    if (!Number.isFinite(num)) return;
+    const qty = Math.max(1, Math.min(MAX_LINKED_QUANTITY, Math.round(num)));
+    updateItem(parent.id, {
+      linkedItemQuantities: { ...(parent.linkedItemQuantities ?? {}), [target.id]: qty },
     });
   };
 
@@ -543,6 +553,22 @@ export function PricePage() {
                                               {target.unit && <span className="price-unit"> / {target.unit}</span>}
                                             </div>
                                             <div className="price-item-controls">
+                                              {target.allowLinkedQuantity && (
+                                                <label className="linked-target-qty">
+                                                  <span>数量</span>
+                                                  <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={MAX_LINKED_QUANTITY}
+                                                    step={1}
+                                                    value={qty}
+                                                    aria-label={`关联 ${target.name} 数量`}
+                                                    onChange={(e) =>
+                                                      updateLinkedTargetQuantity(item, target, e.target.value)
+                                                    }
+                                                  />
+                                                </label>
+                                              )}
                                               <IconButton
                                                 icon="edit"
                                                 label="编辑项目"
