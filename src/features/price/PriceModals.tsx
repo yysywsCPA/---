@@ -203,7 +203,8 @@ export function ItemFormModal({
   const updateItem = useAppStore((s) => s.updateItem);
   const gameGroups = groups.filter((g) => g.gameId === gameId);
   const parentGroup = parent ? gameGroups.find((g) => g.id === parent.groupId) : null;
-  const showMapField = !!parent && !!parentGroup && parentGroup.name.includes('任务');
+  // 所有分组的子项都支持选择所属地图 / 类别，便于灵活归类与检索
+  const showMapField = !!parent;
 
   const [groupId, setGroupId] = useState('');
   const [name, setName] = useState('');
@@ -773,7 +774,7 @@ export function ItemFormModal({
             htmlFor="item-map"
             hint={
               mapOptions.length > 0
-                ? '把该具体任务归类到不同地图，便于在价目表与订单选择器中检索；删除地图后此归类会自动清除。'
+                ? '把该子项归类到不同地图 / 类别，便于在价目表与订单选择器中检索；删除地图后此归类会自动清除。'
                 : '暂无可选地图，请先在「地图收集」分组中创建大区项目。'
             }
           >
