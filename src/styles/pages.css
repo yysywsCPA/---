@@ -1635,6 +1635,28 @@
   border-bottom: none;
 }
 
+.price-linked-target-children {
+  background: rgba(238, 242, 255, 0.22);
+  border-top: 1px dashed rgba(53, 96, 240, 0.12);
+  border-bottom: 1px solid rgba(30, 45, 80, 0.045);
+}
+
+.price-item-row.linked-leaf-row {
+  padding-left: 66px;
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.price-item-row.linked-leaf-row.is-excluded {
+  opacity: 0.55;
+}
+
+.linked-leaf-check {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  accent-color: var(--accent);
+}
+
 .child-branch {
   color: var(--accent);
   font-size: 14px;

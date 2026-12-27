@@ -271,6 +271,8 @@ export function ItemFormModal({
     })
     .join('、');
   const isLinked = linkedItemIds.length > 0;
+  const isReferencedTarget =
+    !!item && items.some((other) => other.id !== item.id && getLinkedItemIds(other).includes(item.id));
 
   const toggleLinked = (target: PriceItem) => {
     const has = linkedItemIds.includes(target.id);
@@ -478,7 +480,10 @@ export function ItemFormModal({
             子项价格会自动计入组合项「{parent.name}」的合计价格；停用子项后不再计入。
           </div>
         )}
-        {!parent && (
+        {!parent && isReferencedTarget && (
+          <div className="hint-box">该项目已被其他项目关联，只能编辑自身设置，不能再关联其他代肝项目。</div>
+        )}
+        {!parent && !isReferencedTarget && (
           <Field
             label="关联其他代肝项目（可多选）"
             hint="仅分组下的顶层项目可设置关联：可同时勾选同一游戏任意分组中的多个固定价 / 组合项代肝项目；关联后项目价格自动等于所有已关联项目当前价格之和（开启“关联时允许设置数量”的项目可按数量倍乘，开启“关联时允许选择子项目”的组合项可自由勾选要包含的子项目），并随目标改价自动同步。不勾选则手动填写价格或作为组合项自行添加子项。"

@@ -186,6 +186,7 @@ function validateLinkedItems(
     if (target.parentId) return '只能关联顶层的代肝项目（不能关联子项）';
     if (target.gameId !== gameId) return '只能关联同一游戏分类下的代肝项目';
     if (target.priceType !== 'fixed') return '只能关联固定价或组合项项目';
+    if (getLinkedItemIds(target).length > 0) return '不能关联已设置关联的代肝项目';
     if (createsLinkCycle(items, parentId, targetId, childId)) return '关联会形成循环，请选择其他代肝项目';
   }
   return null;
@@ -976,6 +977,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       else rawLinkedIds = getLinkedItemIds(current);
       const linkedItemIds = normalizeLinkedIds(rawLinkedIds);
       if (linkedItemIds.length > 0) {
+        if (state.items.some((i) => i.id !== id && getLinkedItemIds(i).includes(id))) {
+          return { ok: false, error: '被关联的项目不能再关联其他项目' };
+        }
         const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId ?? '', id, gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }

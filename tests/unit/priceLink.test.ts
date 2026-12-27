@@ -827,4 +827,34 @@ describe('store multi-linked sub-item actions', () => {
     expect(store().updateItem(scene.putuoId, { price: 12000 }).ok).toBe(true);
     expect(store().items.find((i) => i.id === top.id)?.price).toBe(14000);
   });
+
+  it('prevents nested association: linked targets cannot link further, and linking projects are not offered as targets', () => {
+    const store = () => useAppStore.getState();
+    const scene = setupScene();
+    const top = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '四号谷地拓荒',
+        linkedItemIds: [scene.putuoId],
+      }),
+    );
+    expect(top.ok).toBe(true);
+    if (!top.ok) return;
+    // 普托 is now referenced as a target, so it cannot itself link other projects
+    expect(store().updateItem(scene.putuoId, { linkedItemIds: [scene.sgId] })).toMatchObject({
+      ok: false,
+      error: '被关联的项目不能再关联其他项目',
+    });
+    // a project that already links others cannot be used as a link target
+    expect(
+      store().addItem(
+        baseItemInput(scene.gameId, scene.packGroupId, {
+          name: '二级关联',
+          linkedItemIds: [top.id],
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: '不能关联已设置关联的代肝项目' });
+    const options = getLinkTargetOptions(store().items, store().groups, scene.gameId, '', null).map((o) => o.item.id);
+    expect(options).toContain(scene.putuoId);
+    expect(options).not.toContain(top.id);
+  });
 });

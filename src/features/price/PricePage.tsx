@@ -5,7 +5,20 @@ import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { buildPriceIndex, getItemMapName, getLinkedItemIds, getMapOptions, linkedTargetNames, sortBySort } from '@/domain/priceTree';
+import {
+  buildPriceIndex,
+  getChildItems,
+  getItemMapName,
+  getLinkedItemIds,
+  getLinkedTargetCents,
+  getLinkedTargets,
+  getMapOptions,
+  linkedTargetNames,
+  priceLabelWithItems,
+  resolveLinkedQuantity,
+  sortBySort,
+} from '@/domain/priceTree';
+import { formatCents } from '@/domain/money';
 import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -27,6 +40,7 @@ export function PricePage() {
   const deleteGroup = useAppStore((s) => s.deleteGroup);
   const moveGroup = useAppStore((s) => s.moveGroup);
   const toggleItem = useAppStore((s) => s.toggleItem);
+  const updateItem = useAppStore((s) => s.updateItem);
   const deleteItem = useAppStore((s) => s.deleteItem);
   const moveItem = useAppStore((s) => s.moveItem);
 
@@ -148,6 +162,17 @@ export function PricePage() {
     if (!ok) return;
     deleteItem(item.id);
     toast.success(`已删除项目「${item.name}」`);
+  };
+
+  const toggleLinkedChild = (parent: PriceItem, target: PriceItem, childId: string, allChildren: PriceItem[]) => {
+    const currentIds = parent.linkedItemChildIds?.[target.id] ?? allChildren.map((c) => c.id);
+    const nextSet = new Set(currentIds);
+    if (nextSet.has(childId)) nextSet.delete(childId);
+    else nextSet.add(childId);
+    const nextIds = allChildren.filter((c) => nextSet.has(c.id)).map((c) => c.id);
+    updateItem(parent.id, {
+      linkedItemChildIds: { ...(parent.linkedItemChildIds ?? {}), [target.id]: nextIds },
+    });
   };
 
   return (
@@ -306,6 +331,9 @@ export function PricePage() {
                           {topItems.map((item, ii) => {
                             const children = priceIndex.childrenByParent.get(item.id) ?? [];
                             const isBundle = item.autoPrice === 'sum-children' || children.length > 0;
+                            const linkedTargets = getLinkedTargets(item, items);
+                            const hasLinkedTargets = linkedTargets.length > 0;
+                            const hasDropdown = children.length > 0 || hasLinkedTargets;
                             const isExpanded = !!expanded[item.id];
                             return (
                               <Fragment key={item.id}>
@@ -313,7 +341,7 @@ export function PricePage() {
                                   id={`price-item-${item.id}`}
                                   className={`price-item-row ${item.enabled ? '' : 'is-disabled'} ${highlightId === item.id ? 'highlight' : ''}`}
                                 >
-                                  {isBundle && children.length > 0 ? (
+                                  {hasDropdown ? (
                                     <button
                                       type="button"
                                       className="child-toggle"
@@ -331,6 +359,8 @@ export function PricePage() {
                                       <span className="price-item-name">{item.name}</span>
                                       {isBundle ? (
                                         <Badge tone="violet">组合项 · 子项合计</Badge>
+                                      ) : hasLinkedTargets ? (
+                                        <Badge tone="violet">关联项目</Badge>
                                       ) : (
                                         <Badge tone={item.priceType === 'free' ? 'green' : item.priceType === 'range' ? 'violet' : 'blue'}>
                                           {PRICE_TYPE_LABEL[item.priceType]}
@@ -346,6 +376,9 @@ export function PricePage() {
                                         <span className="muted child-count">
                                           {children.length > 0 ? `${children.length} 个子项` : '暂无子项'}
                                         </span>
+                                      )}
+                                      {!isBundle && hasLinkedTargets && (
+                                        <span className="muted child-count">关联 {linkedTargets.length} 个项目</span>
                                       )}
                                     </div>
                                     {(item.description || item.note) && (
@@ -385,12 +418,9 @@ export function PricePage() {
                                     <IconButton icon="trash" label="删除项目" tone="danger" onClick={() => handleDeleteItem(item)} />
                                   </div>
                                 </div>
-                                {isBundle && isExpanded && (
+                                {hasDropdown && isExpanded && (
                                   <div className="price-children" data-testid={`price-children-${item.id}`}>
-                                    {children.length === 0 ? (
-                                      <div className="price-child-empty">暂无子项，点击「{addChildLabel}」添加。</div>
-                                    ) : (
-                                      children.map((child, ci) => (
+                                    {children.map((child, ci) => (
                                         <div
                                           key={child.id}
                                           id={`price-item-${child.id}`}
@@ -453,8 +483,139 @@ export function PricePage() {
                                             <IconButton icon="trash" label="删除项目" tone="danger" onClick={() => handleDeleteItem(child)} />
                                           </div>
                                         </div>
-                                      ))
-                                    )}
+                                    ))}
+                                    {linkedTargets.map((target) => {
+                                      const targetChildren = getChildItems(items, target.id).filter((c) => c.enabled);
+                                      const targetIsBundle = targetChildren.length > 0;
+                                      const linkedKey = `linked:${item.id}:${target.id}`;
+                                      const targetExpanded = !!expanded[linkedKey];
+                                      const selectedChildIds = target.allowLinkedChildSelection
+                                        ? (item.linkedItemChildIds?.[target.id] ?? targetChildren.map((c) => c.id))
+                                        : targetChildren.map((c) => c.id);
+                                      const selectedSet = new Set(selectedChildIds);
+                                      const selectedCount = targetChildren.filter((c) => selectedSet.has(c.id)).length;
+                                      const qty = resolveLinkedQuantity(target, item.linkedItemQuantities);
+                                      const targetTotal = getLinkedTargetCents(item, target, items);
+                                      const targetGroupName = groups.find((g) => g.id === target.groupId)?.name ?? '';
+                                      return (
+                                        <Fragment key={`linked-${target.id}`}>
+                                          <div
+                                            data-testid={`price-linked-target-${item.id}-${target.id}`}
+                                            className={`price-item-row child-row price-linked-target-row ${target.enabled ? '' : 'is-disabled'}`}
+                                          >
+                                            {targetIsBundle ? (
+                                              <button
+                                                type="button"
+                                                className="child-toggle"
+                                                aria-label={`${targetExpanded ? '收起' : '展开'}子项 ${target.name}`}
+                                                aria-expanded={targetExpanded}
+                                                onClick={() => toggleExpanded(linkedKey)}
+                                              >
+                                                <Icon name={targetExpanded ? 'down' : 'chevronRight'} size={15} />
+                                              </button>
+                                            ) : (
+                                              <span className="child-toggle-spacer" aria-hidden="true" />
+                                            )}
+                                            <div className="price-item-main">
+                                              <div className="row row-wrap">
+                                                <span className="price-item-name">{target.name}</span>
+                                                <Badge tone="violet">
+                                                  关联项目{targetGroupName ? ` · ${targetGroupName}` : ''}
+                                                </Badge>
+                                                {targetIsBundle && (
+                                                  <Badge tone={target.allowLinkedChildSelection ? 'blue' : 'neutral'}>
+                                                    {target.allowLinkedChildSelection
+                                                      ? `已选 ${selectedCount}/${targetChildren.length} 子项`
+                                                      : `全部 ${targetChildren.length} 个子项`}
+                                                  </Badge>
+                                                )}
+                                                {qty > 1 && <Badge tone="amber">数量 ×{qty}</Badge>}
+                                                {!target.enabled && <Badge tone="amber">已停用</Badge>}
+                                              </div>
+                                              {(target.description || target.note) && (
+                                                <div className="price-item-desc">
+                                                  {[target.description, target.note].filter(Boolean).join(' · ')}
+                                                </div>
+                                              )}
+                                            </div>
+                                            <div className="price-item-price mono-num">
+                                              {formatCents(targetTotal)}
+                                              {target.unit && <span className="price-unit"> / {target.unit}</span>}
+                                            </div>
+                                            <div className="price-item-controls">
+                                              <IconButton
+                                                icon="edit"
+                                                label="编辑项目"
+                                                onClick={() =>
+                                                  setItemModal({ open: true, groupId: target.groupId, item: target, parent: null })
+                                                }
+                                              />
+                                            </div>
+                                          </div>
+                                          {targetIsBundle && targetExpanded && (
+                                            <div
+                                              className="price-linked-target-children"
+                                              data-testid={`price-linked-children-${item.id}-${target.id}`}
+                                            >
+                                              {targetChildren.map((child) => {
+                                                const childChecked = selectedSet.has(child.id);
+                                                const included = target.allowLinkedChildSelection ? childChecked : true;
+                                                return (
+                                                  <div
+                                                    key={child.id}
+                                                    data-testid={`price-linked-child-${item.id}-${target.id}-${child.id}`}
+                                                    className={`price-item-row child-row linked-leaf-row ${included ? '' : 'is-excluded'}`}
+                                                  >
+                                                    <span className="child-branch" aria-hidden="true">
+                                                      ↳
+                                                    </span>
+                                                    <input
+                                                      type="checkbox"
+                                                      className="linked-leaf-check"
+                                                      checked={childChecked}
+                                                      disabled={!target.allowLinkedChildSelection}
+                                                      aria-label={`包含子项目 ${child.name}`}
+                                                      onChange={() =>
+                                                        toggleLinkedChild(item, target, child.id, targetChildren)
+                                                      }
+                                                    />
+                                                    <div className="price-item-main">
+                                                      <div className="row row-wrap">
+                                                        <span className="price-item-name">{child.name}</span>
+                                                        <Badge
+                                                          tone={
+                                                            child.priceType === 'free'
+                                                              ? 'green'
+                                                              : child.priceType === 'range'
+                                                                ? 'violet'
+                                                                : 'blue'
+                                                          }
+                                                        >
+                                                          {PRICE_TYPE_LABEL[child.priceType]}
+                                                        </Badge>
+                                                        {getItemMapName(child, items) && (
+                                                          <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
+                                                        )}
+                                                        {!child.enabled && <Badge tone="amber">已停用</Badge>}
+                                                      </div>
+                                                      {(child.description || child.note) && (
+                                                        <div className="price-item-desc">
+                                                          {[child.description, child.note].filter(Boolean).join(' · ')}
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                    <div className="price-item-price mono-num">
+                                                      {priceLabelWithItems(child, items)}
+                                                      {child.unit && <span className="price-unit"> / {child.unit}</span>}
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+                                        </Fragment>
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </Fragment>
