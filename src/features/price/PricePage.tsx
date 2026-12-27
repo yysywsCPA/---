@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { GameCategory, PriceGroup, PriceItem } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
-import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
+import { Badge, Button, EmptyState, GlassCard, IconButton, Select, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import {
   buildPriceIndex,
@@ -18,6 +18,8 @@ import {
   priceLabelWithItems,
   resolveLinkedQuantity,
   sortBySort,
+  sortPriceItems,
+  type PriceSortMode,
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
 import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
@@ -52,6 +54,7 @@ export function PricePage() {
   const [selectedId, setSelectedId] = useState<string | null>(gameParam ?? sortedGames[0]?.id ?? null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [childSortModes, setChildSortModes] = useState<Record<string, PriceSortMode>>({});
 
   useEffect(() => {
     if (gameParam && games.some((g) => g.id === gameParam) && gameParam !== selectedId) setSelectedId(gameParam);
@@ -345,6 +348,9 @@ export function PricePage() {
                             const hasLinkedTargets = linkedTargets.length > 0;
                             const hasDropdown = children.length > 0 || hasLinkedTargets;
                             const isExpanded = !!expanded[item.id];
+                            const childSortMode = childSortModes[item.id] ?? 'original';
+                            const sortedChildren = sortPriceItems(children, groups, childSortMode, items);
+                            const sortedLinkedTargets = sortPriceItems(linkedTargets, groups, childSortMode, items);
                             return (
                               <Fragment key={item.id}>
                                 <div
@@ -428,7 +434,29 @@ export function PricePage() {
                                 </div>
                                 {hasDropdown && isExpanded && (
                                   <div className="price-children" data-testid={`price-children-${item.id}`}>
-                                    {children.map((child, ci) => (
+                                    <div className="price-children-toolbar">
+                                      <label className="muted" htmlFor={`child-sort-${item.id}`}>
+                                        子项排序
+                                      </label>
+                                      <Select
+                                        id={`child-sort-${item.id}`}
+                                        aria-label={`子项排序 ${item.name}`}
+                                        value={childSortMode}
+                                        onChange={(e) =>
+                                          setChildSortModes((prev) => ({
+                                            ...prev,
+                                            [item.id]: e.target.value as PriceSortMode,
+                                          }))
+                                        }
+                                      >
+                                        <option value="original">原顺序</option>
+                                        <option value="group">按分组</option>
+                                        <option value="price">按价格</option>
+                                        <option value="alpha">按字母</option>
+                                        <option value="numeric">按数字序号</option>
+                                      </Select>
+                                    </div>
+                                    {sortedChildren.map((child, ci) => (
                                         <div
                                           key={child.id}
                                           id={`price-item-${child.id}`}
@@ -492,8 +520,13 @@ export function PricePage() {
                                           </div>
                                         </div>
                                     ))}
-                                    {linkedTargets.map((target) => {
-                                      const targetChildren = getChildItems(items, target.id).filter((c) => c.enabled);
+                                    {sortedLinkedTargets.map((target) => {
+                                      const targetChildren = sortPriceItems(
+                                        getChildItems(items, target.id).filter((c) => c.enabled),
+                                        groups,
+                                        childSortMode,
+                                        items,
+                                      );
                                       const targetIsBundle = targetChildren.length > 0;
                                       const linkedKey = `linked:${item.id}:${target.id}`;
                                       const targetExpanded = !!expanded[linkedKey];

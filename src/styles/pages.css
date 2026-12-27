@@ -74,6 +74,40 @@
   background: rgba(255, 255, 255, 0.55);
 }
 
+.item-link-sort-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+}
+
+.item-link-sort-row .select {
+  width: auto;
+  min-width: 132px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  font-size: 12.5px;
+}
+
+.price-children-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px 6px;
+  font-size: 12.5px;
+  border-bottom: 1px dashed rgba(53, 96, 240, 0.1);
+}
+
+.price-children-toolbar .select {
+  width: auto;
+  min-width: 112px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 12px;
+}
+
 .item-link-option {
   display: flex;
   flex-direction: column;

@@ -14,6 +14,8 @@ import {
   MAX_LINKED_QUANTITY,
   priceLabelWithItems,
   resolveLinkedQuantity,
+  sortPriceItems,
+  type PriceSortMode,
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
 
@@ -216,6 +218,7 @@ export function ItemFormModal({
   const [linkedQuantities, setLinkedQuantities] = useState<Record<string, number>>({});
   const [linkedChildSelections, setLinkedChildSelections] = useState<Record<string, string[]>>({});
   const [collapsedChildTargets, setCollapsedChildTargets] = useState<Record<string, boolean>>({});
+  const [linkSortMode, setLinkSortMode] = useState<PriceSortMode>('group');
   const [allowLinkedQuantity, setAllowLinkedQuantity] = useState(false);
   const [allowLinkedChildSelection, setAllowLinkedChildSelection] = useState(false);
   const [description, setDescription] = useState('');
@@ -238,6 +241,7 @@ export function ItemFormModal({
     setLinkedQuantities(item?.linkedItemQuantities ?? {});
     setLinkedChildSelections(item?.linkedItemChildIds ?? {});
     setCollapsedChildTargets({});
+    setLinkSortMode('group');
     setAllowLinkedQuantity(item?.allowLinkedQuantity ?? false);
     setAllowLinkedChildSelection(item?.allowLinkedChildSelection ?? false);
     setDescription(item?.description ?? '');
@@ -255,6 +259,15 @@ export function ItemFormModal({
     const idSet = new Set(linkedItemIds);
     return items.filter((i) => idSet.has(i.id));
   }, [items, linkedItemIds]);
+  const orderedLinkOptions = useMemo(() => {
+    const byId = new Map(linkOptions.map((o) => [o.item.id, o]));
+    return sortPriceItems(
+      linkOptions.map((o) => o.item),
+      groups,
+      linkSortMode,
+      items,
+    ).map((item) => byId.get(item.id)!);
+  }, [linkOptions, groups, linkSortMode, items]);
   const linkedSource = { linkedItemQuantities: linkedQuantities, linkedItemChildIds: linkedChildSelections };
   const linkedTotal = linkedTargets.reduce((sum, target) => sum + getLinkedTargetCents(linkedSource, target, items), 0);
   const linkedSummary = linkedTargets
@@ -415,6 +428,7 @@ export function ItemFormModal({
     setLinkedQuantities({});
     setLinkedChildSelections({});
     setCollapsedChildTargets({});
+    setLinkSortMode('group');
     if (!parent) {
       setBundle(false);
       setMapId('');
@@ -496,14 +510,35 @@ export function ItemFormModal({
             label="关联其他代肝项目（可多选）"
             hint="仅分组下的顶层项目可设置关联：可同时勾选同一游戏任意分组中的多个固定价 / 组合项代肝项目；关联后项目价格自动等于所有已关联项目当前价格之和（开启“关联时允许设置数量”的项目可按数量倍乘，开启“关联时允许选择子项目”的组合项可自由勾选要包含的子项目），并随目标改价自动同步。不勾选则手动填写价格或作为组合项自行添加子项。"
           >
+            <div className="item-link-sort-row">
+              <label className="muted" htmlFor="item-link-sort">
+                关联项目排序
+              </label>
+              <Select
+                id="item-link-sort"
+                aria-label="关联项目排序"
+                value={linkSortMode}
+                onChange={(e) => setLinkSortMode(e.target.value as PriceSortMode)}
+              >
+                <option value="group">按分组</option>
+                <option value="price">按价格</option>
+                <option value="alpha">按字母</option>
+                <option value="numeric">按数字序号</option>
+              </Select>
+            </div>
             <div className="item-link-picker" data-testid="item-link-options">
               {linkOptions.length === 0 ? (
                 <div className="muted">暂无可关联的顶层代肝项目</div>
               ) : (
-                linkOptions.map(({ item: target, groupName }) => {
+                orderedLinkOptions.map(({ item: target, groupName }) => {
                   const checked = linkedItemIds.includes(target.id);
                   const qty = resolveLinkedQuantity(target, linkedQuantities);
-                  const targetChildren = getChildItems(items, target.id).filter((c) => c.enabled);
+                  const targetChildren = sortPriceItems(
+                    getChildItems(items, target.id).filter((c) => c.enabled),
+                    groups,
+                    linkSortMode,
+                    items,
+                  );
                   const showChildPicker = checked && !!target.allowLinkedChildSelection && targetChildren.length > 0;
                   const childTargetCollapsed = !!collapsedChildTargets[target.id];
                   const selectedChildIds = linkedChildSelections[target.id] ?? targetChildren.map((c) => c.id);
@@ -600,7 +635,12 @@ export function ItemFormModal({
                 <div className="muted">已关联项目已失效</div>
               ) : (
                 linkedTargets.map((target) => {
-                  const children = getChildItems(items, target.id).filter((c) => c.enabled);
+                  const children = sortPriceItems(
+                    getChildItems(items, target.id).filter((c) => c.enabled),
+                    groups,
+                    linkSortMode,
+                    items,
+                  );
                   if (!target.allowLinkedChildSelection || children.length === 0) {
                     return (
                       <div key={target.id} className="muted">

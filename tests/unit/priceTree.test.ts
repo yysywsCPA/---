@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { buildPriceIndex, isNameTaken, nextSort, priceLabel, reorderList, showsInlineHint, sortBySort } from '@/domain/priceTree';
+import {
+  buildPriceIndex,
+  extractNameSortNumber,
+  isNameTaken,
+  nextSort,
+  priceLabel,
+  reorderList,
+  showsInlineHint,
+  sortBySort,
+  sortPriceItems,
+} from '@/domain/priceTree';
 import {
   childPriceCents,
   getChildItems,
@@ -122,5 +132,51 @@ describe('priceTree', () => {
     expect(idx.labels.get('p')).toBe('¥40.00');
     expect(idx.labels.get('e')).toBe('¥0.00');
     expect(idx.labels.get('b')).toBe('¥128.00');
+  });
+
+  it('sorts linked target / sub-item lists by group, price, letters or numeric sequence without changing the input order', () => {
+    const groups = [
+      { id: 'g1', gameId: 'game-1', name: '分组一', sort: 1, enabled: true, note: '', createdAt: '', updatedAt: '' },
+      { id: 'g2', gameId: 'game-1', name: '分组二', sort: 2, enabled: true, note: '', createdAt: '', updatedAt: '' },
+    ];
+    const items = [
+      makePriceItem({ id: 'i1', groupId: 'g1', name: '10号任务', price: 500, sort: 1 }),
+      makePriceItem({ id: 'i2', groupId: 'g1', name: '2号任务', price: 100, sort: 2 }),
+      makePriceItem({ id: 'i3', groupId: 'g2', name: 'Alpha', price: 300, sort: 1 }),
+      makePriceItem({ id: 'i4', groupId: 'g2', name: 'beta', price: 200, sort: 2 }),
+      makePriceItem({ id: 'i5', groupId: 'g1', name: '项目', price: 50, sort: 3 }),
+    ];
+    const before = items.map((i) => i.id);
+
+    expect(sortPriceItems(items, groups, 'original').map((i) => i.id)).toEqual(['i1', 'i2', 'i3', 'i4', 'i5']);
+    expect(sortPriceItems(items, groups, 'group').map((i) => i.id)).toEqual(['i1', 'i2', 'i5', 'i3', 'i4']);
+    expect(sortPriceItems(items, groups, 'price').map((i) => i.id)).toEqual(['i5', 'i2', 'i4', 'i3', 'i1']);
+    expect(sortPriceItems(items, groups, 'numeric').map((i) => i.name)).toEqual([
+      '2号任务',
+      '10号任务',
+      'Alpha',
+      'beta',
+      '项目',
+    ]);
+    expect(sortPriceItems(items, groups, 'alpha').map((i) => i.name)).toEqual(
+      [...items].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { sensitivity: 'base' })).map((i) => i.name),
+    );
+
+    // display sorting never mutates the source list or stored sort values
+    expect(items.map((i) => i.id)).toEqual(before);
+    expect(items.map((i) => i.sort)).toEqual([1, 2, 1, 2, 3]);
+
+    // range / free / bundle prices use comparable values
+    const range = makePriceItem({ id: 'r', groupId: 'g1', name: '范围', priceType: 'range', price: null, minPrice: 150, maxPrice: 900, sort: 4 });
+    const free = makePriceItem({ id: 'f', groupId: 'g1', name: '免费', priceType: 'free', price: null, sort: 5 });
+    const bundle = makePriceItem({ id: 'b', groupId: 'g1', name: '组合', autoPrice: 'sum-children', price: 0, sort: 6 });
+    const bc = makePriceItem({ id: 'bc', groupId: 'g1', parentId: 'b', name: '子项', price: 180, sort: 1 });
+    const mixed = [range, free, bundle, bc];
+    expect(sortPriceItems(mixed, groups, 'price').map((i) => i.id)).toEqual(['f', 'r', 'b', 'bc']);
+
+    expect(extractNameSortNumber('12号任务')).toBe(12);
+    expect(extractNameSortNumber('四号谷地')).toBe(4);
+    expect(extractNameSortNumber('第十关')).toBe(10);
+    expect(extractNameSortNumber('项目ABC')).toBeNull();
   });
 });

@@ -7,6 +7,96 @@ export function sortBySort<T extends Sortable>(list: T[]): T[] {
   return [...list].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'zh-CN') || a.id.localeCompare(b.id));
 }
 
+export type PriceSortMode = 'original' | 'group' | 'price' | 'alpha' | 'numeric';
+
+function parseChineseNumber(text: string): number | null {
+  const digits: Record<string, number> = {
+    零: 0,
+    〇: 0,
+    一: 1,
+    二: 2,
+    两: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
+  };
+  let section = 0;
+  let current = 0;
+  let saw = false;
+  for (const ch of text) {
+    if (digits[ch] !== undefined) {
+      current = digits[ch];
+      saw = true;
+    } else if (ch === '十') {
+      if (current === 0) current = 1;
+      section += current * 10;
+      current = 0;
+      saw = true;
+    } else if (ch === '百') {
+      if (current === 0) current = 1;
+      section += current * 100;
+      current = 0;
+      saw = true;
+    } else {
+      return null;
+    }
+  }
+  return saw ? section + current : null;
+}
+
+/** Extract a leading numeric sequence from a project name for 数字序号 sorting. */
+export function extractNameSortNumber(name: string): number | null {
+  const arabic = name.match(/\d+(?:\.\d+)?/);
+  if (arabic) return Number(arabic[0]);
+  const chinese = name.match(/[零〇一二两三四五六七八九十百]+/);
+  if (chinese) return parseChineseNumber(chinese[0]);
+  return null;
+}
+
+function priceSortValue(item: PriceItem, allItems: PriceItem[]): number {
+  if (item.priceType === 'free') return 0;
+  if (item.priceType === 'range') return item.minPrice ?? 0;
+  return getEffectivePrice(item, allItems);
+}
+
+/**
+ * Display-only sorting for linked target lists and project sub-items.
+ * Never mutates the stored sort values; ties keep the original relative order.
+ */
+export function sortPriceItems(
+  items: PriceItem[],
+  groups: PriceGroup[],
+  mode: PriceSortMode,
+  allItems: PriceItem[] = items,
+): PriceItem[] {
+  if (mode === 'original') return [...items];
+  const groupOrder = new Map(sortBySort(groups).map((g, idx) => [g.id, idx]));
+  const decorated = items.map((item, index) => ({ item, index }));
+  decorated.sort((a, b) => {
+    let diff = 0;
+    if (mode === 'group') {
+      diff = (groupOrder.get(a.item.groupId) ?? Number.MAX_SAFE_INTEGER) - (groupOrder.get(b.item.groupId) ?? Number.MAX_SAFE_INTEGER);
+    } else if (mode === 'price') {
+      diff = priceSortValue(a.item, allItems) - priceSortValue(b.item, allItems);
+    } else if (mode === 'alpha') {
+      diff = a.item.name.localeCompare(b.item.name, 'zh-CN', { sensitivity: 'base' });
+      if (diff === 0) diff = a.item.name.localeCompare(b.item.name, 'zh-CN');
+    } else if (mode === 'numeric') {
+      const an = extractNameSortNumber(a.item.name);
+      const bn = extractNameSortNumber(b.item.name);
+      if (an === null && bn !== null) diff = 1;
+      else if (an !== null && bn === null) diff = -1;
+      else if (an !== null && bn !== null) diff = an - bn;
+    }
+    return diff || a.index - b.index;
+  });
+  return decorated.map((d) => d.item);
+}
+
 /** Move an item up (-1) or down (+1) within its sibling list; returns list with re-sequenced sort values. */
 export function reorderList<T extends Sortable>(list: T[], id: string, dir: -1 | 1): T[] {
   const sorted = sortBySort(list);
