@@ -76,7 +76,7 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await expect(modal).toBeHidden();
 
   const packRow = packCard.locator('.price-item-row', { hasText: '开荒套餐A' });
-  await expect(packRow).toContainText('关联：普托 ×2、四号谷地 ×2、精托');
+  await expect(packRow).not.toContainText('关联：');
   await expect(packRow.locator('.price-item-price')).toContainText('¥700.00');
 
   // editing preserves the configured quantities
@@ -165,6 +165,6 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
   await expect(hostCard.locator('.price-item-row', { hasText: '普托' })).not.toContainText('关联可设数量');
-  await expect(packRow).toContainText('关联：普托、四号谷地 ×2、精托');
+  await expect(packRow).not.toContainText('关联：');
   await expect(packRow.locator('.price-item-price')).toContainText('¥600.00');
 });

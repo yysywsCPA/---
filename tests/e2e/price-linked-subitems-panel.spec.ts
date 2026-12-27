@@ -45,7 +45,8 @@ test('price list: linked target appears in the project sub-items panel with sele
   await expect(modal).toBeHidden();
 
   const packRow = packCard.locator('.price-item-row', { hasText: '四号谷地拓荒' });
-  await expect(packRow).toContainText('关联：主线任务（已选 2/2 子项）');
+  await expect(packRow).not.toContainText('关联：');
+  await expect(packRow).not.toContainText('关联项目');
   await expect(packRow.locator('.price-item-price')).toContainText('¥30.00');
 
   // expand 四号谷地拓荒: its sub-items panel now includes the linked 主线任务 and its children
@@ -70,14 +71,14 @@ test('price list: linked target appears in the project sub-items panel with sele
   await expect(linkedTargetRow).toContainText('已选 1/2 子项');
   await expect(linkedTargetRow.locator('.price-item-price')).toContainText('¥10.00');
   await expect(packRow.locator('.price-item-price')).toContainText('¥10.00');
-  await expect(packRow).toContainText('关联：主线任务（已选 1/2 子项）');
+  await expect(packRow).not.toContainText('关联：');
   await expect(taskB).toHaveClass(/is-excluded/);
 
   // re-checking restores the full price
   await page.getByLabel('包含子项目 拓荒任务B').check();
   await expect(linkedTargetRow.locator('.price-item-price')).toContainText('¥30.00');
   await expect(packRow.locator('.price-item-price')).toContainText('¥30.00');
-  await expect(packRow).toContainText('关联：主线任务（已选 2/2 子项）');
+  await expect(packRow).not.toContainText('关联：');
 
   // editing the linked target 主线任务: no "associate other projects" section any more
   await linkedTargetRow.getByRole('button', { name: '编辑项目' }).click();

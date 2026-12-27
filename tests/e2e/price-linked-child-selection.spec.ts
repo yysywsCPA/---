@@ -71,7 +71,7 @@ test('price list: linked targets with allowLinkedChildSelection let the linking 
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
   const packRow = packCard.locator('.price-item-row', { hasText: '开荒套餐A' });
-  await expect(packRow).toContainText('关联：普托、四号谷地（已选 2/6 子项）');
+  await expect(packRow).not.toContainText('关联：');
   await expect(packRow.locator('.price-item-price')).toContainText('¥160.00');
 
   // editing keeps the selected sub-items
@@ -147,7 +147,7 @@ test('price list: linked targets with allowLinkedChildSelection let the linking 
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
   await expect(mapCard.locator('.price-item-row', { hasText: '四号谷地' })).not.toContainText('关联可选子项');
-  await expect(packRow).toContainText('关联：普托、四号谷地');
+  await expect(packRow).not.toContainText('关联：');
   await expect(packRow).not.toContainText('已选 2/6 子项');
   await expect(packRow.locator('.price-item-price')).toContainText('¥260.00');
 });

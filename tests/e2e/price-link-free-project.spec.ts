@@ -28,7 +28,7 @@ test('price list: free projects such as 基建毕业蓝图 can be linked as targ
   await expect(modal).toBeHidden();
 
   const packRow = packCard.locator('.price-item-row', { hasText: '免费项目关联套餐' });
-  await expect(packRow).toContainText('关联：基建毕业蓝图');
+  await expect(packRow).not.toContainText('关联：');
   await expect(packRow.locator('.price-item-price')).toContainText('¥0.00');
 
   // editing keeps the free project checked

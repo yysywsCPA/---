@@ -37,7 +37,8 @@ test('price list: a group-level project can link to multiple other projects, pri
   await expect(modal).toBeHidden();
 
   const packRow = packCard.locator('.price-item-row', { hasText: '开荒套餐A' });
-  await expect(packRow).toContainText('关联：普托、四号谷地');
+  await expect(packRow).not.toContainText('关联：');
+  await expect(packRow).not.toContainText('关联项目');
   await expect(packRow.locator('.price-item-price')).toContainText('¥260.00');
 
   // editing the linked top-level project preserves both checked targets
@@ -55,7 +56,7 @@ test('price list: a group-level project can link to multiple other projects, pri
   await modal.getByRole('button', { name: '保存' }).click();
   await expect(modal).toBeHidden();
   await expect(packRow.locator('.price-item-price')).toContainText('¥280.00');
-  await expect(packRow).toContainText('关联：普托、四号谷地');
+  await expect(packRow).not.toContainText('关联：');
 
   // item picker: linked project contents are expandable and freely selectable with live pricing
   await navTo(page, '代肝订单');

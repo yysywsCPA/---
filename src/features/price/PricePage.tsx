@@ -367,28 +367,26 @@ export function PricePage() {
                                   <div className="price-item-main">
                                     <div className="row row-wrap">
                                       <span className="price-item-name">{item.name}</span>
-                                      {isBundle ? (
-                                        <Badge tone="violet">组合项 · 子项合计</Badge>
-                                      ) : hasLinkedTargets ? (
-                                        <Badge tone="violet">关联项目</Badge>
-                                      ) : (
-                                        <Badge tone={item.priceType === 'free' ? 'green' : item.priceType === 'range' ? 'violet' : 'blue'}>
-                                          {PRICE_TYPE_LABEL[item.priceType]}
-                                        </Badge>
-                                      )}
-                                      {getLinkedItemIds(item).length > 0 && (
+                                      {!hasLinkedTargets &&
+                                        (isBundle ? (
+                                          <Badge tone="violet">组合项 · 子项合计</Badge>
+                                        ) : (
+                                          <Badge tone={item.priceType === 'free' ? 'green' : item.priceType === 'range' ? 'violet' : 'blue'}>
+                                            {PRICE_TYPE_LABEL[item.priceType]}
+                                          </Badge>
+                                        ))}
+                                      {!hasLinkedTargets && getLinkedItemIds(item).length > 0 && (
                                         <Badge tone="violet">关联：{linkedTargetNames(item, items)}</Badge>
                                       )}
-                                      {item.allowLinkedQuantity && <Badge tone="amber">关联可设数量</Badge>}
-                                      {item.allowLinkedChildSelection && <Badge tone="amber">关联可选子项</Badge>}
+                                      {!hasLinkedTargets && item.allowLinkedQuantity && <Badge tone="amber">关联可设数量</Badge>}
+                                      {!hasLinkedTargets && item.allowLinkedChildSelection && (
+                                        <Badge tone="amber">关联可选子项</Badge>
+                                      )}
                                       {!item.enabled && <Badge tone="amber">已停用</Badge>}
-                                      {isBundle && (
+                                      {!hasLinkedTargets && isBundle && (
                                         <span className="muted child-count">
                                           {children.length > 0 ? `${children.length} 个子项` : '暂无子项'}
                                         </span>
-                                      )}
-                                      {!isBundle && hasLinkedTargets && (
-                                        <span className="muted child-count">关联 {linkedTargets.length} 个项目</span>
                                       )}
                                     </div>
                                     {(item.description || item.note) && (
