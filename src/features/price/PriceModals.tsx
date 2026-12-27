@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
 import { toast } from '@/store/uiStore';
-import { Button, Field, Modal, MoneyInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
+import { Badge, Button, Field, Modal, MoneyInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
 import type { Cents } from '@/data/types';
 import {
   getChildItems,
+  getItemMapName,
   getLinkedItemIds,
   getLinkedTargetCents,
   getLinkTargetOptions,
@@ -545,7 +546,12 @@ export function ItemFormModal({
                                 aria-label={`关联子项目 ${child.name}`}
                                 onChange={() => toggleLinkedChild(target.id, child.id)}
                               />
-                              <span className="item-link-child-name">{child.name}</span>
+                              <span className="item-link-child-name">
+                                {child.name}
+                                {getItemMapName(child, items) && (
+                                  <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
+                                )}
+                              </span>
                               <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
                             </label>
                           ))}
@@ -592,7 +598,12 @@ export function ItemFormModal({
                             aria-label={`关联子项目 ${child.name}`}
                             onChange={() => toggleLinkedChild(target.id, child.id)}
                           />
-                          <span className="item-link-child-name">{child.name}</span>
+                          <span className="item-link-child-name">
+                            {child.name}
+                            {getItemMapName(child, items) && (
+                              <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
+                            )}
+                          </span>
                           <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
                         </label>
                       ))}
