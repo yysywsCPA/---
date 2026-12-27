@@ -3,7 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import type { GameCategory, OrderItem, PriceGroup, PriceItem } from '@/data/types';
 import { Badge, Button, EmptyState, Modal, SearchInput } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { childPriceCents, getChildItems, getEffectivePrice, getItemMapName, priceLabelWithItems, sortBySort } from '@/domain/priceTree';
+import {
+  childPriceCents,
+  getChildItems,
+  getEffectivePrice,
+  getItemMapName,
+  getLinkedTarget,
+  priceLabelWithItems,
+  sortBySort,
+} from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
 import { createOrderItemSnapshot } from '@/domain/orderSnapshot';
 
@@ -249,13 +257,13 @@ export function ItemPicker({
                                 {selectedCount(children, selected) > 0 ? (
                                   <>
                                     <span className="picker-selected-price">
-                                      已选 {formatCents(children.filter((c) => selected.has(c.id)).reduce((s, c) => s + childPriceCents(c), 0))}
+                                      已选 {formatCents(children.filter((c) => selected.has(c.id)).reduce((s, c) => s + childPriceCents(c, items), 0))}
                                     </span>
-                                    <span className="picker-price-sub"> / 全部 {formatCents(children.reduce((s, c) => s + childPriceCents(c), 0))}</span>
+                                    <span className="picker-price-sub"> / 全部 {formatCents(children.reduce((s, c) => s + childPriceCents(c, items), 0))}</span>
                                   </>
                                 ) : (
                                   <>
-                                    全部 {formatCents(children.reduce((s, c) => s + childPriceCents(c), 0))}
+                                    全部 {formatCents(children.reduce((s, c) => s + childPriceCents(c, items), 0))}
                                     {it.unit ? ` / ${it.unit}` : ''}
                                   </>
                                 )}
@@ -273,6 +281,9 @@ export function ItemPicker({
                                           <span className="picker-child-branch">↳</span>
                                           {child.name}
                                           <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{TYPE_LABEL[child.priceType]}</Badge>
+                                          {child.linkedItemId && (
+                                            <Badge tone="violet">关联：{getLinkedTarget(child, items)?.name ?? '已失效'}</Badge>
+                                          )}
                                           {getItemMapName(child, items) && (
                                             <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
                                           )}

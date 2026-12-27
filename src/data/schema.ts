@@ -73,6 +73,7 @@ export const priceItemSchema = z.object({
   parentId: z.string().min(1).nullable().optional(),
   autoPrice: z.literal('sum-children').nullable().optional(),
   mapId: z.string().min(1).nullable().optional(),
+  linkedItemId: z.string().min(1).nullable().optional(),
   name: z.string().min(1),
   priceType: z.enum(['fixed', 'range', 'free']),
   price: centsSchema.nullable(),
@@ -207,12 +208,20 @@ export function checkIntegrity(data: AppData): string | null {
     if (!gameIds.has(g.gameId)) return `价目分组「${g.name}」引用了不存在的游戏分类`;
   }
   const itemIds = new Set(data.items.map((i) => i.id));
+  const itemById = new Map(data.items.map((i) => [i.id, i]));
   for (const it of data.items) {
     const group = groupById.get(it.groupId);
     if (!group) return `价目项目「${it.name}」引用了不存在的分组`;
     if (group.gameId !== it.gameId) return `价目项目「${it.name}」的游戏分类与分组不一致`;
     if (it.parentId && !itemIds.has(it.parentId)) return `价目项目「${it.name}」引用了不存在的组合项`;
     if (it.mapId && !itemIds.has(it.mapId)) return `价目项目「${it.name}」引用了不存在的地图`;
+    if (it.linkedItemId) {
+      const target = itemById.get(it.linkedItemId);
+      if (!target) return `价目项目「${it.name}」关联了不存在的代肝项目`;
+      if (target.id === it.id) return `价目项目「${it.name}」不能关联自身`;
+      if (target.parentId) return `价目项目「${it.name}」关联的代肝项目必须为顶层项目`;
+      if (target.gameId !== it.gameId) return `价目项目「${it.name}」关联的代肝项目必须属于同一游戏分类`;
+    }
   }
   for (const o of data.orders) {
     if (o.gameId !== null && !gameIds.has(o.gameId)) return `订单「${o.customerName}」引用了不存在的游戏分类`;

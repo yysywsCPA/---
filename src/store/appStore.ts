@@ -15,7 +15,7 @@ import type {
 } from '@/data/types';
 import { STORAGE_KEY, loadData, saveData, estimateBytes, SIZE_WARN_BYTES } from '@/data/storage';
 import { buildSeed, makeDefaultReader } from '@/data/seed';
-import { nextSort, reorderList, isNameTaken, syncDerivedPrices } from '@/domain/priceTree';
+import { nextSort, reorderList, isNameTaken, syncDerivedPrices, createsLinkCycle } from '@/domain/priceTree';
 import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
 import { buildBackup, backupFilename, parseBackupText, serializeBackup, validateAppData, type BackupFile } from '@/domain/backup';
 import { uid } from '@/lib/id';
@@ -67,6 +67,7 @@ export interface ItemInput {
   parentId?: ID | null;
   autoPrice?: 'sum-children' | null;
   mapId?: ID | null;
+  linkedItemId?: ID | null;
   name: string;
   priceType: PriceType;
   price: Cents | null;
@@ -149,6 +150,24 @@ function validateMapId(
   if (!map || map.parentId || map.gameId !== gameId) return '所属地图不存在或不属于当前游戏分类';
   const group = groups.find((g) => g.id === map.groupId);
   if (!group || !group.name.includes('地图')) return '所属地图必须来自「地图收集」分组中的大区项目';
+  return null;
+}
+
+function validateLinkedItem(
+  items: PriceItem[],
+  targetId: ID,
+  parentId: ID,
+  childId: ID | null,
+  gameId: string,
+): string | null {
+  const target = items.find((i) => i.id === targetId);
+  if (!target) return '关联的代肝项目不存在';
+  if (target.id === parentId) return '子项不能关联当前组合项自身';
+  if (childId && target.id === childId) return '子项不能关联自身';
+  if (target.parentId) return '只能关联顶层的代肝项目（不能关联子项）';
+  if (target.gameId !== gameId) return '只能关联同一游戏分类下的代肝项目';
+  if (target.priceType !== 'fixed') return '只能关联固定价或组合项项目';
+  if (createsLinkCycle(items, parentId, targetId, childId)) return '关联会形成循环，请选择其他代肝项目';
   return null;
 }
 
@@ -684,7 +703,11 @@ export const useAppStore = create<AppStore>()((set, get) => {
       commit({
         games: state.games.filter((g) => g.id !== id),
         groups: state.groups.filter((g) => g.gameId !== id),
-        items: state.items.filter((i) => i.gameId !== id),
+        items: state.items
+          .filter((i) => i.gameId !== id)
+          .map((i) =>
+            i.linkedItemId && removedItemIds.has(i.linkedItemId) ? { ...i, linkedItemId: null, updatedAt: now } : i,
+          ),
         orders: state.orders.map((o) => {
           const items = o.items.map((it) =>
             it.priceItemId && removedItemIds.has(it.priceItemId) ? { ...it, priceItemId: null } : it,
@@ -759,7 +782,12 @@ export const useAppStore = create<AppStore>()((set, get) => {
         groups: state.groups.filter((g) => g.id !== id),
         items: state.items
           .filter((i) => i.groupId !== id)
-          .map((i) => (i.mapId && removedItemIds.has(i.mapId) ? { ...i, mapId: null, updatedAt: now } : i)),
+          .map((i) => {
+            let next = i;
+            if (i.mapId && removedItemIds.has(i.mapId)) next = { ...next, mapId: null, updatedAt: now };
+            if (i.linkedItemId && removedItemIds.has(i.linkedItemId)) next = { ...next, linkedItemId: null, updatedAt: now };
+            return next;
+          }),
         orders: state.orders.map((o) => {
           let changed = false;
           const items = o.items.map((it) => {
@@ -801,6 +829,12 @@ export const useAppStore = create<AppStore>()((set, get) => {
         if (parent.gameId !== input.gameId || parent.groupId !== input.groupId) return { ok: false, error: '所属组合项必须与子项在同一分组' };
         if (parent.priceType !== 'fixed' && parent.autoPrice !== 'sum-children') return { ok: false, error: '仅固定价 / 组合项可以添加子项' };
       }
+      if (input.linkedItemId && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
+      const linkedItemId = parentId ? (input.linkedItemId ?? null) : null;
+      if (linkedItemId) {
+        const linkErr = validateLinkedItem(state.items, linkedItemId, parentId!, null, input.gameId);
+        if (linkErr) return { ok: false, error: linkErr };
+      }
       const siblings = state.items.filter((i) => i.groupId === input.groupId && (i.parentId ?? null) === parentId);
       if (isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = input.mapId ?? null;
@@ -809,6 +843,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const autoPrice = !parentId && input.autoPrice === 'sum-children' ? ('sum-children' as const) : null;
       let priceCheck: { ok: true; price: number | null; minPrice: number | null; maxPrice: number | null } | { ok: false; error: string };
       if (autoPrice === 'sum-children') {
+        priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
+      } else if (linkedItemId) {
         priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
       } else {
         if (parentId && input.priceType === 'range') return { ok: false, error: '子项仅支持固定价或免费，不支持范围价' };
@@ -823,8 +859,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
         parentId,
         autoPrice,
         mapId,
+        linkedItemId,
         name,
-        priceType: autoPrice === 'sum-children' ? 'fixed' : input.priceType,
+        priceType: autoPrice === 'sum-children' || linkedItemId ? 'fixed' : input.priceType,
         price: priceCheck.price,
         minPrice: priceCheck.minPrice,
         maxPrice: priceCheck.maxPrice,
@@ -871,6 +908,13 @@ export const useAppStore = create<AppStore>()((set, get) => {
         if (parent.gameId !== gameId || parent.groupId !== groupId) return { ok: false, error: '所属组合项必须与子项在同一分组' };
         if (hasChildren) return { ok: false, error: '组合项本身不能再作为其他项目的子项' };
       }
+      const linkedRaw = patch.linkedItemId !== undefined ? patch.linkedItemId : (current.linkedItemId ?? null);
+      if (linkedRaw && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
+      const linkedItemId = parentId ? linkedRaw : null;
+      if (linkedItemId) {
+        const linkErr = validateLinkedItem(state.items, linkedItemId, parentId!, id, gameId);
+        if (linkErr) return { ok: false, error: linkErr };
+      }
       const siblings = state.items.filter((i) => i.groupId === groupId && (i.parentId ?? null) === parentId && i.id !== id);
       if (patch.name !== undefined && isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = patch.mapId !== undefined ? patch.mapId : (current.mapId ?? null);
@@ -891,6 +935,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
       let priceCheck: { ok: true; price: number | null; minPrice: number | null; maxPrice: number | null } | { ok: false; error: string };
       if (autoPrice === 'sum-children') {
         priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
+      } else if (linkedItemId) {
+        priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
       } else {
         if (parentId && merged.priceType === 'range') return { ok: false, error: '子项仅支持固定价或免费，不支持范围价' };
         priceCheck = normalizePriceFields(merged);
@@ -904,8 +950,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
         parentId,
         autoPrice,
         mapId,
+        linkedItemId,
         name,
-        priceType: autoPrice === 'sum-children' ? 'fixed' : merged.priceType,
+        priceType: autoPrice === 'sum-children' || linkedItemId ? 'fixed' : merged.priceType,
         price: priceCheck.price,
         minPrice: priceCheck.minPrice,
         maxPrice: priceCheck.maxPrice,
@@ -937,7 +984,12 @@ export const useAppStore = create<AppStore>()((set, get) => {
       commit({
         items: state.items
           .filter((i) => !removedIds.has(i.id))
-          .map((i) => (i.mapId && removedIds.has(i.mapId) ? { ...i, mapId: null, updatedAt: now } : i)),
+          .map((i) => {
+            let next = i;
+            if (i.mapId && removedIds.has(i.mapId)) next = { ...next, mapId: null, updatedAt: now };
+            if (i.linkedItemId && removedIds.has(i.linkedItemId)) next = { ...next, linkedItemId: null, updatedAt: now };
+            return next;
+          }),
         orders: state.orders.map((o) => {
           let changed = false;
           const items = o.items.map((it) => {

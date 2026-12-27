@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard, IconButton, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { buildPriceIndex, getItemMapName, getMapOptions, sortBySort } from '@/domain/priceTree';
+import { buildPriceIndex, getItemMapName, getLinkedTarget, getMapOptions, sortBySort } from '@/domain/priceTree';
 import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -399,6 +399,11 @@ export function PricePage() {
                                             <div className="row row-wrap">
                                               <span className="price-item-name">{child.name}</span>
                                               <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{PRICE_TYPE_LABEL[child.priceType]}</Badge>
+                                              {child.linkedItemId && (
+                                                <Badge tone="violet">
+                                                  关联：{getLinkedTarget(child, items)?.name ?? '已失效'}
+                                                </Badge>
+                                              )}
                                               {getItemMapName(child, items) && (
                                                 <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
                                               )}
@@ -477,6 +482,7 @@ export function PricePage() {
             defaultGroupId={itemModal.groupId}
             gameId={current.id}
             groups={groups}
+            items={items}
             mapOptions={mapOptions}
             onClose={() => setItemModal({ open: false, groupId: null, item: null, parent: null })}
           />

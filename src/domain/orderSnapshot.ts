@@ -15,7 +15,7 @@ export function createOrderItemSnapshot(
   let actualUnitPrice: Cents = 0;
   let actualPriceFilled = true;
   if (item.priceType === 'fixed') {
-    actualUnitPrice = item.autoPrice === 'sum-children' ? getEffectivePrice(item, allItems) : (item.price ?? 0);
+    actualUnitPrice = getEffectivePrice(item, allItems);
   } else if (item.priceType === 'range') {
     actualUnitPrice = 0;
     actualPriceFilled = false;
@@ -34,9 +34,7 @@ export function createOrderItemSnapshot(
     referenceType: item.priceType,
     referencePrice:
       item.priceType === 'fixed'
-        ? item.autoPrice === 'sum-children'
-          ? getEffectivePrice(item, allItems)
-          : (item.price ?? 0)
+        ? getEffectivePrice(item, allItems)
         : null,
     referenceMinPrice: item.priceType === 'range' ? item.minPrice : null,
     referenceMaxPrice: item.priceType === 'range' ? item.maxPrice : null,
