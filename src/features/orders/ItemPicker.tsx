@@ -12,10 +12,12 @@ import {
   getLinkedItemIds,
   linkedTargetNames,
   priceLabelWithItems,
+  resolveLinkedQuantity,
   sortBySort,
   type LinkedContentGroup,
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
+import { calcSubtotal } from '@/domain/orderCalc';
 import { createOrderItemSnapshot } from '@/domain/orderSnapshot';
 
 const TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -26,9 +28,26 @@ interface PickerEntry {
   children: PriceItem[];
 }
 
+/** One selectable unit in the picker: underlying price item plus the linked quantity to apply. */
+interface SelectableUnit {
+  key: string;
+  item: PriceItem;
+  quantity: number;
+}
+
+interface LinkedGroupView {
+  group: LinkedContentGroup;
+  quantity: number;
+  units: SelectableUnit[];
+}
+
 interface LinkedView {
-  groups: LinkedContentGroup[];
-  leaves: PriceItem[];
+  groups: LinkedGroupView[];
+  units: SelectableUnit[];
+}
+
+function unitPriceCents(unit: SelectableUnit, items: PriceItem[]): number {
+  return childPriceCents(unit.item, items) * unit.quantity;
 }
 
 export function ItemPicker({
@@ -49,13 +68,13 @@ export function ItemPicker({
   addedIds: Set<string>;
 }) {
   const navigate = useNavigate();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Record<string, SelectableUnit>>({});
   const [keyword, setKeyword] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!open) return;
-    setSelected(new Set());
+    setSelected({});
     setKeyword('');
     setExpandedIds(new Set());
   }, [open, game?.id]);
@@ -88,39 +107,41 @@ export function ItemPicker({
           return { ...g, items: leaves };
         })
         .filter((g) => g.items.length > 0);
-      const seen = new Set<string>();
-      const leaves: PriceItem[] = [];
-      for (const g of filteredGroups) {
-        for (const leaf of g.items) {
-          if (seen.has(leaf.id)) continue;
-          seen.add(leaf.id);
-          leaves.push(leaf);
-        }
-      }
-      map.set(it.id, { groups: filteredGroups, leaves });
+      const groupViews: LinkedGroupView[] = filteredGroups.map((g) => {
+        const quantity = resolveLinkedQuantity(g.target, it.linkedItemQuantities);
+        const units: SelectableUnit[] = g.items.map((leaf) => ({
+          key: `link:${it.id}:${g.target.id}:${leaf.id}`,
+          item: leaf,
+          quantity,
+        }));
+        return { group: g, quantity, units };
+      });
+      map.set(it.id, { groups: groupViews, units: groupViews.flatMap((gv) => gv.units) });
     }
     return map;
     // matches depends on kw and items
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, groups, addedIds, kw]);
 
-  const toggle = (id: string) => {
+  const isSelected = (key: string) => Object.prototype.hasOwnProperty.call(selected, key);
+
+  const toggleUnit = (unit: SelectableUnit) => {
     setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const next = { ...prev };
+      if (next[unit.key]) delete next[unit.key];
+      else next[unit.key] = unit;
       return next;
     });
   };
 
-  const toggleMany = (ids: string[]) => {
-    if (ids.length === 0) return;
+  const toggleMany = (units: SelectableUnit[]) => {
+    if (units.length === 0) return;
     setSelected((prev) => {
-      const next = new Set(prev);
-      const allSelected = ids.every((id) => next.has(id));
-      for (const id of ids) {
-        if (allSelected) next.delete(id);
-        else next.add(id);
+      const next = { ...prev };
+      const allSelected = units.every((u) => !!next[u.key]);
+      for (const u of units) {
+        if (allSelected) delete next[u.key];
+        else next[u.key] = u;
       }
       return next;
     });
@@ -135,12 +156,12 @@ export function ItemPicker({
     });
   };
 
-  const unitsForChild = (child: PriceItem): PriceItem[] => {
+  const unitsForChild = (child: PriceItem): SelectableUnit[] => {
     const view = linkedViews.get(child.id);
-    return view ? view.leaves : [child];
+    return view ? view.units : [{ key: child.id, item: child, quantity: 1 }];
   };
 
-  const unitsForChildren = (children: PriceItem[]): PriceItem[] => children.flatMap(unitsForChild);
+  const unitsForChildren = (children: PriceItem[]): SelectableUnit[] => children.flatMap(unitsForChild);
 
   const entriesForGroup = (group: PriceGroup): PickerEntry[] => {
     const groupItems = sortBySort(items.filter((it) => it.groupId === group.id));
@@ -155,7 +176,7 @@ export function ItemPicker({
         const children = allChildren.filter((c) => {
           if (!c.enabled) return false;
           const view = linkedViews.get(c.id);
-          if (view) return view.leaves.length > 0;
+          if (view) return view.units.length > 0;
           return !addedIds.has(c.id) && (parentMatched || matches(c));
         });
         if (!parentMatched && children.length === 0) continue;
@@ -175,37 +196,51 @@ export function ItemPicker({
     0,
   );
 
-  const selectedItems = useMemo(() => items.filter((it) => selected.has(it.id)), [items, selected]);
+  const selectedUnits = useMemo(() => Object.values(selected), [selected]);
   const selectedTotal = useMemo(
     () =>
-      selectedItems.reduce((sum, it) => {
-        if (it.priceType === 'fixed') return sum + getEffectivePrice(it, items);
+      selectedUnits.reduce((sum, u) => {
+        if (u.item.priceType === 'fixed') return sum + getEffectivePrice(u.item, items) * u.quantity;
         return sum; // free / range contribute 0 until actual price is filled in the order form
       }, 0),
-    [selectedItems, items],
+    [selectedUnits, items],
   );
 
   const confirm = () => {
     if (!game) return;
     const groupMap = new Map(groups.map((g) => [g.id, g]));
+    const orderIndex = new Map(items.map((it, idx) => [it.id, idx]));
+    const ordered = [...selectedUnits].sort(
+      (a, b) => (orderIndex.get(a.item.id) ?? 0) - (orderIndex.get(b.item.id) ?? 0),
+    );
     const out: OrderItem[] = [];
-    for (const it of items) {
-      if (!selected.has(it.id)) continue;
-      const group = groupMap.get(it.groupId);
-      if (group) out.push(createOrderItemSnapshot(game, group, it, items));
+    for (const unit of ordered) {
+      const group = groupMap.get(unit.item.groupId);
+      if (!group) continue;
+      const snap = createOrderItemSnapshot(game, group, unit.item, items);
+      if (unit.quantity !== 1) {
+        out.push({
+          ...snap,
+          quantity: unit.quantity,
+          subtotal: calcSubtotal(unit.quantity, snap.actualUnitPrice),
+        });
+      } else {
+        out.push(snap);
+      }
     }
     onConfirm(out);
     onClose();
   };
 
-  const renderLeafRow = (leaf: PriceItem, options: { key: string; prefixGroup?: string; nested?: boolean }) => {
-    const checked = selected.has(leaf.id);
+  const renderLeafRow = (unit: SelectableUnit, options: { key: string; prefixGroup?: string; nested?: boolean }) => {
+    const leaf = unit.item;
+    const checked = isSelected(unit.key);
     return (
       <label
         key={options.key}
         className={`picker-item picker-child picker-linked-leaf ${options.nested ? 'is-nested' : ''} ${checked ? 'checked' : ''}`}
       >
-        <input type="checkbox" checked={checked} onChange={() => toggle(leaf.id)} />
+        <input type="checkbox" checked={checked} onChange={() => toggleUnit(unit)} />
         <span className="picker-item-main">
           <span className="picker-item-name">
             <span className="picker-child-branch">↳</span>
@@ -214,6 +249,7 @@ export function ItemPicker({
             <Badge tone={leaf.priceType === 'free' ? 'green' : leaf.priceType === 'range' ? 'violet' : 'blue'}>
               {TYPE_LABEL[leaf.priceType]}
             </Badge>
+            {unit.quantity > 1 && <Badge tone="amber">数量 ×{unit.quantity}</Badge>}
             {getItemMapName(leaf, items) && <Badge tone="blue">地图：{getItemMapName(leaf, items)}</Badge>}
           </span>
           {(leaf.description || leaf.note) && (
@@ -223,6 +259,7 @@ export function ItemPicker({
         <span className="picker-item-price mono-num">
           {priceLabelWithItems(leaf, items)}
           {leaf.unit ? ` / ${leaf.unit}` : ''}
+          {unit.quantity > 1 ? ` ×${unit.quantity}` : ''}
         </span>
       </label>
     );
@@ -237,11 +274,11 @@ export function ItemPicker({
       footer={
         <>
           <span className="picker-foot-info" data-testid="picker-foot-info">
-            已选 {selected.size} 项 · 合计 <strong className="mono-num">{formatCents(selectedTotal)}</strong>
-            {selectedItems.some((it) => it.priceType === 'range') ? '（范围价项目加入订单后填写实际价）' : ''}
+            已选 {selectedUnits.length} 项 · 合计 <strong className="mono-num">{formatCents(selectedTotal)}</strong>
+            {selectedUnits.some((u) => u.item.priceType === 'range') ? '（范围价项目加入订单后填写实际价）' : ''}
           </span>
           <Button onClick={onClose}>取消</Button>
-          <Button variant="primary" disabled={selected.size === 0} onClick={confirm}>
+          <Button variant="primary" disabled={selectedUnits.length === 0} onClick={confirm}>
             添加所选项目
           </Button>
         </>
@@ -290,9 +327,10 @@ export function ItemPicker({
                     <div className="picker-items">
                       {entries.map(({ item: it, isBundle, children }) => {
                         if (!isBundle) {
+                          const unit: SelectableUnit = { key: it.id, item: it, quantity: 1 };
                           return (
-                            <label key={it.id} className={`picker-item ${selected.has(it.id) ? 'checked' : ''}`}>
-                              <input type="checkbox" checked={selected.has(it.id)} onChange={() => toggle(it.id)} />
+                            <label key={it.id} className={`picker-item ${isSelected(it.id) ? 'checked' : ''}`}>
+                              <input type="checkbox" checked={isSelected(it.id)} onChange={() => toggleUnit(unit)} />
                               <span className="picker-item-main">
                                 <span className="picker-item-name">
                                   {it.name}
@@ -313,11 +351,11 @@ export function ItemPicker({
                         }
                         const topExpanded = !!kw || expandedIds.has(it.id);
                         const units = unitsForChildren(children);
-                        const selectedUnitCount = units.filter((u) => selected.has(u.id)).length;
-                        const allUnitsPrice = units.reduce((s, u) => s + childPriceCents(u, items), 0);
+                        const selectedUnitCount = units.filter((u) => isSelected(u.key)).length;
+                        const allUnitsPrice = units.reduce((s, u) => s + unitPriceCents(u, items), 0);
                         const selectedUnitsPrice = units
-                          .filter((u) => selected.has(u.id))
-                          .reduce((s, u) => s + childPriceCents(u, items), 0);
+                          .filter((u) => isSelected(u.key))
+                          .reduce((s, u) => s + unitPriceCents(u, items), 0);
                         return (
                           <Fragment key={it.id}>
                             <div className={`picker-item picker-item-parent ${selectedUnitCount > 0 ? 'checked' : ''}`}>
@@ -342,7 +380,7 @@ export function ItemPicker({
                                 ref={(el) => {
                                   if (el) el.indeterminate = selectedUnitCount > 0 && selectedUnitCount < units.length;
                                 }}
-                                onChange={() => toggleMany(units.map((u) => u.id))}
+                                onChange={() => toggleMany(units)}
                               />
                               <span className="picker-item-main">
                                 <span className="picker-item-name">
@@ -381,7 +419,8 @@ export function ItemPicker({
                                 {children.map((child) => {
                                   const view = linkedViews.get(child.id);
                                   if (!view) {
-                                    const childChecked = selected.has(child.id);
+                                    const childUnit: SelectableUnit = { key: child.id, item: child, quantity: 1 };
+                                    const childChecked = isSelected(child.id);
                                     return (
                                       <label
                                         key={child.id}
@@ -390,7 +429,7 @@ export function ItemPicker({
                                         <input
                                           type="checkbox"
                                           checked={childChecked}
-                                          onChange={() => toggle(child.id)}
+                                          onChange={() => toggleUnit(childUnit)}
                                         />
                                         <span className="picker-item-main">
                                           <span className="picker-item-name">
@@ -422,12 +461,12 @@ export function ItemPicker({
                                   // 关联子项：可展开，自由勾选其关联项目下的子项内容
                                   const linkedKey = `linked:${child.id}`;
                                   const linkedExpanded = !!kw || expandedIds.has(linkedKey);
-                                  const leaves = view.leaves;
-                                  const leafSelectedCount = leaves.filter((l) => selected.has(l.id)).length;
-                                  const allLeavesPrice = leaves.reduce((s, l) => s + childPriceCents(l, items), 0);
+                                  const leaves = view.units;
+                                  const leafSelectedCount = leaves.filter((u) => isSelected(u.key)).length;
+                                  const allLeavesPrice = leaves.reduce((s, u) => s + unitPriceCents(u, items), 0);
                                   const selectedLeavesPrice = leaves
-                                    .filter((l) => selected.has(l.id))
-                                    .reduce((s, l) => s + childPriceCents(l, items), 0);
+                                    .filter((u) => isSelected(u.key))
+                                    .reduce((s, u) => s + unitPriceCents(u, items), 0);
                                   return (
                                     <Fragment key={child.id}>
                                       <div
@@ -455,7 +494,7 @@ export function ItemPicker({
                                           ref={(el) => {
                                             if (el) el.indeterminate = leafSelectedCount > 0 && leafSelectedCount < leaves.length;
                                           }}
-                                          onChange={() => toggleMany(leaves.map((l) => l.id))}
+                                          onChange={() => toggleMany(leaves)}
                                         />
                                         <span className="picker-item-main">
                                           <span className="picker-item-name">
@@ -497,20 +536,21 @@ export function ItemPicker({
                                           className="picker-linked-content"
                                           data-testid={`picker-linked-children-${child.id}`}
                                         >
-                                          {view.groups.map((g) => {
+                                          {view.groups.map((gv) => {
+                                            const g = gv.group;
                                             if (!g.isBundle) {
-                                              const leaf = g.items[0];
-                                              return renderLeafRow(leaf, {
+                                              const leafUnit = gv.units[0];
+                                              return renderLeafRow(leafUnit, {
                                                 key: g.target.id,
                                                 prefixGroup: g.groupName,
                                               });
                                             }
                                             const targetKey = `lt:${child.id}:${g.target.id}`;
                                             const targetExpanded = !!kw || expandedIds.has(targetKey);
-                                            const targetUnits = g.items;
-                                            const tSelected = targetUnits.filter((u) => selected.has(u.id));
-                                            const tAllPrice = targetUnits.reduce((s, u) => s + childPriceCents(u, items), 0);
-                                            const tSelectedPrice = tSelected.reduce((s, u) => s + childPriceCents(u, items), 0);
+                                            const targetUnits = gv.units;
+                                            const tSelected = targetUnits.filter((u) => isSelected(u.key));
+                                            const tAllPrice = targetUnits.reduce((s, u) => s + unitPriceCents(u, items), 0);
+                                            const tSelectedPrice = tSelected.reduce((s, u) => s + unitPriceCents(u, items), 0);
                                             return (
                                               <Fragment key={g.target.id}>
                                                 <div
@@ -538,7 +578,7 @@ export function ItemPicker({
                                                           tSelected.length > 0 && tSelected.length < targetUnits.length;
                                                       }
                                                     }}
-                                                    onChange={() => toggleMany(targetUnits.map((u) => u.id))}
+                                                    onChange={() => toggleMany(targetUnits)}
                                                   />
                                                   <span className="picker-item-main">
                                                     <span className="picker-item-name">
@@ -546,6 +586,7 @@ export function ItemPicker({
                                                       {g.groupName ? `${g.groupName} · ` : ''}
                                                       {g.target.name}
                                                       <Badge tone="violet">组合项 · 可自由选择子项</Badge>
+                                                      {gv.quantity > 1 && <Badge tone="amber">数量 ×{gv.quantity}</Badge>}
                                                       <span className="muted picker-child-count">
                                                         已选 {tSelected.length}/{targetUnits.length} 项
                                                       </span>
@@ -577,8 +618,11 @@ export function ItemPicker({
                                                     className="picker-children picker-linked-children"
                                                     data-testid={`picker-linked-target-children-${child.id}-${g.target.id}`}
                                                   >
-                                                    {targetUnits.map((leaf) =>
-                                                      renderLeafRow(leaf, { key: leaf.id, nested: true }),
+                                                    {targetUnits.map((leafUnit, idx) =>
+                                                      renderLeafRow(leafUnit, {
+                                                        key: `${leafUnit.item.id}-${idx}`,
+                                                        nested: true,
+                                                      }),
                                                     )}
                                                   </div>
                                                 )}

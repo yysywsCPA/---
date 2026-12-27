@@ -336,6 +336,7 @@ export function PricePage() {
                                           {PRICE_TYPE_LABEL[item.priceType]}
                                         </Badge>
                                       )}
+                                      {item.allowLinkedQuantity && <Badge tone="amber">关联可设数量</Badge>}
                                       {!item.enabled && <Badge tone="amber">已停用</Badge>}
                                       {isBundle && (
                                         <span className="muted child-count">

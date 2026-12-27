@@ -15,7 +15,15 @@ import type {
 } from '@/data/types';
 import { STORAGE_KEY, loadData, saveData, estimateBytes, SIZE_WARN_BYTES } from '@/data/storage';
 import { buildSeed, makeDefaultReader } from '@/data/seed';
-import { nextSort, reorderList, isNameTaken, syncDerivedPrices, createsLinkCycle, getLinkedItemIds } from '@/domain/priceTree';
+import {
+  nextSort,
+  reorderList,
+  isNameTaken,
+  syncDerivedPrices,
+  createsLinkCycle,
+  getLinkedItemIds,
+  normalizeLinkedItemQuantities,
+} from '@/domain/priceTree';
 import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
 import { buildBackup, backupFilename, parseBackupText, serializeBackup, validateAppData, type BackupFile } from '@/domain/backup';
 import { uid } from '@/lib/id';
@@ -69,6 +77,8 @@ export interface ItemInput {
   mapId?: ID | null;
   linkedItemId?: ID | null;
   linkedItemIds?: ID[];
+  linkedItemQuantities?: Record<ID, number>;
+  allowLinkedQuantity?: boolean;
   name: string;
   priceType: PriceType;
   price: Cents | null;
@@ -181,8 +191,14 @@ function validateLinkedItems(
 function clearRemovedLinks(item: PriceItem, removedIds: Set<ID>, now: string): PriceItem {
   const ids = getLinkedItemIds(item);
   const kept = ids.filter((id) => !removedIds.has(id));
-  if (kept.length === ids.length && !item.linkedItemId) return item;
-  return { ...item, linkedItemIds: kept, linkedItemId: null, updatedAt: now };
+  const qtyMap = item.linkedItemQuantities ?? {};
+  const hasRemovedQty = Object.keys(qtyMap).some((id) => removedIds.has(id));
+  if (kept.length === ids.length && !item.linkedItemId && !hasRemovedQty) return item;
+  const nextQty: Record<ID, number> = {};
+  for (const id of kept) {
+    if (qtyMap[id] !== undefined) nextQty[id] = qtyMap[id];
+  }
+  return { ...item, linkedItemIds: kept, linkedItemId: null, linkedItemQuantities: nextQty, updatedAt: now };
 }
 
 function pickData(s: AppData): AppData {
@@ -852,6 +868,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
         const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId!, null, input.gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }
+      const linkedItemQuantities = linkedItemIds.length
+        ? normalizeLinkedItemQuantities(linkedItemIds, input.linkedItemQuantities, state.items)
+        : {};
       const siblings = state.items.filter((i) => i.groupId === input.groupId && (i.parentId ?? null) === parentId);
       if (isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = input.mapId ?? null;
@@ -878,6 +897,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
         mapId,
         linkedItemId: null,
         linkedItemIds,
+        linkedItemQuantities,
+        allowLinkedQuantity: !parentId && !!input.allowLinkedQuantity,
         name,
         priceType: autoPrice === 'sum-children' || linkedItemIds.length > 0 ? 'fixed' : input.priceType,
         price: priceCheck.price,
@@ -936,6 +957,10 @@ export const useAppStore = create<AppStore>()((set, get) => {
         const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId!, id, gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }
+      const rawQuantities = patch.linkedItemQuantities !== undefined ? patch.linkedItemQuantities : (current.linkedItemQuantities ?? {});
+      const linkedItemQuantities = linkedItemIds.length
+        ? normalizeLinkedItemQuantities(linkedItemIds, rawQuantities, state.items)
+        : {};
       const siblings = state.items.filter((i) => i.groupId === groupId && (i.parentId ?? null) === parentId && i.id !== id);
       if (patch.name !== undefined && isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = patch.mapId !== undefined ? patch.mapId : (current.mapId ?? null);
@@ -973,6 +998,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
         mapId,
         linkedItemId: null,
         linkedItemIds,
+        linkedItemQuantities,
+        allowLinkedQuantity:
+          patch.allowLinkedQuantity !== undefined ? patch.allowLinkedQuantity : (current.allowLinkedQuantity ?? false),
         name,
         priceType: autoPrice === 'sum-children' || linkedItemIds.length > 0 ? 'fixed' : merged.priceType,
         price: priceCheck.price,
@@ -988,6 +1016,14 @@ export const useAppStore = create<AppStore>()((set, get) => {
       let nextItems = state.items.map((i) => (i.id === id ? next : i));
       if (parent) {
         nextItems = nextItems.map((i) => (i.id === parentId ? { ...i, autoPrice: 'sum-children' as const, priceType: 'fixed' as const, minPrice: null, maxPrice: null } : i));
+      }
+      if (patch.allowLinkedQuantity === false && current.allowLinkedQuantity) {
+        nextItems = nextItems.map((i) => {
+          if (!i.linkedItemQuantities || i.linkedItemQuantities[id] === undefined) return i;
+          const nextQty = { ...i.linkedItemQuantities };
+          delete nextQty[id];
+          return { ...i, linkedItemQuantities: nextQty, updatedAt: nowIso() };
+        });
       }
       commit({ items: nextItems });
       return { ok: true, id: undefined };

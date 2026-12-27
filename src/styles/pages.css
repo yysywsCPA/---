@@ -80,7 +80,6 @@
   gap: 10px;
   padding: 7px 9px;
   border-radius: 10px;
-  cursor: pointer;
   font-size: 13px;
 }
 
@@ -98,19 +97,59 @@
   flex: 1;
   min-width: 0;
   align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.item-link-option-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
 .item-link-option-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .item-link-option-price {
   white-space: nowrap;
   font-weight: 600;
+}
+
+.item-link-qty-flag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.item-link-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: var(--violet);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.item-link-qty input {
+  width: 58px;
+  padding: 4px 6px;
+  border: 1px solid var(--soft-border);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
 }
 
 .notice-bar {

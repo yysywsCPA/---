@@ -51,10 +51,48 @@ export function isSumBundle(item: Pick<PriceItem, 'autoPrice'>, items?: PriceIte
   return !!target.id && items.some((i) => i.parentId === target.id);
 }
 
+export const MAX_LINKED_QUANTITY = 999;
+
 /** Normalized list of linked project ids (supports legacy single linkedItemId data). */
 export function getLinkedItemIds(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>): string[] {
   const ids = item.linkedItemIds && item.linkedItemIds.length ? item.linkedItemIds : item.linkedItemId ? [item.linkedItemId] : [];
   return Array.from(new Set(ids.filter(Boolean)));
+}
+
+/** Effective linked quantity of a target project: depends on the target's allowLinkedQuantity switch. */
+export function resolveLinkedQuantity(
+  target: Pick<PriceItem, 'id' | 'allowLinkedQuantity'>,
+  quantities: Record<string, number> | null | undefined,
+): number {
+  if (!target.allowLinkedQuantity) return 1;
+  const raw = quantities?.[target.id];
+  const num = Number(raw);
+  if (raw === undefined || raw === null || !Number.isFinite(num)) return 1;
+  return Math.max(1, Math.min(MAX_LINKED_QUANTITY, Math.round(num)));
+}
+
+/** Linked quantity of a target for a specific sub-item. */
+export function getLinkedQuantity(
+  item: Pick<PriceItem, 'linkedItemQuantities'>,
+  target: Pick<PriceItem, 'id' | 'allowLinkedQuantity'>,
+): number {
+  return resolveLinkedQuantity(target, item.linkedItemQuantities);
+}
+
+/** Normalize a linked quantity map: only selected ids, only targets allowing quantity, only values > 1 kept. */
+export function normalizeLinkedItemQuantities(
+  ids: string[],
+  quantities: Record<string, number> | null | undefined,
+  allItems: PriceItem[],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const id of ids) {
+    const target = allItems.find((i) => i.id === id);
+    if (!target) continue;
+    const qty = resolveLinkedQuantity(target, quantities);
+    if (qty > 1) out[id] = qty;
+  }
+  return out;
 }
 
 /** Whether a price item is a sub-item linked to one or more price items. */
@@ -80,7 +118,12 @@ export function getLinkedTarget(item: Pick<PriceItem, 'linkedItemIds' | 'linkedI
 /** Display names of linked projects joined by 、 (invalid ids are shown as 已失效). */
 export function linkedTargetNames(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>, allItems: PriceItem[]): string {
   return getLinkedItemIds(item)
-    .map((id) => allItems.find((i) => i.id === id)?.name ?? '已失效')
+    .map((id) => {
+      const target = allItems.find((i) => i.id === id);
+      if (!target) return '已失效';
+      const qty = getLinkedQuantity(item as Pick<PriceItem, 'linkedItemQuantities'>, target);
+      return qty > 1 ? `${target.name} ×${qty}` : target.name;
+    })
     .join('、');
 }
 
@@ -115,13 +158,19 @@ export function getLinkedContentGroups(
   return out;
 }
 
-function linkedIdsPrice(ids: string[], allItems: PriceItem[], visited: Set<string>): number {
+function linkedIdsPrice(
+  source: Pick<PriceItem, 'linkedItemQuantities'>,
+  ids: string[],
+  allItems: PriceItem[],
+  visited: Set<string>,
+): number {
   let sum = 0;
   for (const id of ids) {
     if (visited.has(id)) continue;
     const target = allItems.find((i) => i.id === id);
     if (!target) continue;
-    sum += getEffectivePrice(target, allItems, new Set(visited));
+    const qty = resolveLinkedQuantity(target, source.linkedItemQuantities);
+    sum += getEffectivePrice(target, allItems, new Set(visited)) * qty;
   }
   return sum;
 }
@@ -135,7 +184,7 @@ export function childPriceCents(child: PriceItem, allItems: PriceItem[] = [], vi
   if (linkedIds.length > 0) {
     const nextVisited = new Set(visited);
     nextVisited.add(child.id);
-    return linkedIdsPrice(linkedIds, allItems, nextVisited);
+    return linkedIdsPrice(child, linkedIds, allItems, nextVisited);
   }
   if (child.priceType === 'free') return 0;
   if (child.priceType === 'fixed') return Math.max(0, child.price ?? 0);
@@ -149,7 +198,7 @@ export function getEffectivePrice(item: PriceItem, allItems: PriceItem[] = [], v
   nextVisited.add(item.id);
   const linkedIds = getLinkedItemIds(item);
   if (linkedIds.length > 0) {
-    return linkedIdsPrice(linkedIds, allItems, nextVisited);
+    return linkedIdsPrice(item, linkedIds, allItems, nextVisited);
   }
   const children = allItems.filter((c) => c.parentId === item.id);
   if (item.autoPrice === 'sum-children' || children.length > 0) {
@@ -164,7 +213,7 @@ export function syncDerivedPrices(items: PriceItem[]): PriceItem[] {
   return items.map((item) => {
     const linkedIds = getLinkedItemIds(item);
     if (linkedIds.length > 0) {
-      const resolved = linkedIdsPrice(linkedIds, items, new Set([item.id]));
+      const resolved = linkedIdsPrice(item, linkedIds, items, new Set([item.id]));
       if (item.priceType === 'fixed' && item.price === resolved && item.minPrice === null && item.maxPrice === null) {
         return item;
       }

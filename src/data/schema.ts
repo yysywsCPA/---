@@ -75,6 +75,8 @@ export const priceItemSchema = z.object({
   mapId: z.string().min(1).nullable().optional(),
   linkedItemIds: z.array(z.string().min(1)).optional(),
   linkedItemId: z.string().min(1).nullable().optional(),
+  linkedItemQuantities: z.record(z.string(), z.number().int().min(1).max(999)).optional(),
+  allowLinkedQuantity: z.boolean().optional(),
   name: z.string().min(1),
   priceType: z.enum(['fixed', 'range', 'free']),
   price: centsSchema.nullable(),
@@ -226,6 +228,10 @@ export function checkIntegrity(data: AppData): string | null {
       if (target.id === it.id) return `价目项目「${it.name}」不能关联自身`;
       if (target.parentId) return `价目项目「${it.name}」关联的代肝项目必须为顶层项目`;
       if (target.gameId !== it.gameId) return `价目项目「${it.name}」关联的代肝项目必须属于同一游戏分类`;
+    }
+    for (const [qtyItemId, qty] of Object.entries(it.linkedItemQuantities ?? {})) {
+      if (!Number.isInteger(qty) || qty < 1 || qty > 999) return `价目项目「${it.name}」的关联数量需为 1–999 的整数`;
+      if (!linkedIds.includes(qtyItemId)) return `价目项目「${it.name}」为未关联的项目设置了数量`;
     }
   }
   for (const o of data.orders) {

@@ -10,7 +10,9 @@ import {
   getLinkedTargets,
   getLinkTargetOptions,
   linkedTargetNames,
+  normalizeLinkedItemQuantities,
   priceLabelWithItems,
+  resolveLinkedQuantity,
   syncDerivedPrices,
 } from '@/domain/priceTree';
 import { createOrderItemSnapshot } from '@/domain/orderSnapshot';
@@ -210,6 +212,70 @@ describe('priceTree multi-linked sub-item pricing', () => {
     const legacy = getLinkedContentGroups({ linkedItemIds: undefined, linkedItemId: 'bundle' }, [bundle, b1, b2], groups);
     expect(legacy).toHaveLength(1);
     expect(legacy[0].items.map((i) => i.id)).toEqual(['b1', 'b2']);
+  });
+
+  it('multiplies linked target prices by the configured quantity only when the target allows quantity', () => {
+    const plain = makePriceItem({ id: 'plain', groupId: 'g-host', name: '普托', price: 10000, allowLinkedQuantity: true });
+    const locked = makePriceItem({ id: 'locked', groupId: 'g-host', name: '精托', price: 18000 });
+    const bundle = makePriceItem({
+      id: 'bundle',
+      groupId: 'g-map',
+      name: '四号谷地',
+      autoPrice: 'sum-children',
+      price: 6000,
+      allowLinkedQuantity: true,
+    });
+    const b1 = makePriceItem({ id: 'b1', groupId: 'g-map', parentId: 'bundle', name: '枢纽区', price: 6000, sort: 1 });
+    const parent = makePriceItem({ id: 'parent', groupId: 'g-pack', name: '开荒套餐', autoPrice: 'sum-children', price: 0 });
+    const c1 = makePriceItem({
+      id: 'c1',
+      groupId: 'g-pack',
+      parentId: 'parent',
+      name: '关联多个项目',
+      price: 0,
+      sort: 1,
+      linkedItemIds: ['plain', 'bundle'],
+      linkedItemQuantities: { plain: 2, bundle: 3 },
+    });
+    const c2 = makePriceItem({
+      id: 'c2',
+      groupId: 'g-pack',
+      parentId: 'parent',
+      name: '关联锁定数量项目',
+      price: 0,
+      sort: 2,
+      linkedItemIds: ['locked'],
+      linkedItemQuantities: { locked: 5 },
+    });
+    const items = [plain, locked, bundle, b1, parent, c1, c2];
+
+    expect(resolveLinkedQuantity(plain, { plain: 2 })).toBe(2);
+    expect(resolveLinkedQuantity(locked, { locked: 5 })).toBe(1);
+    expect(resolveLinkedQuantity(plain, { plain: 0 })).toBe(1);
+    expect(resolveLinkedQuantity(plain, { plain: 9999 })).toBe(999);
+    expect(childPriceCents(c1, items)).toBe(10000 * 2 + 6000 * 3);
+    expect(childPriceCents(c2, items)).toBe(18000);
+    expect(getEffectivePrice(parent, items)).toBe(10000 * 2 + 6000 * 3 + 18000);
+    expect(priceLabelWithItems(parent, items)).toBe(`¥${((10000 * 2 + 6000 * 3 + 18000) / 100).toFixed(2)}`);
+    expect(linkedTargetNames(c1, items)).toBe('普托 ×2、四号谷地 ×3');
+    expect(linkedTargetNames(c2, items)).toBe('精托');
+
+    const idx = buildPriceIndex(items);
+    expect(idx.labels.get('c1')).toBe(`¥${((10000 * 2 + 6000 * 3) / 100).toFixed(2)}`);
+    expect(idx.labels.get('parent')).toBe(`¥${((10000 * 2 + 6000 * 3 + 18000) / 100).toFixed(2)}`);
+    const synced = syncDerivedPrices(items);
+    expect(synced.find((i) => i.id === 'c1')?.price).toBe(10000 * 2 + 6000 * 3);
+    expect(synced.find((i) => i.id === 'c2')?.price).toBe(18000);
+    expect(synced.find((i) => i.id === 'parent')?.price).toBe(10000 * 2 + 6000 * 3 + 18000);
+
+    // target price changes still scale by the configured quantity
+    const changed = syncDerivedPrices(items.map((i) => (i.id === 'plain' ? { ...i, price: 12000 } : i)));
+    expect(changed.find((i) => i.id === 'c1')?.price).toBe(12000 * 2 + 6000 * 3);
+
+    // normalization keeps only selected targets that allow quantity and drops 1
+    expect(normalizeLinkedItemQuantities(['plain', 'bundle', 'locked'], { plain: 2, bundle: 1, locked: 5 }, items)).toEqual({
+      plain: 2,
+    });
   });
 });
 
@@ -437,5 +503,96 @@ describe('store multi-linked sub-item actions', () => {
     legacyItem.linkedItemId = scene.putuoId;
     const okLegacy = parseBackupText(JSON.stringify(legacy));
     expect(okLegacy.ok).toBe(true);
+  });
+
+  it('stores per-target linked quantities, respects the target allowLinkedQuantity switch and syncs prices', () => {
+    const store = () => useAppStore.getState();
+    const scene = setupScene();
+    expect(store().items.find((i) => i.id === scene.putuoId)?.allowLinkedQuantity).toBeFalsy();
+
+    // enable quantity on 普托 and 四号谷地, leave 精托 without the switch
+    expect(store().updateItem(scene.putuoId, { allowLinkedQuantity: true }).ok).toBe(true);
+    expect(store().updateItem(scene.sgId, { allowLinkedQuantity: true }).ok).toBe(true);
+    expect(store().updateItem(scene.jingtuoId, { price: 18000 }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === scene.putuoId)?.allowLinkedQuantity).toBe(true);
+    expect(store().items.find((i) => i.id === scene.jingtuoId)?.allowLinkedQuantity).toBeFalsy();
+
+    // create a linked sub-item with quantities: 普托×2 (¥100×2) + 四号谷地×3 (¥60×3)
+    const linked = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '开荒套餐内容',
+        parentId: scene.packId,
+        linkedItemIds: [scene.putuoId, scene.sgId],
+        linkedItemQuantities: { [scene.putuoId]: 2, [scene.sgId]: 3 },
+      }),
+    );
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({
+      linkedItemQuantities: { [scene.putuoId]: 2, [scene.sgId]: 3 },
+      price: 10000 * 2 + 6000 * 3,
+    });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(10000 * 2 + 6000 * 3);
+
+    // a target without the switch ignores the requested quantity (stays 1)
+    const lockedChild = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '锁定数量项目',
+        parentId: scene.packId,
+        linkedItemIds: [scene.jingtuoId],
+        linkedItemQuantities: { [scene.jingtuoId]: 4 },
+      }),
+    );
+    expect(lockedChild.ok).toBe(true);
+    if (!lockedChild.ok) return;
+    expect(store().items.find((i) => i.id === lockedChild.id)).toMatchObject({ linkedItemQuantities: {}, price: 18000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(10000 * 2 + 6000 * 3 + 18000);
+
+    // changing quantities recalculates child and parent prices automatically
+    expect(
+      store().updateItem(linked.id, { linkedItemQuantities: { [scene.putuoId]: 4, [scene.sgId]: 2 } }).ok,
+    ).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(10000 * 4 + 6000 * 2);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(10000 * 4 + 6000 * 2 + 18000);
+
+    // target price changes scale by the configured quantity
+    expect(store().updateItem(scene.putuoId, { price: 12000 }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(12000 * 4 + 6000 * 2);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(12000 * 4 + 6000 * 2 + 18000);
+
+    // turning the switch off forces quantity back to 1 and clears stored quantities referencing it
+    expect(store().updateItem(scene.putuoId, { allowLinkedQuantity: false }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({
+      linkedItemQuantities: { [scene.sgId]: 2 },
+      price: 12000 + 6000 * 2,
+    });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(12000 + 6000 * 2 + 18000);
+
+    // turning it back on starts from quantity 1 again (not a stale value)
+    expect(store().updateItem(scene.putuoId, { allowLinkedQuantity: true }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(12000 + 6000 * 2);
+    expect(store().updateItem(linked.id, { linkedItemQuantities: { [scene.putuoId]: 2 } }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(12000 * 2 + 6000);
+
+    // quantities are clamped to 1–999 and survive backup export / import
+    expect(store().updateItem(linked.id, { linkedItemQuantities: { [scene.putuoId]: 5000 } }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.linkedItemQuantities).toEqual({ [scene.putuoId]: 999 });
+    const backup = store().exportBackup();
+    expect(backup.ok).toBe(true);
+    if (!backup.ok) return;
+    const parsed = parseBackupText(backup.text);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.items.find((i) => i.id === linked.id)?.linkedItemQuantities).toEqual({ [scene.putuoId]: 999 });
+    expect(parsed.data.items.find((i) => i.id === scene.putuoId)?.allowLinkedQuantity).toBe(true);
+
+    // invalid quantity references are rejected on import
+    const broken = JSON.parse(backup.text) as {
+      data: { items: Array<{ id: string; linkedItemIds?: string[]; linkedItemQuantities?: Record<string, number> }> };
+    };
+    broken.data.items.find((i) => i.id === linked.id)!.linkedItemQuantities = { [scene.jingtuoId]: 2 };
+    const bad = parseBackupText(JSON.stringify(broken));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toContain('为未关联的项目设置了数量');
   });
 });

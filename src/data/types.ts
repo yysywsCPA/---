@@ -85,6 +85,10 @@ export interface PriceItem {
   linkedItemIds?: ID[];
   /** 旧版单关联字段（兼容早期数据）：新的多关联使用 linkedItemIds */
   linkedItemId?: ID | null;
+  /** 关联数量：键为被关联项目 id，值为关联个数（仅被关联项目开启 allowLinkedQuantity 时生效，默认 1） */
+  linkedItemQuantities?: Record<ID, number>;
+  /** 其他项目的子项关联本项目时，是否允许自由设置本项目的关联数量 */
+  allowLinkedQuantity?: boolean;
   name: string;
   priceType: PriceType;
   price: Cents | null;
