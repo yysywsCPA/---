@@ -103,7 +103,7 @@ test('price list: a sub-item can link to multiple projects, prices auto-sum and 
   await expect(childRow).toContainText('关联：普托、四号谷地');
   await expect(packRow.locator('.price-item-price')).toContainText('¥280.00');
 
-  // item picker and order form calculate with the summed linked prices
+  // item picker: linked project contents are expandable and freely selectable with live pricing
   await navTo(page, '代肝订单');
   await page.locator('.topbar').getByRole('button', { name: '新建订单' }).click();
   await expect(page.locator('#order-game')).not.toHaveValue('');
@@ -113,24 +113,74 @@ test('price list: a sub-item can link to multiple projects, prices auto-sum and 
   const foot = page.getByTestId('picker-foot-info');
   const packPicker = picker.locator('.picker-item-parent', { hasText: '开荒套餐A' });
   await expect(packPicker.locator('.picker-item-price')).toContainText('全部 ¥280.00');
+  await expect(packPicker).toContainText('已选 0/7 项');
   await packPicker.getByRole('button', { name: '展开子项 开荒套餐A' }).click();
-  const pickerChild = picker.locator('.picker-child', { hasText: '开荒套餐内容' });
-  await expect(pickerChild.locator('.picker-item-price')).toContainText('¥280.00');
-  await expect(pickerChild).toContainText('关联：普托、四号谷地');
+  const linkedRow = picker.locator('.picker-linked-parent', { hasText: '开荒套餐内容' });
+  await expect(linkedRow.locator('.picker-item-price')).toContainText('全部 ¥280.00');
+  await expect(linkedRow).toContainText('关联：普托、四号谷地');
+  await expect(linkedRow).toContainText('已选 0/7 项');
+
+  // selecting the whole package toggles all freely selectable contents (普托 + 6 四号谷地子区域)
   await packPicker.locator('input[type=checkbox]').check();
-  await expect(foot).toContainText('已选 1 项 · 合计 ¥280.00');
+  await expect(foot).toContainText('已选 7 项 · 合计 ¥280.00');
   await expect(packPicker.locator('.picker-item-price')).toContainText('已选 ¥280.00');
+  await expect(linkedRow.locator('.picker-item-price')).toContainText('已选 ¥280.00');
+  await packPicker.locator('input[type=checkbox]').uncheck();
+  await expect(foot).toContainText('已选 0 项 · 合计 ¥0.00');
+
+  // expand the linked child: plain targets and bundle targets are listed separately
+  await linkedRow.getByRole('button', { name: '展开子项 开荒套餐内容' }).click();
+  const linkedContent = picker.locator('.picker-linked-content');
+  await expect(linkedContent).toBeVisible();
+  const putuoLeaf = linkedContent.locator('.picker-linked-leaf', { hasText: '托管 · 普托' });
+  await expect(putuoLeaf.locator('.picker-item-price')).toContainText('¥120.00');
+  const sgTarget = linkedContent.locator('.picker-linked-target', { hasText: '四号谷地' });
+  await expect(sgTarget.locator('.picker-item-price')).toContainText('全部 ¥160.00');
+  await expect(sgTarget).toContainText('已选 0/6 项');
+  await sgTarget.getByRole('button', { name: '展开子项 四号谷地' }).click();
+  const nestedLeaves = linkedContent.locator('.picker-linked-leaf.is-nested');
+  await expect(nestedLeaves).toHaveCount(6);
+  await expect(nestedLeaves.filter({ hasText: '枢纽区' }).locator('.picker-item-price')).toContainText('¥40.00');
+  await expect(nestedLeaves.filter({ hasText: '供能高地' }).locator('.picker-item-price')).toContainText('¥20.00');
+
+  // freely pick individual contents under different linked projects and watch prices recalculate live
+  await putuoLeaf.locator('input[type=checkbox]').check();
+  await expect(foot).toContainText('已选 1 项 · 合计 ¥120.00');
+  await expect(linkedRow.locator('.picker-item-price')).toContainText('已选 ¥120.00');
+  await expect(packPicker.locator('.picker-item-price')).toContainText('已选 ¥120.00');
+  await expect(packPicker).toContainText('已选 1/7 项');
+
+  await nestedLeaves.filter({ hasText: '枢纽区' }).locator('input[type=checkbox]').check();
+  await expect(foot).toContainText('已选 2 项 · 合计 ¥160.00');
+  await expect(sgTarget.locator('.picker-item-price')).toContainText('已选 ¥40.00');
+  await expect(sgTarget.locator('.picker-item-price')).toContainText('全部 ¥160.00');
+  await expect(sgTarget).toContainText('已选 1/6 项');
+  await expect(linkedRow.locator('.picker-item-price')).toContainText('已选 ¥160.00');
+
+  await nestedLeaves.filter({ hasText: '供能高地' }).locator('input[type=checkbox]').check();
+  await expect(foot).toContainText('已选 3 项 · 合计 ¥180.00');
+  await expect(sgTarget.locator('.picker-item-price')).toContainText('已选 ¥60.00');
+  await expect(sgTarget).toContainText('已选 2/6 项');
+  await expect(linkedRow.locator('.picker-item-price')).toContainText('已选 ¥180.00');
+  await expect(packPicker.locator('.picker-item-price')).toContainText('已选 ¥180.00');
+  await expect(packPicker).toContainText('已选 3/7 项');
+
   await picker.getByRole('button', { name: '添加所选项目' }).click();
   await expect(picker).toBeHidden();
 
-  await expect(page.locator('.order-item-row')).toHaveCount(1);
-  const orderRow = page.locator('.order-item-row', { hasText: '开荒套餐内容' });
-  await expect(orderRow).toContainText('参考价 ¥280.00');
-  await expect(page.getByTestId('summary-items-total')).toHaveText('¥280.00');
-  await expect(page.getByTestId('summary-total')).toHaveText('¥280.00');
+  // the selected linked contents become individual order items with their own source group / price
+  await expect(page.locator('.order-item-row')).toHaveCount(3);
+  await expect(page.locator('.order-item-row', { hasText: '普托' })).toContainText('参考价 ¥120.00');
+  await expect(page.locator('.order-item-row', { hasText: '枢纽区' })).toContainText('参考价 ¥40.00');
+  await expect(page.locator('.order-item-row', { hasText: '供能高地' })).toContainText('参考价 ¥20.00');
+  await expect(page.getByTestId('summary-items-total')).toHaveText('¥180.00');
+  await expect(page.getByTestId('summary-total')).toHaveText('¥180.00');
 
   await page.locator('.order-form').getByRole('button', { name: '保存为待完成' }).first().click();
   await expect(page.locator('.topbar-title')).toHaveText('订单详情');
-  await expect(page.locator('.detail-side .summary-total')).toContainText('¥280.00');
-  await expect(page.locator('.detail-table')).toContainText('开荒套餐内容');
+  await expect(page.locator('.detail-side .summary-total')).toContainText('¥180.00');
+  await expect(page.locator('.detail-table tbody tr')).toHaveCount(3);
+  await expect(page.locator('.detail-table')).toContainText('普托');
+  await expect(page.locator('.detail-table')).toContainText('枢纽区');
+  await expect(page.locator('.detail-table')).toContainText('供能高地');
 });

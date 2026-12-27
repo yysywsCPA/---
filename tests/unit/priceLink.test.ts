@@ -5,6 +5,7 @@ import {
   childPriceCents,
   createsLinkCycle,
   getEffectivePrice,
+  getLinkedContentGroups,
   getLinkedItemIds,
   getLinkedTargets,
   getLinkTargetOptions,
@@ -177,6 +178,38 @@ describe('priceTree multi-linked sub-item pricing', () => {
     const options = getLinkTargetOptions([plain, bundle, range, parent, child, otherGame], groups, 'game1', 'parent', null);
     expect(options.map((o) => o.item.id).sort()).toEqual(['bundle', 'plain']);
     expect(options.find((o) => o.item.id === 'plain')?.groupName).toBe('托管');
+  });
+
+  it('expands a linked sub-item into linked targets and their freely selectable child contents', () => {
+    const groups = [
+      { id: 'g1', gameId: 'game1', name: '托管', sort: 1, enabled: true, note: '', createdAt: '', updatedAt: '' },
+      { id: 'g2', gameId: 'game1', name: '地图收集', sort: 2, enabled: true, note: '', createdAt: '', updatedAt: '' },
+      { id: 'g3', gameId: 'game1', name: '开荒套餐', sort: 3, enabled: true, note: '', createdAt: '', updatedAt: '' },
+    ];
+    const plain = makePriceItem({ id: 'plain', gameId: 'game1', groupId: 'g1', name: '普托', price: 10000 });
+    const disabledTarget = makePriceItem({ id: 'off', gameId: 'game1', groupId: 'g1', name: '已停用项目', price: 5000, enabled: false });
+    const bundle = makePriceItem({ id: 'bundle', gameId: 'game1', groupId: 'g2', name: '四号谷地', autoPrice: 'sum-children', price: 6000 });
+    const b1 = makePriceItem({ id: 'b1', gameId: 'game1', groupId: 'g2', parentId: 'bundle', name: '枢纽区', price: 4000, sort: 1 });
+    const b2 = makePriceItem({ id: 'b2', gameId: 'game1', groupId: 'g2', parentId: 'bundle', name: '高地', price: 2000, sort: 2 });
+    const bOff = makePriceItem({ id: 'bOff', gameId: 'game1', groupId: 'g2', parentId: 'bundle', name: '停用子区', price: 3000, enabled: false, sort: 3 });
+    const child = makePriceItem({
+      id: 'child',
+      gameId: 'game1',
+      groupId: 'g3',
+      parentId: 'parent',
+      name: '开荒内容',
+      linkedItemIds: ['plain', 'bundle', 'off'],
+      price: 0,
+    });
+    const content = getLinkedContentGroups(child, [plain, disabledTarget, bundle, b1, b2, bOff, child], groups);
+    expect(content.map((g) => [g.target.id, g.groupName, g.isBundle, g.items.map((i) => i.id)])).toEqual([
+      ['plain', '托管', false, ['plain']],
+      ['bundle', '地图收集', true, ['b1', 'b2']],
+    ]);
+    // legacy single-linked data expands as well
+    const legacy = getLinkedContentGroups({ linkedItemIds: undefined, linkedItemId: 'bundle' }, [bundle, b1, b2], groups);
+    expect(legacy).toHaveLength(1);
+    expect(legacy[0].items.map((i) => i.id)).toEqual(['b1', 'b2']);
   });
 });
 

@@ -84,6 +84,37 @@ export function linkedTargetNames(item: Pick<PriceItem, 'linkedItemIds' | 'linke
     .join('、');
 }
 
+export interface LinkedContentGroup {
+  target: PriceItem;
+  groupName: string;
+  /** 被关联目标本身是组合项时，可自由勾选其下启用的子项 */
+  isBundle: boolean;
+  /** 可自由勾选的内容：组合项为启用子项，普通项目为项目自身 */
+  items: PriceItem[];
+}
+
+/** Expand a linked sub-item into its linked target projects and their selectable child contents. */
+export function getLinkedContentGroups(
+  child: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>,
+  allItems: PriceItem[],
+  groups: PriceGroup[],
+): LinkedContentGroup[] {
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  const out: LinkedContentGroup[] = [];
+  for (const target of getLinkedTargets(child, allItems)) {
+    if (!target.enabled) continue;
+    const children = getChildItems(allItems, target.id).filter((c) => c.enabled);
+    const isBundle = children.length > 0;
+    out.push({
+      target,
+      groupName: groupById.get(target.groupId)?.name ?? '',
+      isBundle,
+      items: isBundle ? children : [target],
+    });
+  }
+  return out;
+}
+
 function linkedIdsPrice(ids: string[], allItems: PriceItem[], visited: Set<string>): number {
   let sum = 0;
   for (const id of ids) {
