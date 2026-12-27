@@ -8,7 +8,8 @@ import {
   getChildItems,
   getEffectivePrice,
   getItemMapName,
-  getLinkedTarget,
+  getLinkedItemIds,
+  linkedTargetNames,
   priceLabelWithItems,
   sortBySort,
 } from '@/domain/priceTree';
@@ -281,8 +282,8 @@ export function ItemPicker({
                                           <span className="picker-child-branch">↳</span>
                                           {child.name}
                                           <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{TYPE_LABEL[child.priceType]}</Badge>
-                                          {child.linkedItemId && (
-                                            <Badge tone="violet">关联：{getLinkedTarget(child, items)?.name ?? '已失效'}</Badge>
+                                          {getLinkedItemIds(child).length > 0 && (
+                                            <Badge tone="violet">关联：{linkedTargetNames(child, items)}</Badge>
                                           )}
                                           {getItemMapName(child, items) && (
                                             <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>

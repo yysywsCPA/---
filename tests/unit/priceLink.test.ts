@@ -5,7 +5,10 @@ import {
   childPriceCents,
   createsLinkCycle,
   getEffectivePrice,
+  getLinkedItemIds,
+  getLinkedTargets,
   getLinkTargetOptions,
+  linkedTargetNames,
   priceLabelWithItems,
   syncDerivedPrices,
 } from '@/domain/priceTree';
@@ -73,8 +76,8 @@ function setupScene() {
   };
 }
 
-describe('priceTree linked sub-item pricing', () => {
-  it('adds linked target prices (including bundles) into bundle sums and keeps them in sync', () => {
+describe('priceTree multi-linked sub-item pricing', () => {
+  it('sums all linked targets (including bundles) into bundle sums and keeps them in sync', () => {
     const plain = makePriceItem({ id: 'plain', groupId: 'g-host', name: '普托', price: 10000 });
     const bundle = makePriceItem({
       id: 'bundle',
@@ -92,53 +95,70 @@ describe('priceTree linked sub-item pricing', () => {
       autoPrice: 'sum-children',
       price: 0,
     });
-    const c1 = makePriceItem({ id: 'c1', groupId: 'g-pack', parentId: 'parent', name: '关联普托', price: 0, sort: 1, linkedItemId: 'plain' });
-    const c2 = makePriceItem({ id: 'c2', groupId: 'g-pack', parentId: 'parent', name: '关联四号谷地', price: 0, sort: 2, linkedItemId: 'bundle' });
-    const c3 = makePriceItem({ id: 'c3', groupId: 'g-pack', parentId: 'parent', name: '手动子项', price: 500, sort: 3 });
-    const items = [plain, bundle, b1, b2, parent, c1, c2, c3];
+    const c1 = makePriceItem({
+      id: 'c1',
+      groupId: 'g-pack',
+      parentId: 'parent',
+      name: '关联多个项目',
+      price: 0,
+      sort: 1,
+      linkedItemIds: ['plain', 'bundle'],
+    });
+    const c2 = makePriceItem({ id: 'c2', groupId: 'g-pack', parentId: 'parent', name: '手动子项', price: 500, sort: 2 });
+    const items = [plain, bundle, b1, b2, parent, c1, c2];
 
-    expect(childPriceCents(c1, items)).toBe(10000);
-    expect(childPriceCents(c2, items)).toBe(6500);
+    expect(getLinkedItemIds(c1)).toEqual(['plain', 'bundle']);
+    expect(getLinkedTargets(c1, items).map((i) => i.id)).toEqual(['plain', 'bundle']);
+    expect(linkedTargetNames(c1, items)).toBe('普托、四号谷地');
+    expect(childPriceCents(c1, items)).toBe(16500);
     expect(getEffectivePrice(parent, items)).toBe(17000);
     expect(priceLabelWithItems(parent, items)).toBe('¥170.00');
-    expect(priceLabelWithItems(c1, items)).toBe('¥100.00');
-    expect(priceLabelWithItems(c2, items)).toBe('¥65.00');
+    expect(priceLabelWithItems(c1, items)).toBe('¥165.00');
 
     const synced = syncDerivedPrices(items);
-    expect(synced.find((i) => i.id === 'c1')).toMatchObject({ priceType: 'fixed', price: 10000 });
-    expect(synced.find((i) => i.id === 'c2')).toMatchObject({ priceType: 'fixed', price: 6500 });
+    expect(synced.find((i) => i.id === 'c1')).toMatchObject({ priceType: 'fixed', price: 16500 });
     expect(synced.find((i) => i.id === 'parent')?.price).toBe(17000);
 
     const idx = buildPriceIndex(items);
-    expect(idx.labels.get('c1')).toBe('¥100.00');
-    expect(idx.labels.get('c2')).toBe('¥65.00');
+    expect(idx.labels.get('c1')).toBe('¥165.00');
     expect(idx.labels.get('parent')).toBe('¥170.00');
 
-    // target price changes propagate to linked children and the parent sum
+    // target price changes propagate to the multi-linked child and the parent sum
     const targetChanged = syncDerivedPrices(items.map((i) => (i.id === 'plain' ? { ...i, price: 12000 } : i)));
-    expect(targetChanged.find((i) => i.id === 'c1')?.price).toBe(12000);
+    expect(targetChanged.find((i) => i.id === 'c1')?.price).toBe(18500);
     expect(targetChanged.find((i) => i.id === 'parent')?.price).toBe(19000);
 
-    // disabling a linked child removes it from the bundle sum; disabling a bundle target child lowers its price
-    const disabledChild = items.map((i) => (i.id === 'c1' ? { ...i, enabled: false } : i));
-    expect(getEffectivePrice(parent, disabledChild)).toBe(7000);
+    // disabling a bundle target child lowers the linked child price and the parent sum
     const disabledBundleChild = items.map((i) => (i.id === 'b2' ? { ...i, enabled: false } : i));
+    expect(getEffectivePrice(c1, disabledBundleChild)).toBe(14000);
     expect(getEffectivePrice(parent, disabledBundleChild)).toBe(14500);
 
-    // missing target contributes 0 and never crashes
-    expect(childPriceCents({ ...c1, linkedItemId: 'missing' }, items)).toBe(0);
+    // disabling a linked child removes all of its linked targets from the bundle sum
+    const disabledChild = items.map((i) => (i.id === 'c1' ? { ...i, enabled: false } : i));
+    expect(getEffectivePrice(parent, disabledChild)).toBe(500);
+
+    // missing targets in a multi-link list contribute 0 and never crash
+    expect(childPriceCents({ ...c1, linkedItemIds: ['plain', 'missing'] }, items)).toBe(10000);
+
+    // legacy single-linked data still resolves through getLinkedItemIds
+    const legacy = { ...c1, linkedItemIds: undefined, linkedItemId: 'plain' };
+    expect(getLinkedItemIds(legacy)).toEqual(['plain']);
+    expect(childPriceCents(legacy, items)).toBe(10000);
   });
 
   it('guards against circular links between bundles', () => {
     const a = makePriceItem({ id: 'a', name: '套餐A', autoPrice: 'sum-children', price: 0 });
-    const ac = makePriceItem({ id: 'ac', parentId: 'a', name: '子A', linkedItemId: 'b', price: 0 });
+    const ac = makePriceItem({ id: 'ac', parentId: 'a', name: '子A', linkedItemIds: ['b'], price: 0 });
     const b = makePriceItem({ id: 'b', name: '套餐B', autoPrice: 'sum-children', price: 0 });
-    const bc = makePriceItem({ id: 'bc', parentId: 'b', name: '子B', linkedItemId: 'a', price: 0 });
-    const items = [a, ac, b, bc];
+    const bc = makePriceItem({ id: 'bc', parentId: 'b', name: '子B', linkedItemIds: ['a'], price: 0 });
+    const plain = makePriceItem({ id: 'plain', name: '普托', price: 1000 });
+    const items = [a, ac, b, bc, plain];
     expect(() => getEffectivePrice(a, items)).not.toThrow();
     expect(getEffectivePrice(a, items)).toBe(0);
-    expect(syncDerivedPrices(items).every((i) => i.price === 0)).toBe(true);
+    expect(syncDerivedPrices(items).every((i) => ['a', 'ac', 'b', 'bc'].includes(i.id) ? i.price === 0 : true)).toBe(true);
     expect(createsLinkCycle(items, 'a', 'b')).toBe(true);
+    expect(createsLinkCycle(items, 'a', ['plain', 'b'])).toBe(true);
+    expect(createsLinkCycle(items, 'a', ['plain'])).toBe(false);
     expect(createsLinkCycle(items, 'a', 'a')).toBe(true);
   });
 
@@ -149,107 +169,118 @@ describe('priceTree linked sub-item pricing', () => {
       { id: 'g3', gameId: 'game2', name: '其他游戏', sort: 1, enabled: true, note: '', createdAt: '', updatedAt: '' },
     ];
     const plain = makePriceItem({ id: 'plain', gameId: 'game1', groupId: 'g1', name: '普托', price: 10000 });
+    const bundle = makePriceItem({ id: 'bundle', gameId: 'game1', groupId: 'g1', name: '组合项目', autoPrice: 'sum-children', price: 0 });
     const range = makePriceItem({ id: 'range', gameId: 'game1', groupId: 'g1', name: '范围项目', priceType: 'range', minPrice: 100, maxPrice: 200 });
     const parent = makePriceItem({ id: 'parent', gameId: 'game1', groupId: 'g2', name: '开荒套餐', autoPrice: 'sum-children', price: 0 });
     const child = makePriceItem({ id: 'child', gameId: 'game1', groupId: 'g2', parentId: 'parent', name: '子项', price: 100 });
     const otherGame = makePriceItem({ id: 'other', gameId: 'game2', groupId: 'g3', name: '别的项目', price: 5000 });
-    const options = getLinkTargetOptions([plain, range, parent, child, otherGame], groups, 'game1', 'parent', null);
-    expect(options.map((o) => o.item.id)).toEqual(['plain']);
-    expect(options[0].groupName).toBe('托管');
+    const options = getLinkTargetOptions([plain, bundle, range, parent, child, otherGame], groups, 'game1', 'parent', null);
+    expect(options.map((o) => o.item.id).sort()).toEqual(['bundle', 'plain']);
+    expect(options.find((o) => o.item.id === 'plain')?.groupName).toBe('托管');
   });
 });
 
-describe('store linked sub-item actions', () => {
+describe('store multi-linked sub-item actions', () => {
   beforeEach(reset);
 
-  it('links a sub-item to another group project, auto-calculates prices and reacts to target edits', () => {
+  it('links a sub-item to multiple projects, sums prices and reacts to target edits', () => {
     const store = () => useAppStore.getState();
     const scene = setupScene();
 
-    // add linked sub-item referencing 托管 · 普托 (¥100)
+    // add one linked sub-item referencing 托管 · 普托 (¥100) + 地图收集 · 四号谷地 (¥60)
     const linked1 = store().addItem(
       baseItemInput(scene.gameId, scene.packGroupId, {
-        name: '关联普托',
+        name: '开荒套餐内容',
         parentId: scene.packId,
-        linkedItemId: scene.putuoId,
+        linkedItemIds: [scene.putuoId, scene.sgId],
         price: null,
       }),
     );
     expect(linked1.ok).toBe(true);
     if (!linked1.ok) return;
     let child = store().items.find((i) => i.id === linked1.id)!;
-    expect(child).toMatchObject({ linkedItemId: scene.putuoId, parentId: scene.packId, priceType: 'fixed', price: 10000 });
-    expect(store().items.find((i) => i.id === scene.packId)).toMatchObject({ autoPrice: 'sum-children', price: 10000 });
+    expect(child).toMatchObject({ linkedItemIds: [scene.putuoId, scene.sgId], parentId: scene.packId, priceType: 'fixed', price: 16000 });
+    expect(store().items.find((i) => i.id === scene.packId)).toMatchObject({ autoPrice: 'sum-children', price: 16000 });
 
-    // add linked sub-item referencing 地图收集 · 四号谷地 bundle (¥60)
+    // add another linked sub-item referencing 托管 · 精托 (¥180)
     const linked2 = store().addItem(
       baseItemInput(scene.gameId, scene.packGroupId, {
-        name: '关联四号谷地',
+        name: '额外精托',
         parentId: scene.packId,
-        linkedItemId: scene.sgId,
-        unit: '图',
+        linkedItemIds: [scene.jingtuoId],
+        unit: '月',
       }),
     );
     expect(linked2.ok).toBe(true);
     if (!linked2.ok) return;
-    expect(store().items.find((i) => i.id === linked2.id)).toMatchObject({ linkedItemId: scene.sgId, price: 6000 });
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(16000);
+    expect(store().items.find((i) => i.id === linked2.id)).toMatchObject({ linkedItemIds: [scene.jingtuoId], price: 18000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(34000);
 
-    // target plain project price change automatically syncs the linked child and parent bundle
+    // target plain project price change automatically syncs the multi-linked child and parent bundle
     expect(store().updateItem(scene.putuoId, { price: 12000 }).ok).toBe(true);
     child = store().items.find((i) => i.id === linked1.id)!;
-    expect(child.price).toBe(12000);
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(18000);
+    expect(child.price).toBe(18000);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(36000);
 
     // target bundle child price change also flows through
     expect(store().updateItem(scene.sgChildId, { price: 8000 }).ok).toBe(true);
-    expect(store().items.find((i) => i.id === linked2.id)?.price).toBe(8000);
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(20000);
+    expect(store().items.find((i) => i.id === linked1.id)?.price).toBe(20000);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(38000);
 
     // disabling the linked child removes it from the parent sum; re-enabling restores it
     store().toggleItem(linked1.id, false);
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(8000);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(18000);
     store().toggleItem(linked1.id, true);
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(20000);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(38000);
 
-    // switching the linked target updates the price
-    expect(store().updateItem(linked1.id, { linkedItemId: scene.jingtuoId }).ok).toBe(true);
-    expect(store().items.find((i) => i.id === linked1.id)).toMatchObject({ linkedItemId: scene.jingtuoId, price: 18000 });
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(26000);
+    // switching multi-link selection updates the price
+    expect(store().updateItem(linked1.id, { linkedItemIds: [scene.jingtuoId] }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked1.id)).toMatchObject({ linkedItemIds: [scene.jingtuoId], price: 18000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(36000);
+
+    // duplicate ids are normalized so the target is not counted twice
+    expect(store().updateItem(linked1.id, { linkedItemIds: [scene.jingtuoId, scene.jingtuoId] }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked1.id)).toMatchObject({ linkedItemIds: [scene.jingtuoId], price: 18000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(36000);
+
+    // legacy single linkedItemId patch still works
+    expect(store().updateItem(linked1.id, { linkedItemId: scene.putuoId }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked1.id)).toMatchObject({ linkedItemIds: [scene.putuoId], price: 12000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(30000);
 
     // unlinking keeps the last synced price as a normal fixed child and can be edited manually
-    expect(store().updateItem(linked1.id, { linkedItemId: null, price: 5000 }).ok).toBe(true);
-    expect(store().items.find((i) => i.id === linked1.id)).toMatchObject({ linkedItemId: null, priceType: 'fixed', price: 5000 });
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(13000);
+    expect(store().updateItem(linked1.id, { linkedItemIds: [], price: 5000 }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked1.id)).toMatchObject({ linkedItemIds: [], priceType: 'fixed', price: 5000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(23000);
   });
 
-  it('validates link targets and rejects circular dependencies', () => {
+  it('validates every linked target and rejects circular dependencies', () => {
     const store = () => useAppStore.getState();
     const scene = setupScene();
 
     // only sub-items can link
     expect(
-      store().addItem(baseItemInput(scene.gameId, scene.packGroupId, { name: '顶层关联', linkedItemId: scene.putuoId })),
+      store().addItem(baseItemInput(scene.gameId, scene.packGroupId, { name: '顶层关联', linkedItemIds: [scene.putuoId] })),
     ).toMatchObject({ ok: false, error: '仅子项可以关联其他代肝项目' });
     // cannot link to the parent itself
     expect(
       store().addItem(
-        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联自己', parentId: scene.packId, linkedItemId: scene.packId }),
+        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联自己', parentId: scene.packId, linkedItemIds: [scene.packId] }),
       ),
     ).toMatchObject({ ok: false, error: '子项不能关联当前组合项自身' });
     // cannot link to a sub-item (only top-level projects)
     expect(
       store().addItem(
-        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联子项', parentId: scene.packId, linkedItemId: scene.sgChildId }),
+        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联子项', parentId: scene.packId, linkedItemIds: [scene.sgChildId] }),
       ),
     ).toMatchObject({ ok: false, error: '只能关联顶层的代肝项目（不能关联子项）' });
-    // cannot link to a missing item
+    // invalid target in a multi-link list rejects the whole save
     expect(
       store().addItem(
-        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联不存在', parentId: scene.packId, linkedItemId: 'missing' }),
+        baseItemInput(scene.gameId, scene.packGroupId, { name: '含无效关联', parentId: scene.packId, linkedItemIds: [scene.putuoId, 'missing'] }),
       ),
     ).toMatchObject({ ok: false, error: '关联的代肝项目不存在' });
-    // cannot link to a range or free project
+    // cannot link to a range project
     const range = store().addItem(
       baseItemInput(scene.gameId, scene.hostGroupId, {
         name: '范围项目',
@@ -262,7 +293,7 @@ describe('store linked sub-item actions', () => {
     if (!range.ok) throw new Error('add range failed');
     expect(
       store().addItem(
-        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联范围', parentId: scene.packId, linkedItemId: range.id }),
+        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联范围', parentId: scene.packId, linkedItemIds: [range.id] }),
       ),
     ).toMatchObject({ ok: false, error: '只能关联固定价或组合项项目' });
     // cannot link to another game's item
@@ -274,77 +305,68 @@ describe('store linked sub-item actions', () => {
     if (!otherItem.ok) throw new Error('add other item failed');
     expect(
       store().addItem(
-        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联别游', parentId: scene.packId, linkedItemId: otherItem.id }),
+        baseItemInput(scene.gameId, scene.packGroupId, { name: '关联别游', parentId: scene.packId, linkedItemIds: [otherItem.id] }),
       ),
     ).toMatchObject({ ok: false, error: '只能关联同一游戏分类下的代肝项目' });
 
-    // circular dependency: bundle B has a child linked to A, then A's child tries to link to B
+    // circular dependency: bundle B has a child linked to A, then A's child tries to also link to B
     const packB = store().addItem(
       baseItemInput(scene.gameId, scene.packGroupId, { name: '开荒套餐B', price: null, autoPrice: 'sum-children' }),
     );
     if (!packB.ok) throw new Error('add pack B failed');
     const bChild = store().addItem(
-      baseItemInput(scene.gameId, scene.packGroupId, { name: 'B关联A', parentId: packB.id, linkedItemId: scene.packId }),
+      baseItemInput(scene.gameId, scene.packGroupId, { name: 'B关联A', parentId: packB.id, linkedItemIds: [scene.packId] }),
     );
     if (!bChild.ok) throw new Error('add B child failed');
     expect(
       store().addItem(
-        baseItemInput(scene.gameId, scene.packGroupId, { name: 'A关联B', parentId: scene.packId, linkedItemId: packB.id }),
+        baseItemInput(scene.gameId, scene.packGroupId, { name: 'A关联B', parentId: scene.packId, linkedItemIds: [scene.putuoId, packB.id] }),
       ),
     ).toMatchObject({ ok: false, error: '关联会形成循环，请选择其他代肝项目' });
   });
 
-  it('clears links when the referenced project or group is deleted and keeps historical order snapshots', () => {
+  it('removes only deleted targets from multi-links and keeps historical order snapshots', () => {
     const store = () => useAppStore.getState();
     const scene = setupScene();
     const linked = store().addItem(
       baseItemInput(scene.gameId, scene.packGroupId, {
-        name: '关联普托',
+        name: '开荒套餐内容',
         parentId: scene.packId,
-        linkedItemId: scene.putuoId,
+        linkedItemIds: [scene.putuoId, scene.sgId],
       }),
     );
     if (!linked.ok) throw new Error('add linked failed');
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(10000);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(16000);
 
-    // order snapshot uses the linked target price and stays frozen after target deletion
+    // order snapshot uses the summed linked target price and stays frozen after target deletion
     const game = store().games.find((g) => g.id === scene.gameId)!;
     const packGroup = store().groups.find((g) => g.id === scene.packGroupId)!;
     const child = store().items.find((i) => i.id === linked.id)!;
     const parent = store().items.find((i) => i.id === scene.packId)!;
     const childSnap = createOrderItemSnapshot(game, packGroup, child, store().items);
-    expect(childSnap).toMatchObject({ referenceType: 'fixed', referencePrice: 10000, actualUnitPrice: 10000, subtotal: 10000 });
+    expect(childSnap).toMatchObject({ referenceType: 'fixed', referencePrice: 16000, actualUnitPrice: 16000, subtotal: 16000 });
     const parentSnap = createOrderItemSnapshot(game, packGroup, parent, store().items);
-    expect(parentSnap).toMatchObject({ referenceType: 'fixed', referencePrice: 10000, actualUnitPrice: 10000, subtotal: 10000 });
+    expect(parentSnap).toMatchObject({ referenceType: 'fixed', referencePrice: 16000, actualUnitPrice: 16000, subtotal: 16000 });
 
-    // deleting the target clears linkedItemId but keeps the last synced price
+    // deleting one target only removes it from the link list; the remaining target stays linked
     store().deleteItem(scene.putuoId);
-    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({ linkedItemId: null, price: 10000 });
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(10000);
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({ linkedItemIds: [scene.sgId], price: 6000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(6000);
 
-    // deleting the whole target group also clears links pointing at its items
-    const linked2 = store().addItem(
-      baseItemInput(scene.gameId, scene.packGroupId, {
-        name: '关联四号谷地',
-        parentId: scene.packId,
-        linkedItemId: scene.sgId,
-      }),
-    );
-    if (!linked2.ok) throw new Error('add linked2 failed');
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(16000);
+    // deleting the remaining target's group clears the link list but keeps the last synced price
     store().deleteGroup(scene.mapGroupId);
-    expect(store().items.find((i) => i.id === linked2.id)).toMatchObject({ linkedItemId: null, price: 6000 });
-    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(16000);
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({ linkedItemIds: [], price: 6000 });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(6000);
   });
 
-  it('exports and imports linked items through backups and validates the reference', () => {
+  it('exports and imports multi-linked items through backups and validates the references', () => {
     const store = () => useAppStore.getState();
     const scene = setupScene();
     const linked = store().addItem(
       baseItemInput(scene.gameId, scene.packGroupId, {
-        name: '关联普托',
+        name: '开荒套餐内容',
         parentId: scene.packId,
-        linkedItemId: scene.putuoId,
+        linkedItemIds: [scene.putuoId, scene.sgId],
       }),
     );
     if (!linked.ok) throw new Error('add linked failed');
@@ -354,20 +376,33 @@ describe('store linked sub-item actions', () => {
     const parsed = parseBackupText(backup.text);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.data.items.find((i) => i.id === linked.id)?.linkedItemId).toBe(scene.putuoId);
+    expect(parsed.data.items.find((i) => i.id === linked.id)?.linkedItemIds).toEqual([scene.putuoId, scene.sgId]);
 
-    const broken = JSON.parse(backup.text) as { data: { items: Array<{ id: string; linkedItemId?: string | null }> } };
-    const target = broken.data.items.find((i) => i.id === linked.id)!;
-    target.linkedItemId = 'not-exist';
+    type BackupShape = { data: { items: Array<{ id: string; linkedItemIds?: string[]; linkedItemId?: string | null }> } };
+    const broken = JSON.parse(backup.text) as BackupShape;
+    broken.data.items.find((i) => i.id === linked.id)!.linkedItemIds = [scene.putuoId, 'not-exist'];
     const bad = parseBackupText(JSON.stringify(broken));
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toContain('关联了不存在的代肝项目');
 
-    const childTarget = JSON.parse(backup.text) as { data: { items: Array<{ id: string; linkedItemId?: string | null }> } };
-    const target2 = childTarget.data.items.find((i) => i.id === linked.id)!;
-    target2.linkedItemId = scene.sgChildId;
+    const childTarget = JSON.parse(backup.text) as BackupShape;
+    childTarget.data.items.find((i) => i.id === linked.id)!.linkedItemIds = [scene.sgChildId];
     const bad2 = parseBackupText(JSON.stringify(childTarget));
     expect(bad2.ok).toBe(false);
     if (!bad2.ok) expect(bad2.error).toContain('必须为顶层项目');
+
+    const duplicated = JSON.parse(backup.text) as BackupShape;
+    duplicated.data.items.find((i) => i.id === linked.id)!.linkedItemIds = [scene.putuoId, scene.putuoId];
+    const bad3 = parseBackupText(JSON.stringify(duplicated));
+    expect(bad3.ok).toBe(false);
+    if (!bad3.ok) expect(bad3.error).toContain('重复关联了同一个代肝项目');
+
+    // legacy single-linked backups remain importable
+    const legacy = JSON.parse(backup.text) as BackupShape;
+    const legacyItem = legacy.data.items.find((i) => i.id === linked.id)!;
+    delete legacyItem.linkedItemIds;
+    legacyItem.linkedItemId = scene.putuoId;
+    const okLegacy = parseBackupText(JSON.stringify(legacy));
+    expect(okLegacy.ok).toBe(true);
   });
 });

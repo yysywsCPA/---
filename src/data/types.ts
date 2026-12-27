@@ -81,7 +81,9 @@ export interface PriceItem {
   autoPrice?: 'sum-children' | null;
   /** 所属地图（引用地图收集分组中的大区项目 id），用于把具体任务归类到不同地图 */
   mapId?: ID | null;
-  /** 关联的其他代肝项目 id（仅子项可用）：价格自动等于被关联项目的当前价格并随其同步 */
+  /** 关联的其他代肝项目 id 列表（仅子项可用）：价格自动等于所有已关联项目当前价格之和并随其同步 */
+  linkedItemIds?: ID[];
+  /** 旧版单关联字段（兼容早期数据）：新的多关联使用 linkedItemIds */
   linkedItemId?: ID | null;
   name: string;
   priceType: PriceType;

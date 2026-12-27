@@ -4,7 +4,8 @@ import { useAppStore } from '@/store/appStore';
 import { toast } from '@/store/uiStore';
 import { Button, Field, Modal, MoneyInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
 import type { Cents } from '@/data/types';
-import { getLinkTargetOptions, priceLabelWithItems } from '@/domain/priceTree';
+import { getEffectivePrice, getLinkedItemIds, getLinkTargetOptions, priceLabelWithItems } from '@/domain/priceTree';
+import { formatCents } from '@/domain/money';
 
 const UNIT_SUGGESTIONS = ['月', '个', '进程', '图', '次', '套', '份', '小时'];
 
@@ -201,7 +202,7 @@ export function ItemFormModal({
   const [unit, setUnit] = useState('');
   const [bundle, setBundle] = useState(false);
   const [mapId, setMapId] = useState('');
-  const [linkedItemId, setLinkedItemId] = useState('');
+  const [linkedItemIds, setLinkedItemIds] = useState<string[]>([]);
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [enabled, setEnabled] = useState(true);
@@ -218,7 +219,7 @@ export function ItemFormModal({
     setUnit(item?.unit ?? parent?.unit ?? '');
     setBundle(!parent && item?.autoPrice === 'sum-children');
     setMapId(item?.mapId ?? '');
-    setLinkedItemId(item?.linkedItemId ?? '');
+    setLinkedItemIds(item ? getLinkedItemIds(item) : []);
     setDescription(item?.description ?? '');
     setNote(item?.note ?? '');
     setEnabled(item?.enabled ?? true);
@@ -230,19 +231,39 @@ export function ItemFormModal({
     () => (parent ? getLinkTargetOptions(items, groups, gameId, parent.id, item?.id ?? null) : []),
     [parent, items, groups, gameId, item],
   );
-  const linkedTarget = linkedItemId ? (items.find((i) => i.id === linkedItemId) ?? null) : null;
-  const linkedGroupName = linkedTarget ? (groups.find((g) => g.id === linkedTarget.groupId)?.name ?? '') : '';
+  const linkedTargets = useMemo(() => {
+    const idSet = new Set(linkedItemIds);
+    return items.filter((i) => idSet.has(i.id));
+  }, [items, linkedItemIds]);
+  const linkedTotal = linkedTargets.reduce((sum, target) => sum + getEffectivePrice(target, items), 0);
+  const linkedSummary = linkedTargets
+    .map((target) => {
+      const groupName = groups.find((g) => g.id === target.groupId)?.name ?? '';
+      return groupName ? `${groupName} / ${target.name}` : target.name;
+    })
+    .join('、');
+  const isLinked = !!parent && linkedItemIds.length > 0;
+
+  const toggleLinked = (target: PriceItem) => {
+    const has = linkedItemIds.includes(target.id);
+    setLinkedItemIds(has ? linkedItemIds.filter((id) => id !== target.id) : [...linkedItemIds, target.id]);
+    setError(null);
+    if (!has) {
+      if (!name.trim()) setName(target.name);
+      if (!unit.trim()) setUnit(target.unit);
+    }
+  };
 
   const buildPayload = () => {
     const isBundle = !parent && bundle;
-    const isLinked = !!parent && !!linkedItemId;
     return {
       gameId,
       groupId: parent ? parent.groupId : groupId,
       parentId: parent ? parent.id : null,
       autoPrice: isBundle ? ('sum-children' as const) : null,
       mapId: mapId || null,
-      linkedItemId: isLinked ? linkedItemId : null,
+      linkedItemId: null,
+      linkedItemIds: isLinked ? linkedItemIds : [],
       name,
       priceType: isBundle || isLinked ? ('fixed' as const) : priceType,
       price: isBundle || isLinked ? 0 : priceType === 'fixed' ? price : null,
@@ -289,7 +310,7 @@ export function ItemFormModal({
     setMaxPrice(null);
     setDescription('');
     setNote('');
-    setLinkedItemId('');
+    setLinkedItemIds([]);
     if (!parent) {
       setBundle(false);
       setMapId('');
@@ -363,42 +384,42 @@ export function ItemFormModal({
         )}
         {parent && (
           <Field
-            label="关联其他代肝项目"
-            htmlFor="item-link"
-            hint="可关联同一游戏任意分组中的固定价 / 组合项代肝项目；关联后子项价格自动等于该项目当前价格，并随目标改价自动同步。"
+            label="关联其他代肝项目（可多选）"
+            hint="可同时勾选同一游戏任意分组中的多个固定价 / 组合项代肝项目；关联后子项价格自动等于所有已关联项目当前价格之和，并随目标改价自动同步。不勾选则手动填写价格。"
           >
-            <Select
-              id="item-link"
-              value={linkedItemId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                const prevTarget = linkedTarget;
-                const nextTarget = nextId ? (items.find((i) => i.id === nextId) ?? null) : null;
-                setLinkedItemId(nextId);
-                setError(null);
-                if (nextTarget && (!name.trim() || name.trim() === prevTarget?.name)) {
-                  setName(nextTarget.name);
-                }
-                if (nextTarget && (!unit.trim() || unit.trim() === prevTarget?.unit)) {
-                  setUnit(nextTarget.unit);
-                }
-              }}
-            >
-              <option value="">不关联（手动填写价格）</option>
-              {linkOptions.map(({ item: target, groupName }) => (
-                <option key={target.id} value={target.id}>
-                  {groupName ? `${groupName} · ` : ''}
-                  {target.name}（{priceLabelWithItems(target, items)}
-                  {target.enabled ? '' : '，已停用'}）
-                </option>
-              ))}
-            </Select>
+            <div className="item-link-picker" data-testid="item-link-options">
+              {linkOptions.length === 0 ? (
+                <div className="muted">暂无可关联的顶层代肝项目</div>
+              ) : (
+                linkOptions.map(({ item: target, groupName }) => {
+                  const checked = linkedItemIds.includes(target.id);
+                  return (
+                    <label key={target.id} className={`item-link-option ${checked ? 'checked' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        aria-label={`关联 ${target.name}`}
+                        onChange={() => toggleLinked(target)}
+                      />
+                      <span className="item-link-option-main">
+                        <span className="item-link-option-name">
+                          {groupName ? `${groupName} · ` : ''}
+                          {target.name}
+                          {target.enabled ? '' : '（已停用）'}
+                        </span>
+                        <span className="item-link-option-price mono-num">{priceLabelWithItems(target, items)}</span>
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
           </Field>
         )}
-        {linkedTarget && (
+        {isLinked && (
           <div className="hint-box" data-testid="item-link-hint">
-            已关联「{linkedGroupName ? `${linkedGroupName} / ` : ''}
-            {linkedTarget.name}」，当前价格 {priceLabelWithItems(linkedTarget, items)}；保存后子项价格自动同步，并计入组合项「{parent?.name}」合计。
+            已关联 {linkedItemIds.length} 个项目：{linkedSummary || '已失效'}；当前合计{' '}
+            <strong className="mono-num">{formatCents(linkedTotal)}</strong>；保存后子项价格自动同步，并计入组合项「{parent?.name}」合计。
           </div>
         )}
         {!parent && (
@@ -411,7 +432,7 @@ export function ItemFormModal({
           <div className="hint-box">
             组合项价格 = 其下启用的子项目价格合计（初始为 ¥0.00）。保存后在价目表中展开该组合项，点击「添加子区域 / 添加具体任务 / 添加子项」维护子项目。
           </div>
-        ) : linkedTarget ? null : (
+        ) : isLinked ? null : (
           <>
             <Field label="价格类型" required>
               <SegmentedControl

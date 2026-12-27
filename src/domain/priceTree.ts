@@ -51,15 +51,48 @@ export function isSumBundle(item: Pick<PriceItem, 'autoPrice'>, items?: PriceIte
   return !!target.id && items.some((i) => i.parentId === target.id);
 }
 
-/** Whether a price item is a sub-item linked to another price item. */
-export function isLinkedChild(item: Pick<PriceItem, 'linkedItemId'>): boolean {
-  return !!item.linkedItemId;
+/** Normalized list of linked project ids (supports legacy single linkedItemId data). */
+export function getLinkedItemIds(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>): string[] {
+  const ids = item.linkedItemIds && item.linkedItemIds.length ? item.linkedItemIds : item.linkedItemId ? [item.linkedItemId] : [];
+  return Array.from(new Set(ids.filter(Boolean)));
 }
 
-/** Find the price item referenced by a linked sub-item. */
-export function getLinkedTarget(item: Pick<PriceItem, 'linkedItemId'>, allItems: PriceItem[]): PriceItem | undefined {
-  if (!item.linkedItemId) return undefined;
-  return allItems.find((i) => i.id === item.linkedItemId);
+/** Whether a price item is a sub-item linked to one or more price items. */
+export function isLinkedChild(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>): boolean {
+  return getLinkedItemIds(item).length > 0;
+}
+
+/** Find all price items referenced by a linked sub-item. */
+export function getLinkedTargets(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>, allItems: PriceItem[]): PriceItem[] {
+  const out: PriceItem[] = [];
+  for (const id of getLinkedItemIds(item)) {
+    const target = allItems.find((i) => i.id === id);
+    if (target) out.push(target);
+  }
+  return out;
+}
+
+/** Legacy single-target lookup: first linked project referenced by the sub-item. */
+export function getLinkedTarget(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>, allItems: PriceItem[]): PriceItem | undefined {
+  return getLinkedTargets(item, allItems)[0];
+}
+
+/** Display names of linked projects joined by 、 (invalid ids are shown as 已失效). */
+export function linkedTargetNames(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>, allItems: PriceItem[]): string {
+  return getLinkedItemIds(item)
+    .map((id) => allItems.find((i) => i.id === id)?.name ?? '已失效')
+    .join('、');
+}
+
+function linkedIdsPrice(ids: string[], allItems: PriceItem[], visited: Set<string>): number {
+  let sum = 0;
+  for (const id of ids) {
+    if (visited.has(id)) continue;
+    const target = allItems.find((i) => i.id === id);
+    if (!target) continue;
+    sum += getEffectivePrice(target, allItems, new Set(visited));
+  }
+  return sum;
 }
 
 /**
@@ -67,10 +100,11 @@ export function getLinkedTarget(item: Pick<PriceItem, 'linkedItemId'>, allItems:
  * A linked child contributes the resolved effective price of the project it references.
  */
 export function childPriceCents(child: PriceItem, allItems: PriceItem[] = [], visited: Set<string> = new Set()): number {
-  if (child.linkedItemId) {
-    const target = allItems.find((i) => i.id === child.linkedItemId);
-    if (!target) return 0;
-    return getEffectivePrice(target, allItems, new Set([...visited, child.id]));
+  const linkedIds = getLinkedItemIds(child);
+  if (linkedIds.length > 0) {
+    const nextVisited = new Set(visited);
+    nextVisited.add(child.id);
+    return linkedIdsPrice(linkedIds, allItems, nextVisited);
   }
   if (child.priceType === 'free') return 0;
   if (child.priceType === 'fixed') return Math.max(0, child.price ?? 0);
@@ -82,10 +116,9 @@ export function getEffectivePrice(item: PriceItem, allItems: PriceItem[] = [], v
   if (visited.has(item.id)) return 0;
   const nextVisited = new Set(visited);
   nextVisited.add(item.id);
-  if (item.linkedItemId) {
-    const target = allItems.find((i) => i.id === item.linkedItemId);
-    if (!target || nextVisited.has(target.id)) return 0;
-    return getEffectivePrice(target, allItems, nextVisited);
+  const linkedIds = getLinkedItemIds(item);
+  if (linkedIds.length > 0) {
+    return linkedIdsPrice(linkedIds, allItems, nextVisited);
   }
   const children = allItems.filter((c) => c.parentId === item.id);
   if (item.autoPrice === 'sum-children' || children.length > 0) {
@@ -98,9 +131,9 @@ export function getEffectivePrice(item: PriceItem, allItems: PriceItem[] = [], v
 /** Keep price of sum bundles equal to the sum of their enabled children; used on every item write. */
 export function syncDerivedPrices(items: PriceItem[]): PriceItem[] {
   return items.map((item) => {
-    if (item.linkedItemId) {
-      const target = items.find((i) => i.id === item.linkedItemId);
-      const resolved = target ? getEffectivePrice(target, items) : 0;
+    const linkedIds = getLinkedItemIds(item);
+    if (linkedIds.length > 0) {
+      const resolved = linkedIdsPrice(linkedIds, items, new Set([item.id]));
       if (item.priceType === 'fixed' && item.price === resolved && item.minPrice === null && item.maxPrice === null) {
         return item;
       }
@@ -117,7 +150,7 @@ export function syncDerivedPrices(items: PriceItem[]): PriceItem[] {
 }
 
 export function priceLabelWithItems(item: PriceItem, allItems: PriceItem[] = []): string {
-  if (item.linkedItemId || item.autoPrice === 'sum-children' || allItems.some((c) => c.parentId === item.id)) {
+  if (isLinkedChild(item) || item.autoPrice === 'sum-children' || allItems.some((c) => c.parentId === item.id)) {
     return formatCents(getEffectivePrice(item, allItems));
   }
   return priceLabel(item);
@@ -162,7 +195,7 @@ export function buildPriceIndex(allItems: PriceItem[]): PriceIndex {
   const labels = new Map<string, string>();
   for (const item of allItems) {
     const children = childrenByParent.get(item.id);
-    if (item.linkedItemId) {
+    if (isLinkedChild(item)) {
       labels.set(item.id, formatCents(getEffectivePrice(item, allItems)));
     } else if (item.autoPrice === 'sum-children' || (children && children.length > 0)) {
       const sum = (children ?? []).filter((c) => c.enabled).reduce((s, c) => s + childPriceCents(c, allItems), 0);
@@ -202,21 +235,30 @@ export function collectPriceDependencies(items: PriceItem[], startId: string, vi
   visited.add(startId);
   for (const child of items.filter((c) => c.parentId === startId)) {
     deps.add(child.id);
-    if (child.linkedItemId) {
-      deps.add(child.linkedItemId);
-      for (const d of collectPriceDependencies(items, child.linkedItemId, visited)) deps.add(d);
+    for (const linkedId of getLinkedItemIds(child)) {
+      deps.add(linkedId);
+      for (const d of collectPriceDependencies(items, linkedId, visited)) deps.add(d);
     }
     for (const d of collectPriceDependencies(items, child.id, visited)) deps.add(d);
   }
   return deps;
 }
 
-/** True when linking a sub-item of parentId to targetId would create a circular price dependency. */
-export function createsLinkCycle(items: PriceItem[], parentId: string, targetId: string, childId?: string | null): boolean {
-  if (targetId === parentId) return true;
-  if (childId && targetId === childId) return true;
-  const deps = collectPriceDependencies(items, targetId);
-  return deps.has(parentId) || (!!childId && deps.has(childId));
+/** True when linking a sub-item of parentId to any targetId would create a circular price dependency. */
+export function createsLinkCycle(
+  items: PriceItem[],
+  parentId: string,
+  targetIds: string | string[],
+  childId?: string | null,
+): boolean {
+  const ids = Array.isArray(targetIds) ? targetIds : [targetIds];
+  for (const targetId of ids) {
+    if (targetId === parentId) return true;
+    if (childId && targetId === childId) return true;
+    const deps = collectPriceDependencies(items, targetId);
+    if (deps.has(parentId) || (!!childId && deps.has(childId))) return true;
+  }
+  return false;
 }
 
 /** Map options = top-level items inside groups whose name contains 地图 (e.g. 地图收集 → 四号谷地 / 武陵). */

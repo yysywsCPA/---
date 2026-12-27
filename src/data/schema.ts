@@ -73,6 +73,7 @@ export const priceItemSchema = z.object({
   parentId: z.string().min(1).nullable().optional(),
   autoPrice: z.literal('sum-children').nullable().optional(),
   mapId: z.string().min(1).nullable().optional(),
+  linkedItemIds: z.array(z.string().min(1)).optional(),
   linkedItemId: z.string().min(1).nullable().optional(),
   name: z.string().min(1),
   priceType: z.enum(['fixed', 'range', 'free']),
@@ -215,8 +216,12 @@ export function checkIntegrity(data: AppData): string | null {
     if (group.gameId !== it.gameId) return `价目项目「${it.name}」的游戏分类与分组不一致`;
     if (it.parentId && !itemIds.has(it.parentId)) return `价目项目「${it.name}」引用了不存在的组合项`;
     if (it.mapId && !itemIds.has(it.mapId)) return `价目项目「${it.name}」引用了不存在的地图`;
-    if (it.linkedItemId) {
-      const target = itemById.get(it.linkedItemId);
+    const linkedIds = it.linkedItemIds && it.linkedItemIds.length ? it.linkedItemIds : it.linkedItemId ? [it.linkedItemId] : [];
+    const seenLinked = new Set<string>();
+    for (const linkedId of linkedIds) {
+      if (seenLinked.has(linkedId)) return `价目项目「${it.name}」重复关联了同一个代肝项目`;
+      seenLinked.add(linkedId);
+      const target = itemById.get(linkedId);
       if (!target) return `价目项目「${it.name}」关联了不存在的代肝项目`;
       if (target.id === it.id) return `价目项目「${it.name}」不能关联自身`;
       if (target.parentId) return `价目项目「${it.name}」关联的代肝项目必须为顶层项目`;

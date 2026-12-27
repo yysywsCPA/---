@@ -15,7 +15,7 @@ import type {
 } from '@/data/types';
 import { STORAGE_KEY, loadData, saveData, estimateBytes, SIZE_WARN_BYTES } from '@/data/storage';
 import { buildSeed, makeDefaultReader } from '@/data/seed';
-import { nextSort, reorderList, isNameTaken, syncDerivedPrices, createsLinkCycle } from '@/domain/priceTree';
+import { nextSort, reorderList, isNameTaken, syncDerivedPrices, createsLinkCycle, getLinkedItemIds } from '@/domain/priceTree';
 import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
 import { buildBackup, backupFilename, parseBackupText, serializeBackup, validateAppData, type BackupFile } from '@/domain/backup';
 import { uid } from '@/lib/id';
@@ -68,6 +68,7 @@ export interface ItemInput {
   autoPrice?: 'sum-children' | null;
   mapId?: ID | null;
   linkedItemId?: ID | null;
+  linkedItemIds?: ID[];
   name: string;
   priceType: PriceType;
   price: Cents | null;
@@ -153,22 +154,35 @@ function validateMapId(
   return null;
 }
 
-function validateLinkedItem(
+function normalizeLinkedIds(ids: ID[] | null | undefined): ID[] {
+  return Array.from(new Set((ids ?? []).filter(Boolean)));
+}
+
+function validateLinkedItems(
   items: PriceItem[],
-  targetId: ID,
+  targetIds: ID[],
   parentId: ID,
   childId: ID | null,
   gameId: string,
 ): string | null {
-  const target = items.find((i) => i.id === targetId);
-  if (!target) return '关联的代肝项目不存在';
-  if (target.id === parentId) return '子项不能关联当前组合项自身';
-  if (childId && target.id === childId) return '子项不能关联自身';
-  if (target.parentId) return '只能关联顶层的代肝项目（不能关联子项）';
-  if (target.gameId !== gameId) return '只能关联同一游戏分类下的代肝项目';
-  if (target.priceType !== 'fixed') return '只能关联固定价或组合项项目';
-  if (createsLinkCycle(items, parentId, targetId, childId)) return '关联会形成循环，请选择其他代肝项目';
+  for (const targetId of targetIds) {
+    const target = items.find((i) => i.id === targetId);
+    if (!target) return '关联的代肝项目不存在';
+    if (target.id === parentId) return '子项不能关联当前组合项自身';
+    if (childId && target.id === childId) return '子项不能关联自身';
+    if (target.parentId) return '只能关联顶层的代肝项目（不能关联子项）';
+    if (target.gameId !== gameId) return '只能关联同一游戏分类下的代肝项目';
+    if (target.priceType !== 'fixed') return '只能关联固定价或组合项项目';
+    if (createsLinkCycle(items, parentId, targetId, childId)) return '关联会形成循环，请选择其他代肝项目';
+  }
   return null;
+}
+
+function clearRemovedLinks(item: PriceItem, removedIds: Set<ID>, now: string): PriceItem {
+  const ids = getLinkedItemIds(item);
+  const kept = ids.filter((id) => !removedIds.has(id));
+  if (kept.length === ids.length && !item.linkedItemId) return item;
+  return { ...item, linkedItemIds: kept, linkedItemId: null, updatedAt: now };
 }
 
 function pickData(s: AppData): AppData {
@@ -705,9 +719,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         groups: state.groups.filter((g) => g.gameId !== id),
         items: state.items
           .filter((i) => i.gameId !== id)
-          .map((i) =>
-            i.linkedItemId && removedItemIds.has(i.linkedItemId) ? { ...i, linkedItemId: null, updatedAt: now } : i,
-          ),
+          .map((i) => clearRemovedLinks(i, removedItemIds, now)),
         orders: state.orders.map((o) => {
           const items = o.items.map((it) =>
             it.priceItemId && removedItemIds.has(it.priceItemId) ? { ...it, priceItemId: null } : it,
@@ -785,8 +797,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
           .map((i) => {
             let next = i;
             if (i.mapId && removedItemIds.has(i.mapId)) next = { ...next, mapId: null, updatedAt: now };
-            if (i.linkedItemId && removedItemIds.has(i.linkedItemId)) next = { ...next, linkedItemId: null, updatedAt: now };
-            return next;
+            return clearRemovedLinks(next, removedItemIds, now);
           }),
         orders: state.orders.map((o) => {
           let changed = false;
@@ -829,10 +840,16 @@ export const useAppStore = create<AppStore>()((set, get) => {
         if (parent.gameId !== input.gameId || parent.groupId !== input.groupId) return { ok: false, error: '所属组合项必须与子项在同一分组' };
         if (parent.priceType !== 'fixed' && parent.autoPrice !== 'sum-children') return { ok: false, error: '仅固定价 / 组合项可以添加子项' };
       }
-      if (input.linkedItemId && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
-      const linkedItemId = parentId ? (input.linkedItemId ?? null) : null;
-      if (linkedItemId) {
-        const linkErr = validateLinkedItem(state.items, linkedItemId, parentId!, null, input.gameId);
+      const rawLinkedIds =
+        input.linkedItemIds !== undefined
+          ? (input.linkedItemIds ?? [])
+          : input.linkedItemId
+            ? [input.linkedItemId]
+            : [];
+      if (rawLinkedIds.length > 0 && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
+      const linkedItemIds = parentId ? normalizeLinkedIds(rawLinkedIds) : [];
+      if (linkedItemIds.length > 0) {
+        const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId!, null, input.gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }
       const siblings = state.items.filter((i) => i.groupId === input.groupId && (i.parentId ?? null) === parentId);
@@ -844,7 +861,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
       let priceCheck: { ok: true; price: number | null; minPrice: number | null; maxPrice: number | null } | { ok: false; error: string };
       if (autoPrice === 'sum-children') {
         priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
-      } else if (linkedItemId) {
+      } else if (linkedItemIds.length > 0) {
         priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
       } else {
         if (parentId && input.priceType === 'range') return { ok: false, error: '子项仅支持固定价或免费，不支持范围价' };
@@ -859,9 +876,10 @@ export const useAppStore = create<AppStore>()((set, get) => {
         parentId,
         autoPrice,
         mapId,
-        linkedItemId,
+        linkedItemId: null,
+        linkedItemIds,
         name,
-        priceType: autoPrice === 'sum-children' || linkedItemId ? 'fixed' : input.priceType,
+        priceType: autoPrice === 'sum-children' || linkedItemIds.length > 0 ? 'fixed' : input.priceType,
         price: priceCheck.price,
         minPrice: priceCheck.minPrice,
         maxPrice: priceCheck.maxPrice,
@@ -908,11 +926,14 @@ export const useAppStore = create<AppStore>()((set, get) => {
         if (parent.gameId !== gameId || parent.groupId !== groupId) return { ok: false, error: '所属组合项必须与子项在同一分组' };
         if (hasChildren) return { ok: false, error: '组合项本身不能再作为其他项目的子项' };
       }
-      const linkedRaw = patch.linkedItemId !== undefined ? patch.linkedItemId : (current.linkedItemId ?? null);
-      if (linkedRaw && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
-      const linkedItemId = parentId ? linkedRaw : null;
-      if (linkedItemId) {
-        const linkErr = validateLinkedItem(state.items, linkedItemId, parentId!, id, gameId);
+      let rawLinkedIds: ID[];
+      if (patch.linkedItemIds !== undefined) rawLinkedIds = patch.linkedItemIds ?? [];
+      else if (patch.linkedItemId !== undefined) rawLinkedIds = patch.linkedItemId ? [patch.linkedItemId] : [];
+      else rawLinkedIds = getLinkedItemIds(current);
+      if (rawLinkedIds.length > 0 && !parentId) return { ok: false, error: '仅子项可以关联其他代肝项目' };
+      const linkedItemIds = parentId ? normalizeLinkedIds(rawLinkedIds) : [];
+      if (linkedItemIds.length > 0) {
+        const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId!, id, gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }
       const siblings = state.items.filter((i) => i.groupId === groupId && (i.parentId ?? null) === parentId && i.id !== id);
@@ -935,7 +956,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
       let priceCheck: { ok: true; price: number | null; minPrice: number | null; maxPrice: number | null } | { ok: false; error: string };
       if (autoPrice === 'sum-children') {
         priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
-      } else if (linkedItemId) {
+      } else if (linkedItemIds.length > 0) {
         priceCheck = { ok: true, price: 0, minPrice: null, maxPrice: null };
       } else {
         if (parentId && merged.priceType === 'range') return { ok: false, error: '子项仅支持固定价或免费，不支持范围价' };
@@ -950,9 +971,10 @@ export const useAppStore = create<AppStore>()((set, get) => {
         parentId,
         autoPrice,
         mapId,
-        linkedItemId,
+        linkedItemId: null,
+        linkedItemIds,
         name,
-        priceType: autoPrice === 'sum-children' || linkedItemId ? 'fixed' : merged.priceType,
+        priceType: autoPrice === 'sum-children' || linkedItemIds.length > 0 ? 'fixed' : merged.priceType,
         price: priceCheck.price,
         minPrice: priceCheck.minPrice,
         maxPrice: priceCheck.maxPrice,
@@ -987,8 +1009,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
           .map((i) => {
             let next = i;
             if (i.mapId && removedIds.has(i.mapId)) next = { ...next, mapId: null, updatedAt: now };
-            if (i.linkedItemId && removedIds.has(i.linkedItemId)) next = { ...next, linkedItemId: null, updatedAt: now };
-            return next;
+            return clearRemovedLinks(next, removedIds, now);
           }),
         orders: state.orders.map((o) => {
           let changed = false;
