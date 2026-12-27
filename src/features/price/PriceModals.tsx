@@ -5,8 +5,9 @@ import { toast } from '@/store/uiStore';
 import { Button, Field, Modal, MoneyInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
 import type { Cents } from '@/data/types';
 import {
-  getEffectivePrice,
+  getChildItems,
   getLinkedItemIds,
+  getLinkedTargetCents,
   getLinkTargetOptions,
   MAX_LINKED_QUANTITY,
   priceLabelWithItems,
@@ -211,7 +212,9 @@ export function ItemFormModal({
   const [mapId, setMapId] = useState('');
   const [linkedItemIds, setLinkedItemIds] = useState<string[]>([]);
   const [linkedQuantities, setLinkedQuantities] = useState<Record<string, number>>({});
+  const [linkedChildSelections, setLinkedChildSelections] = useState<Record<string, string[]>>({});
   const [allowLinkedQuantity, setAllowLinkedQuantity] = useState(false);
+  const [allowLinkedChildSelection, setAllowLinkedChildSelection] = useState(false);
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [enabled, setEnabled] = useState(true);
@@ -230,7 +233,9 @@ export function ItemFormModal({
     setMapId(item?.mapId ?? '');
     setLinkedItemIds(item ? getLinkedItemIds(item) : []);
     setLinkedQuantities(item?.linkedItemQuantities ?? {});
+    setLinkedChildSelections(item?.linkedItemChildIds ?? {});
     setAllowLinkedQuantity(item?.allowLinkedQuantity ?? false);
+    setAllowLinkedChildSelection(item?.allowLinkedChildSelection ?? false);
     setDescription(item?.description ?? '');
     setNote(item?.note ?? '');
     setEnabled(item?.enabled ?? true);
@@ -246,16 +251,22 @@ export function ItemFormModal({
     const idSet = new Set(linkedItemIds);
     return items.filter((i) => idSet.has(i.id));
   }, [items, linkedItemIds]);
-  const linkedTotal = linkedTargets.reduce(
-    (sum, target) => sum + getEffectivePrice(target, items) * resolveLinkedQuantity(target, linkedQuantities),
-    0,
-  );
+  const linkedSource = { linkedItemQuantities: linkedQuantities, linkedItemChildIds: linkedChildSelections };
+  const linkedTotal = linkedTargets.reduce((sum, target) => sum + getLinkedTargetCents(linkedSource, target, items), 0);
   const linkedSummary = linkedTargets
     .map((target) => {
       const groupName = groups.find((g) => g.id === target.groupId)?.name ?? '';
       const qty = resolveLinkedQuantity(target, linkedQuantities);
-      const label = groupName ? `${groupName} / ${target.name}` : target.name;
-      return qty > 1 ? `${label} ×${qty}` : label;
+      let label = groupName ? `${groupName} / ${target.name}` : target.name;
+      if (qty > 1) label += ` ×${qty}`;
+      const children = getChildItems(items, target.id).filter((c) => c.enabled);
+      if (target.allowLinkedChildSelection && children.length > 0) {
+        const chosen = linkedChildSelections[target.id] ?? children.map((c) => c.id);
+        const chosenSet = new Set(chosen);
+        const count = children.filter((c) => chosenSet.has(c.id)).length;
+        label += `（已选 ${count}/${children.length} 子项）`;
+      }
+      return label;
     })
     .join('、');
   const isLinked = !!parent && linkedItemIds.length > 0;
@@ -269,9 +280,23 @@ export function ItemFormModal({
         delete next[target.id];
         return next;
       });
+      setLinkedChildSelections((prev) => {
+        if (!Object.prototype.hasOwnProperty.call(prev, target.id)) return prev;
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
     } else {
       setLinkedItemIds([...linkedItemIds, target.id]);
       setLinkedQuantities((prev) => ({ ...prev, [target.id]: resolveLinkedQuantity(target, prev) }));
+      if (target.allowLinkedChildSelection) {
+        setLinkedChildSelections((prev) => ({
+          ...prev,
+          [target.id]: getChildItems(items, target.id)
+            .filter((c) => c.enabled)
+            .map((c) => c.id),
+        }));
+      }
     }
     setError(null);
     if (!has) {
@@ -287,6 +312,15 @@ export function ItemFormModal({
     setLinkedQuantities((prev) => ({ ...prev, [targetId]: qty }));
   };
 
+  const toggleLinkedChild = (targetId: string, childId: string) => {
+    setLinkedChildSelections((prev) => {
+      const current = prev[targetId] ?? [];
+      const has = current.includes(childId);
+      return { ...prev, [targetId]: has ? current.filter((id) => id !== childId) : [...current, childId] };
+    });
+    setError(null);
+  };
+
   const buildPayload = () => {
     const isBundle = !parent && bundle;
     const linkedItemQuantities: Record<string, number> = {};
@@ -296,6 +330,17 @@ export function ItemFormModal({
         if (!target) continue;
         const qty = resolveLinkedQuantity(target, linkedQuantities);
         if (qty > 1) linkedItemQuantities[id] = qty;
+      }
+    }
+    const linkedItemChildIds: Record<string, string[]> = {};
+    if (isLinked) {
+      for (const id of linkedItemIds) {
+        const target = items.find((i) => i.id === id);
+        if (!target || !target.allowLinkedChildSelection) continue;
+        const children = getChildItems(items, target.id).filter((c) => c.enabled);
+        if (children.length === 0) continue;
+        const raw = linkedChildSelections[id];
+        linkedItemChildIds[id] = raw ?? children.map((c) => c.id);
       }
     }
     return {
@@ -308,6 +353,8 @@ export function ItemFormModal({
       linkedItemIds: isLinked ? linkedItemIds : [],
       linkedItemQuantities,
       allowLinkedQuantity: parent ? false : allowLinkedQuantity,
+      linkedItemChildIds,
+      allowLinkedChildSelection: parent ? false : allowLinkedChildSelection,
       name,
       priceType: isBundle || isLinked ? ('fixed' as const) : priceType,
       price: isBundle || isLinked ? 0 : priceType === 'fixed' ? price : null,
@@ -356,10 +403,12 @@ export function ItemFormModal({
     setNote('');
     setLinkedItemIds([]);
     setLinkedQuantities({});
+    setLinkedChildSelections({});
     if (!parent) {
       setBundle(false);
       setMapId('');
       setAllowLinkedQuantity(false);
+      setAllowLinkedChildSelection(false);
     }
     setPriceType('fixed');
     setError(null);
@@ -431,7 +480,7 @@ export function ItemFormModal({
         {parent && (
           <Field
             label="关联其他代肝项目（可多选）"
-            hint="可同时勾选同一游戏任意分组中的多个固定价 / 组合项代肝项目；关联后子项价格自动等于所有已关联项目当前价格之和（开启“关联时允许设置数量”的项目可按数量倍乘），并随目标改价自动同步。不勾选则手动填写价格。"
+            hint="可同时勾选同一游戏任意分组中的多个固定价 / 组合项代肝项目；关联后子项价格自动等于所有已关联项目当前价格之和（开启“关联时允许设置数量”的项目可按数量倍乘，开启“关联时允许选择子项目”的组合项可自由勾选要包含的子项目），并随目标改价自动同步。不勾选则手动填写价格。"
           >
             <div className="item-link-picker" data-testid="item-link-options">
               {linkOptions.length === 0 ? (
@@ -440,39 +489,68 @@ export function ItemFormModal({
                 linkOptions.map(({ item: target, groupName }) => {
                   const checked = linkedItemIds.includes(target.id);
                   const qty = resolveLinkedQuantity(target, linkedQuantities);
+                  const targetChildren = getChildItems(items, target.id).filter((c) => c.enabled);
+                  const showChildPicker = checked && !!target.allowLinkedChildSelection && targetChildren.length > 0;
+                  const selectedChildIds = linkedChildSelections[target.id] ?? targetChildren.map((c) => c.id);
+                  const selectedChildCount = targetChildren.filter((c) => selectedChildIds.includes(c.id)).length;
                   return (
                     <div key={target.id} className={`item-link-option ${checked ? 'checked' : ''}`}>
-                      <label className="item-link-option-main">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          aria-label={`关联 ${target.name}`}
-                          onChange={() => toggleLinked(target)}
-                        />
-                        <span className="item-link-option-info">
-                          <span className="item-link-option-name">
-                            {groupName ? `${groupName} · ` : ''}
-                            {target.name}
-                            {target.enabled ? '' : '（已停用）'}
-                            {target.allowLinkedQuantity && <span className="item-link-qty-flag">可设数量</span>}
-                          </span>
-                          <span className="item-link-option-price mono-num">{priceLabelWithItems(target, items)}</span>
-                        </span>
-                      </label>
-                      {checked && target.allowLinkedQuantity && (
-                        <label className="item-link-qty">
-                          <span>数量</span>
+                      <div className="item-link-option-row">
+                        <label className="item-link-option-main">
                           <input
-                            type="number"
-                            min={1}
-                            max={MAX_LINKED_QUANTITY}
-                            step={1}
-                            value={qty}
-                            aria-label={`关联 ${target.name} 数量`}
-                            onChange={(e) => updateLinkedQuantity(target.id, e.target.value)}
+                            type="checkbox"
+                            checked={checked}
+                            aria-label={`关联 ${target.name}`}
+                            onChange={() => toggleLinked(target)}
                           />
-                          <span>个</span>
+                          <span className="item-link-option-info">
+                            <span className="item-link-option-name">
+                              {groupName ? `${groupName} · ` : ''}
+                              {target.name}
+                              {target.enabled ? '' : '（已停用）'}
+                              {target.allowLinkedQuantity && <span className="item-link-qty-flag">可设数量</span>}
+                              {target.allowLinkedChildSelection && targetChildren.length > 0 && (
+                                <span className="item-link-qty-flag">可选子项</span>
+                              )}
+                            </span>
+                            <span className="item-link-option-price mono-num">{priceLabelWithItems(target, items)}</span>
+                          </span>
                         </label>
+                        {checked && target.allowLinkedQuantity && (
+                          <label className="item-link-qty">
+                            <span>数量</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={MAX_LINKED_QUANTITY}
+                              step={1}
+                              value={qty}
+                              aria-label={`关联 ${target.name} 数量`}
+                              onChange={(e) => updateLinkedQuantity(target.id, e.target.value)}
+                            />
+                            <span>个</span>
+                          </label>
+                        )}
+                      </div>
+                      {showChildPicker && (
+                        <div className="item-link-children" data-testid={`item-link-children-${target.id}`}>
+                          <div className="item-link-children-head">
+                            选择要包含的子项目（已选 {selectedChildCount}/{targetChildren.length}）
+                          </div>
+                          {targetChildren.map((child) => (
+                            <label key={child.id} className="item-link-child-option">
+                              <input
+                                type="checkbox"
+                                checked={selectedChildIds.includes(child.id)}
+                                aria-label={`关联子项目 ${child.name}`}
+                                onChange={() => toggleLinkedChild(target.id, child.id)}
+                              />
+                              <span className="item-link-child-name">{child.name}</span>
+                              <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
+                            </label>
+                          ))}
+                          {selectedChildCount === 0 && <div className="muted">未选择子项目时按 ¥0.00 计算</div>}
+                        </div>
                       )}
                     </div>
                   );
@@ -497,6 +575,16 @@ export function ItemFormModal({
           <label className="row toggle-row toggle-box">
             <Toggle checked={allowLinkedQuantity} onChange={setAllowLinkedQuantity} label="关联时允许设置数量" />
             <span>关联时允许设置数量（开启后，其他项目的子项关联本项目时可自由设置关联个数，金额按数量计算；关闭时数量固定为 1）</span>
+          </label>
+        )}
+        {!parent && (
+          <label className="row toggle-row toggle-box">
+            <Toggle
+              checked={allowLinkedChildSelection}
+              onChange={setAllowLinkedChildSelection}
+              label="关联时允许选择子项目"
+            />
+            <span>关联时允许选择子项目（开启后，其他项目的子项关联本项目时可自由勾选要包含的子项目，价格只按所选子项目计算；关闭时关联本项目将包含全部启用子项目）</span>
           </label>
         )}
         {bundle && !parent ? (

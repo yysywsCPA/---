@@ -5,11 +5,13 @@ import {
   childPriceCents,
   createsLinkCycle,
   getEffectivePrice,
+  getLinkedChildSelectionIds,
   getLinkedContentGroups,
   getLinkedItemIds,
   getLinkedTargets,
   getLinkTargetOptions,
   linkedTargetNames,
+  normalizeLinkedItemChildIds,
   normalizeLinkedItemQuantities,
   priceLabelWithItems,
   resolveLinkedQuantity,
@@ -276,6 +278,95 @@ describe('priceTree multi-linked sub-item pricing', () => {
     expect(normalizeLinkedItemQuantities(['plain', 'bundle', 'locked'], { plain: 2, bundle: 1, locked: 5 }, items)).toEqual({
       plain: 2,
     });
+  });
+
+  it('prices only the chosen sub-items when the linked target allows selecting sub-items', () => {
+    const bundle = makePriceItem({
+      id: 'bundle',
+      groupId: 'g-map',
+      name: '四号谷地',
+      autoPrice: 'sum-children',
+      price: 0,
+      allowLinkedChildSelection: true,
+      allowLinkedQuantity: true,
+    });
+    const b1 = makePriceItem({ id: 'b1', groupId: 'g-map', parentId: 'bundle', name: '枢纽区', price: 4000, sort: 1 });
+    const b2 = makePriceItem({ id: 'b2', groupId: 'g-map', parentId: 'bundle', name: '供能高地', price: 2000, sort: 2 });
+    const b3 = makePriceItem({ id: 'b3', groupId: 'g-map', parentId: 'bundle', name: '停用子区', price: 3000, enabled: false, sort: 3 });
+    const lockedBundle = makePriceItem({
+      id: 'lockedBundle',
+      groupId: 'g-map',
+      name: '武陵',
+      autoPrice: 'sum-children',
+      price: 5000,
+    });
+    const l1 = makePriceItem({ id: 'l1', groupId: 'g-map', parentId: 'lockedBundle', name: '武陵城', price: 5000, sort: 1 });
+    const parent = makePriceItem({ id: 'parent', groupId: 'g-pack', name: '开荒套餐', autoPrice: 'sum-children', price: 0 });
+    const child = makePriceItem({
+      id: 'child',
+      groupId: 'g-pack',
+      parentId: 'parent',
+      name: '部分子项',
+      price: 0,
+      linkedItemIds: ['bundle'],
+      linkedItemChildIds: { bundle: ['b1'] },
+    });
+    const lockedChild = makePriceItem({
+      id: 'lockedChild',
+      groupId: 'g-pack',
+      parentId: 'parent',
+      name: '关闭选择',
+      price: 0,
+      linkedItemIds: ['lockedBundle'],
+      linkedItemChildIds: { lockedBundle: ['l1'] },
+    });
+    const items = [bundle, b1, b2, b3, lockedBundle, l1, parent, child, lockedChild];
+
+    expect(getLinkedChildSelectionIds(child, bundle)).toEqual(['b1']);
+    expect(getLinkedChildSelectionIds(lockedChild, lockedBundle)).toBeNull();
+    expect(childPriceCents(child, items)).toBe(4000);
+    expect(getEffectivePrice(child, items)).toBe(4000);
+    expect(childPriceCents(lockedChild, items)).toBe(5000); // switch off -> selection ignored, full target
+    expect(linkedTargetNames(child, items)).toBe('四号谷地（已选 1/2 子项）');
+    expect(linkedTargetNames(lockedChild, items)).toBe('武陵');
+    expect(priceLabelWithItems(child, items)).toBe('¥40.00');
+    expect(getEffectivePrice(parent, items)).toBe(9000);
+    const idx = buildPriceIndex(items);
+    expect(idx.labels.get('child')).toBe('¥40.00');
+
+    // all enabled sub-items selected
+    const allSelected = { ...child, linkedItemChildIds: { bundle: ['b1', 'b2', 'b3'] } };
+    expect(childPriceCents(allSelected, items)).toBe(6000);
+    expect(linkedTargetNames(allSelected, items)).toBe('四号谷地（已选 2/2 子项）');
+
+    // empty selection and disabled selected children contribute 0
+    expect(childPriceCents({ ...child, linkedItemChildIds: { bundle: [] } }, items)).toBe(0);
+    expect(childPriceCents({ ...child, linkedItemChildIds: { bundle: ['b3'] } }, items)).toBe(0);
+
+    // quantity multiplies the selected sub-item subtotal
+    const qtyChild = { ...child, linkedItemQuantities: { bundle: 2 } };
+    expect(childPriceCents(qtyChild, items)).toBe(8000);
+    expect(linkedTargetNames(qtyChild, items)).toBe('四号谷地 ×2（已选 1/2 子项）');
+
+    // content groups expose only the chosen children when the switch is on
+    const groups = [
+      { id: 'g-map', gameId: 'game-1', name: '地图收集', sort: 1, enabled: true, note: '', createdAt: '', updatedAt: '' },
+      { id: 'g-pack', gameId: 'game-1', name: '开荒套餐', sort: 2, enabled: true, note: '', createdAt: '', updatedAt: '' },
+    ];
+    const content = getLinkedContentGroups(child, items, groups);
+    expect(content[0].items.map((i) => i.id)).toEqual(['b1']);
+    const lockedContent = getLinkedContentGroups(lockedChild, items, groups);
+    expect(lockedContent[0].items.map((i) => i.id)).toEqual(['l1']);
+
+    // normalization defaults to all enabled children, filters invalid ids and respects the target switch
+    expect(normalizeLinkedItemChildIds(['bundle'], undefined, items)).toEqual({
+      bundle: ['b1', 'b2'],
+    });
+    expect(normalizeLinkedItemChildIds(['bundle'], { bundle: ['b1', 'b3', 'nope'] }, items)).toEqual({
+      bundle: ['b1'],
+    });
+    expect(normalizeLinkedItemChildIds(['bundle'], { bundle: [] }, items)).toEqual({ bundle: [] });
+    expect(normalizeLinkedItemChildIds(['lockedBundle'], { lockedBundle: ['l1'] }, items)).toEqual({});
   });
 });
 
@@ -594,5 +685,107 @@ describe('store multi-linked sub-item actions', () => {
     const bad = parseBackupText(JSON.stringify(broken));
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toContain('为未关联的项目设置了数量');
+  });
+
+  it('stores selected sub-items per linked target, respects allowLinkedChildSelection and syncs prices', () => {
+    const store = () => useAppStore.getState();
+    const scene = setupScene();
+    // add a second child to 四号谷地 so the bundle price is ¥80 (6000 + 2000)
+    const secondChild = store().addItem(
+      baseItemInput(scene.gameId, scene.mapGroupId, { name: '供能高地', price: 2000, parentId: scene.sgId }),
+    );
+    if (!secondChild.ok) throw new Error('add second child failed');
+    expect(store().items.find((i) => i.id === scene.sgId)?.price).toBe(8000);
+    // enable both sub-item selection and quantity on 四号谷地
+    expect(
+      store().updateItem(scene.sgId, { allowLinkedChildSelection: true, allowLinkedQuantity: true }).ok,
+    ).toBe(true);
+    expect(store().items.find((i) => i.id === scene.sgId)).toMatchObject({
+      allowLinkedChildSelection: true,
+      allowLinkedQuantity: true,
+    });
+
+    const linked = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '部分子项套餐',
+        parentId: scene.packId,
+        linkedItemIds: [scene.sgId],
+        linkedItemQuantities: { [scene.sgId]: 2 },
+        linkedItemChildIds: { [scene.sgId]: [scene.sgChildId] },
+      }),
+    );
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({
+      linkedItemChildIds: { [scene.sgId]: [scene.sgChildId] },
+      linkedItemQuantities: { [scene.sgId]: 2 },
+      price: 6000 * 2,
+    });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(12000);
+
+    // selecting both children uses the full bundle subtotal × quantity
+    expect(
+      store().updateItem(linked.id, {
+        linkedItemChildIds: { [scene.sgId]: [scene.sgChildId, secondChild.id] },
+      }).ok,
+    ).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(8000 * 2);
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(16000);
+
+    // child price edits only affect the selected child's contribution
+    expect(
+      store().updateItem(linked.id, { linkedItemChildIds: { [scene.sgId]: [scene.sgChildId] } }).ok,
+    ).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(12000);
+    expect(store().updateItem(secondChild.id, { price: 5000 }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(12000); // unselected child change ignored
+    expect(store().updateItem(scene.sgChildId, { price: 7000 }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(14000);
+
+    // turning the target switch off clears stored selections and falls back to the full target × quantity
+    expect(store().updateItem(scene.sgId, { allowLinkedChildSelection: false }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({
+      linkedItemChildIds: {},
+      linkedItemQuantities: { [scene.sgId]: 2 },
+      price: (7000 + 5000) * 2,
+    });
+    expect(store().items.find((i) => i.id === scene.packId)?.price).toBe(24000);
+
+    // turning it back on starts from the full target until selections are configured again
+    expect(store().updateItem(scene.sgId, { allowLinkedChildSelection: true }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(24000);
+    expect(
+      store().updateItem(linked.id, { linkedItemChildIds: { [scene.sgId]: [scene.sgChildId] } }).ok,
+    ).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)?.price).toBe(14000);
+
+    // invalid selected child ids are filtered out during normalization
+    expect(
+      store().updateItem(linked.id, { linkedItemChildIds: { [scene.sgId]: [scene.putuoId] } }).ok,
+    ).toBe(true);
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({ linkedItemChildIds: { [scene.sgId]: [] }, price: 0 });
+
+    // backup export / import preserves selections and validates child references
+    expect(
+      store().updateItem(linked.id, { linkedItemChildIds: { [scene.sgId]: [scene.sgChildId] } }).ok,
+    ).toBe(true);
+    const backup = store().exportBackup();
+    expect(backup.ok).toBe(true);
+    if (!backup.ok) return;
+    const parsed = parseBackupText(backup.text);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.items.find((i) => i.id === linked.id)?.linkedItemChildIds).toEqual({
+      [scene.sgId]: [scene.sgChildId],
+    });
+    expect(parsed.data.items.find((i) => i.id === scene.sgId)?.allowLinkedChildSelection).toBe(true);
+
+    const broken = JSON.parse(backup.text) as {
+      data: { items: Array<{ id: string; linkedItemChildIds?: Record<string, string[]> }> };
+    };
+    broken.data.items.find((i) => i.id === linked.id)!.linkedItemChildIds = { [scene.sgId]: [scene.putuoId] };
+    const bad = parseBackupText(JSON.stringify(broken));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toContain('选择的子项目不属于关联项目');
   });
 });

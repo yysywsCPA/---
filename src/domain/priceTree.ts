@@ -59,6 +59,17 @@ export function getLinkedItemIds(item: Pick<PriceItem, 'linkedItemIds' | 'linked
   return Array.from(new Set(ids.filter(Boolean)));
 }
 
+/** Selected child ids of a linked target, or null when the target does not allow choosing sub-items. */
+export function getLinkedChildSelectionIds(
+  source: Pick<PriceItem, 'linkedItemChildIds'>,
+  target: Pick<PriceItem, 'id' | 'allowLinkedChildSelection'>,
+): string[] | null {
+  if (!target.allowLinkedChildSelection) return null;
+  const ids = source.linkedItemChildIds?.[target.id];
+  if (!Array.isArray(ids)) return null;
+  return Array.from(new Set(ids));
+}
+
 /** Effective linked quantity of a target project: depends on the target's allowLinkedQuantity switch. */
 export function resolveLinkedQuantity(
   target: Pick<PriceItem, 'id' | 'allowLinkedQuantity'>,
@@ -95,6 +106,26 @@ export function normalizeLinkedItemQuantities(
   return out;
 }
 
+/** Normalize a linked child-subitem selection map: only selected targets allowing sub-item choice. */
+export function normalizeLinkedItemChildIds(
+  ids: string[],
+  selections: Record<string, string[]> | null | undefined,
+  allItems: PriceItem[],
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const id of ids) {
+    const target = allItems.find((i) => i.id === id);
+    if (!target || !target.allowLinkedChildSelection) continue;
+    const children = getChildItems(allItems, target.id).filter((c) => c.enabled);
+    if (children.length === 0) continue;
+    const validIds = new Set(children.map((c) => c.id));
+    const hasRaw = !!selections && Object.prototype.hasOwnProperty.call(selections, id);
+    const raw = hasRaw ? (selections?.[id] ?? []) : children.map((c) => c.id);
+    out[id] = Array.from(new Set(raw.filter((cid) => validIds.has(cid))));
+  }
+  return out;
+}
+
 /** Whether a price item is a sub-item linked to one or more price items. */
 export function isLinkedChild(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>): boolean {
   return getLinkedItemIds(item).length > 0;
@@ -122,7 +153,18 @@ export function linkedTargetNames(item: Pick<PriceItem, 'linkedItemIds' | 'linke
       const target = allItems.find((i) => i.id === id);
       if (!target) return '已失效';
       const qty = getLinkedQuantity(item as Pick<PriceItem, 'linkedItemQuantities'>, target);
-      return qty > 1 ? `${target.name} ×${qty}` : target.name;
+      let label = qty > 1 ? `${target.name} ×${qty}` : target.name;
+      const selectedChildIds = getLinkedChildSelectionIds(
+        item as Pick<PriceItem, 'linkedItemChildIds'>,
+        target,
+      );
+      const enabledChildren = getChildItems(allItems, target.id).filter((c) => c.enabled);
+      if (selectedChildIds && enabledChildren.length > 0) {
+        const selectedSet = new Set(selectedChildIds);
+        const selectedCount = enabledChildren.filter((c) => selectedSet.has(c.id)).length;
+        label += `（已选 ${selectedCount}/${enabledChildren.length} 子项）`;
+      }
+      return label;
     })
     .join('、');
 }
@@ -138,7 +180,7 @@ export interface LinkedContentGroup {
 
 /** Expand a linked sub-item into its linked target projects and their selectable child contents. */
 export function getLinkedContentGroups(
-  child: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>,
+  child: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId' | 'linkedItemChildIds'>,
   allItems: PriceItem[],
   groups: PriceGroup[],
 ): LinkedContentGroup[] {
@@ -148,18 +190,43 @@ export function getLinkedContentGroups(
     if (!target.enabled) continue;
     const children = getChildItems(allItems, target.id).filter((c) => c.enabled);
     const isBundle = children.length > 0;
+    const selectedChildIds = getLinkedChildSelectionIds(child, target);
+    const selectedSet = selectedChildIds ? new Set(selectedChildIds) : null;
+    const visibleChildren = selectedSet ? children.filter((c) => selectedSet.has(c.id)) : children;
     out.push({
       target,
       groupName: groupById.get(target.groupId)?.name ?? '',
       isBundle,
-      items: isBundle ? children : [target],
+      items: isBundle ? visibleChildren : [target],
     });
   }
   return out;
 }
 
+export function getLinkedTargetCents(
+  source: Pick<PriceItem, 'linkedItemQuantities' | 'linkedItemChildIds'>,
+  target: PriceItem,
+  allItems: PriceItem[],
+  visited: Set<string> = new Set(),
+): number {
+  const qty = resolveLinkedQuantity(target, source.linkedItemQuantities);
+  const children = getChildItems(allItems, target.id);
+  const selectedIds = target.allowLinkedChildSelection ? source.linkedItemChildIds?.[target.id] : undefined;
+  if (children.length > 0 && selectedIds !== undefined) {
+    if (visited.has(target.id)) return 0;
+    const nextVisited = new Set(visited);
+    nextVisited.add(target.id);
+    const selectedSet = new Set(selectedIds);
+    const base = children
+      .filter((c) => c.enabled && selectedSet.has(c.id))
+      .reduce((s, c) => s + childPriceCents(c, allItems, nextVisited), 0);
+    return base * qty;
+  }
+  return getEffectivePrice(target, allItems, visited) * qty;
+}
+
 function linkedIdsPrice(
-  source: Pick<PriceItem, 'linkedItemQuantities'>,
+  source: Pick<PriceItem, 'linkedItemQuantities' | 'linkedItemChildIds'>,
   ids: string[],
   allItems: PriceItem[],
   visited: Set<string>,
@@ -169,8 +236,7 @@ function linkedIdsPrice(
     if (visited.has(id)) continue;
     const target = allItems.find((i) => i.id === id);
     if (!target) continue;
-    const qty = resolveLinkedQuantity(target, source.linkedItemQuantities);
-    sum += getEffectivePrice(target, allItems, new Set(visited)) * qty;
+    sum += getLinkedTargetCents(source, target, allItems, new Set(visited));
   }
   return sum;
 }

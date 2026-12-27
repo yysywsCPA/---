@@ -22,6 +22,7 @@ import {
   syncDerivedPrices,
   createsLinkCycle,
   getLinkedItemIds,
+  normalizeLinkedItemChildIds,
   normalizeLinkedItemQuantities,
 } from '@/domain/priceTree';
 import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
@@ -79,6 +80,8 @@ export interface ItemInput {
   linkedItemIds?: ID[];
   linkedItemQuantities?: Record<ID, number>;
   allowLinkedQuantity?: boolean;
+  linkedItemChildIds?: Record<ID, ID[]>;
+  allowLinkedChildSelection?: boolean;
   name: string;
   priceType: PriceType;
   price: Cents | null;
@@ -192,13 +195,29 @@ function clearRemovedLinks(item: PriceItem, removedIds: Set<ID>, now: string): P
   const ids = getLinkedItemIds(item);
   const kept = ids.filter((id) => !removedIds.has(id));
   const qtyMap = item.linkedItemQuantities ?? {};
-  const hasRemovedQty = Object.keys(qtyMap).some((id) => removedIds.has(id));
-  if (kept.length === ids.length && !item.linkedItemId && !hasRemovedQty) return item;
+  const childMap = item.linkedItemChildIds ?? {};
+  const qtyChanged = Object.keys(qtyMap).some((id) => !kept.includes(id));
   const nextQty: Record<ID, number> = {};
   for (const id of kept) {
     if (qtyMap[id] !== undefined) nextQty[id] = qtyMap[id];
   }
-  return { ...item, linkedItemIds: kept, linkedItemId: null, linkedItemQuantities: nextQty, updatedAt: now };
+  const nextChild: Record<ID, ID[]> = {};
+  let childChanged = Object.keys(childMap).some((id) => !kept.includes(id));
+  for (const id of kept) {
+    if (!Object.prototype.hasOwnProperty.call(childMap, id)) continue;
+    const filtered = childMap[id].filter((cid) => !removedIds.has(cid));
+    if (filtered.length !== childMap[id].length) childChanged = true;
+    nextChild[id] = filtered;
+  }
+  if (kept.length === ids.length && !item.linkedItemId && !qtyChanged && !childChanged) return item;
+  return {
+    ...item,
+    linkedItemIds: kept,
+    linkedItemId: null,
+    linkedItemQuantities: nextQty,
+    linkedItemChildIds: nextChild,
+    updatedAt: now,
+  };
 }
 
 function pickData(s: AppData): AppData {
@@ -871,6 +890,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const linkedItemQuantities = linkedItemIds.length
         ? normalizeLinkedItemQuantities(linkedItemIds, input.linkedItemQuantities, state.items)
         : {};
+      const linkedItemChildIds = linkedItemIds.length
+        ? normalizeLinkedItemChildIds(linkedItemIds, input.linkedItemChildIds, state.items)
+        : {};
       const siblings = state.items.filter((i) => i.groupId === input.groupId && (i.parentId ?? null) === parentId);
       if (isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = input.mapId ?? null;
@@ -899,6 +921,8 @@ export const useAppStore = create<AppStore>()((set, get) => {
         linkedItemIds,
         linkedItemQuantities,
         allowLinkedQuantity: !parentId && !!input.allowLinkedQuantity,
+        linkedItemChildIds,
+        allowLinkedChildSelection: !parentId && !!input.allowLinkedChildSelection,
         name,
         priceType: autoPrice === 'sum-children' || linkedItemIds.length > 0 ? 'fixed' : input.priceType,
         price: priceCheck.price,
@@ -961,6 +985,11 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const linkedItemQuantities = linkedItemIds.length
         ? normalizeLinkedItemQuantities(linkedItemIds, rawQuantities, state.items)
         : {};
+      const rawChildSelections =
+        patch.linkedItemChildIds !== undefined ? patch.linkedItemChildIds : (current.linkedItemChildIds ?? {});
+      const linkedItemChildIds = linkedItemIds.length
+        ? normalizeLinkedItemChildIds(linkedItemIds, rawChildSelections, state.items)
+        : {};
       const siblings = state.items.filter((i) => i.groupId === groupId && (i.parentId ?? null) === parentId && i.id !== id);
       if (patch.name !== undefined && isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = patch.mapId !== undefined ? patch.mapId : (current.mapId ?? null);
@@ -1001,6 +1030,11 @@ export const useAppStore = create<AppStore>()((set, get) => {
         linkedItemQuantities,
         allowLinkedQuantity:
           patch.allowLinkedQuantity !== undefined ? patch.allowLinkedQuantity : (current.allowLinkedQuantity ?? false),
+        linkedItemChildIds,
+        allowLinkedChildSelection:
+          patch.allowLinkedChildSelection !== undefined
+            ? patch.allowLinkedChildSelection
+            : (current.allowLinkedChildSelection ?? false),
         name,
         priceType: autoPrice === 'sum-children' || linkedItemIds.length > 0 ? 'fixed' : merged.priceType,
         price: priceCheck.price,
@@ -1017,12 +1051,24 @@ export const useAppStore = create<AppStore>()((set, get) => {
       if (parent) {
         nextItems = nextItems.map((i) => (i.id === parentId ? { ...i, autoPrice: 'sum-children' as const, priceType: 'fixed' as const, minPrice: null, maxPrice: null } : i));
       }
-      if (patch.allowLinkedQuantity === false && current.allowLinkedQuantity) {
+      const clearQuantity = patch.allowLinkedQuantity === false && current.allowLinkedQuantity;
+      const clearChildSelection = patch.allowLinkedChildSelection === false && current.allowLinkedChildSelection;
+      if (clearQuantity || clearChildSelection) {
         nextItems = nextItems.map((i) => {
-          if (!i.linkedItemQuantities || i.linkedItemQuantities[id] === undefined) return i;
-          const nextQty = { ...i.linkedItemQuantities };
-          delete nextQty[id];
-          return { ...i, linkedItemQuantities: nextQty, updatedAt: nowIso() };
+          let changed = false;
+          let nextQty = i.linkedItemQuantities;
+          let nextChild = i.linkedItemChildIds;
+          if (clearQuantity && nextQty && nextQty[id] !== undefined) {
+            nextQty = { ...nextQty };
+            delete nextQty[id];
+            changed = true;
+          }
+          if (clearChildSelection && nextChild && nextChild[id] !== undefined) {
+            nextChild = { ...nextChild };
+            delete nextChild[id];
+            changed = true;
+          }
+          return changed ? { ...i, linkedItemQuantities: nextQty, linkedItemChildIds: nextChild, updatedAt: nowIso() } : i;
         });
       }
       commit({ items: nextItems });

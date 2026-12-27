@@ -89,6 +89,10 @@ export interface PriceItem {
   linkedItemQuantities?: Record<ID, number>;
   /** 其他项目的子项关联本项目时，是否允许自由设置本项目的关联数量 */
   allowLinkedQuantity?: boolean;
+  /** 关联子项目选择：键为被关联项目 id，值为所选的子项目 id 列表（仅被关联项目开启 allowLinkedChildSelection 时生效） */
+  linkedItemChildIds?: Record<ID, ID[]>;
+  /** 其他项目的子项关联本项目时，是否允许自由选择本项目的子项目 */
+  allowLinkedChildSelection?: boolean;
   name: string;
   priceType: PriceType;
   price: Cents | null;

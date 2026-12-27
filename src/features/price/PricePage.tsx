@@ -337,6 +337,7 @@ export function PricePage() {
                                         </Badge>
                                       )}
                                       {item.allowLinkedQuantity && <Badge tone="amber">关联可设数量</Badge>}
+                                      {item.allowLinkedChildSelection && <Badge tone="amber">关联可选子项</Badge>}
                                       {!item.enabled && <Badge tone="amber">已停用</Badge>}
                                       {isBundle && (
                                         <span className="muted child-count">

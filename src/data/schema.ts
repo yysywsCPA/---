@@ -77,6 +77,8 @@ export const priceItemSchema = z.object({
   linkedItemId: z.string().min(1).nullable().optional(),
   linkedItemQuantities: z.record(z.string(), z.number().int().min(1).max(999)).optional(),
   allowLinkedQuantity: z.boolean().optional(),
+  linkedItemChildIds: z.record(z.string(), z.array(z.string().min(1))).optional(),
+  allowLinkedChildSelection: z.boolean().optional(),
   name: z.string().min(1),
   priceType: z.enum(['fixed', 'range', 'free']),
   price: centsSchema.nullable(),
@@ -232,6 +234,13 @@ export function checkIntegrity(data: AppData): string | null {
     for (const [qtyItemId, qty] of Object.entries(it.linkedItemQuantities ?? {})) {
       if (!Number.isInteger(qty) || qty < 1 || qty > 999) return `价目项目「${it.name}」的关联数量需为 1–999 的整数`;
       if (!linkedIds.includes(qtyItemId)) return `价目项目「${it.name}」为未关联的项目设置了数量`;
+    }
+    for (const [targetId, childIds] of Object.entries(it.linkedItemChildIds ?? {})) {
+      if (!linkedIds.includes(targetId)) return `价目项目「${it.name}」为未关联的项目选择了子项目`;
+      for (const childId of childIds) {
+        const child = itemById.get(childId);
+        if (!child || child.parentId !== targetId) return `价目项目「${it.name}」选择的子项目不属于关联项目`;
+      }
     }
   }
   for (const o of data.orders) {
