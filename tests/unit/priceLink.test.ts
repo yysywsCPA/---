@@ -175,12 +175,13 @@ describe('priceTree multi-linked sub-item pricing', () => {
     ];
     const plain = makePriceItem({ id: 'plain', gameId: 'game1', groupId: 'g1', name: '普托', price: 10000 });
     const bundle = makePriceItem({ id: 'bundle', gameId: 'game1', groupId: 'g1', name: '组合项目', autoPrice: 'sum-children', price: 0 });
+    const free = makePriceItem({ id: 'free', gameId: 'game1', groupId: 'g1', name: '免费项目', priceType: 'free', price: null });
     const range = makePriceItem({ id: 'range', gameId: 'game1', groupId: 'g1', name: '范围项目', priceType: 'range', minPrice: 100, maxPrice: 200 });
     const parent = makePriceItem({ id: 'parent', gameId: 'game1', groupId: 'g2', name: '开荒套餐', autoPrice: 'sum-children', price: 0 });
     const child = makePriceItem({ id: 'child', gameId: 'game1', groupId: 'g2', parentId: 'parent', name: '子项', price: 100 });
     const otherGame = makePriceItem({ id: 'other', gameId: 'game2', groupId: 'g3', name: '别的项目', price: 5000 });
-    const options = getLinkTargetOptions([plain, bundle, range, parent, child, otherGame], groups, 'game1', 'parent', null);
-    expect(options.map((o) => o.item.id).sort()).toEqual(['bundle', 'plain']);
+    const options = getLinkTargetOptions([plain, bundle, free, range, parent, child, otherGame], groups, 'game1', 'parent', null);
+    expect(options.map((o) => o.item.id).sort()).toEqual(['bundle', 'free', 'plain']);
     expect(options.find((o) => o.item.id === 'plain')?.groupName).toBe('托管');
   });
 
@@ -493,7 +494,7 @@ describe('store multi-linked sub-item actions', () => {
       store().addItem(
         baseItemInput(scene.gameId, scene.packGroupId, { name: '关联范围', parentId: scene.packId, linkedItemIds: [range.id] }),
       ),
-    ).toMatchObject({ ok: false, error: '只能关联固定价或组合项项目' });
+    ).toMatchObject({ ok: false, error: '只能关联固定价、免费或组合项项目' });
     // cannot link to another game's item
     const otherGame = store().addGame({ name: '另一个游戏' });
     if (!otherGame.ok) throw new Error('add other game failed');
@@ -856,5 +857,36 @@ describe('store multi-linked sub-item actions', () => {
     const options = getLinkTargetOptions(store().items, store().groups, scene.gameId, '', null).map((o) => o.item.id);
     expect(options).toContain(scene.putuoId);
     expect(options).not.toContain(top.id);
+  });
+
+  it('allows linking free projects (免费项目) as targets with zero price contribution', () => {
+    const store = () => useAppStore.getState();
+    const scene = setupScene();
+    const free = store().addItem(
+      baseItemInput(scene.gameId, scene.hostGroupId, {
+        name: '基建毕业蓝图',
+        priceType: 'free',
+        price: null,
+      }),
+    );
+    expect(free.ok).toBe(true);
+    if (!free.ok) return;
+    const linked = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '免费关联套餐',
+        linkedItemIds: [scene.putuoId, free.id],
+      }),
+    );
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+    expect(store().items.find((i) => i.id === linked.id)).toMatchObject({
+      linkedItemIds: [scene.putuoId, free.id],
+      price: 10000,
+    });
+    // linked free target contributes 0 and remains selectable in the picker content groups
+    const linkedItem = store().items.find((i) => i.id === linked.id)!;
+    const content = getLinkedContentGroups(linkedItem, store().items, store().groups);
+    expect(content.map((g) => g.target.id)).toEqual([scene.putuoId, free.id]);
+    expect(content.find((g) => g.target.id === free.id)?.items.map((i) => i.id)).toEqual([free.id]);
   });
 });
