@@ -1,9 +1,10 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { ToastHost } from '@/components/ToastHost';
 import { ConfirmHost } from '@/components/ConfirmHost';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { useAppStore } from '@/store/appStore';
 
 // 路由级代码分割：各页面按需加载，降低首屏脚本体积与启动耗时
 const HomePage = lazy(() => import('@/features/home/HomePage').then((m) => ({ default: m.HomePage })));
@@ -22,6 +23,15 @@ function RouteFallback() {
 }
 
 export default function App() {
+  useEffect(() => {
+    const tick = () => {
+      useAppStore.getState().expireTimedItems();
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   return (
     <ErrorBoundary>
       <HashRouter>

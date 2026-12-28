@@ -11,6 +11,7 @@ import type {
   PlatformReaderConfig,
   PriceGroup,
   PriceItem,
+  PriceItemTag,
   PriceType,
 } from '@/data/types';
 import { STORAGE_KEY, loadData, saveData, estimateBytes, SIZE_WARN_BYTES } from '@/data/storage';
@@ -35,6 +36,7 @@ import { parseReaderTime, type ReaderNotification } from '@/domain/localReader';
 import { APP_TITLE_MAX_LENGTH, DEFAULT_APP_TITLE } from '@/data/appInfo';
 import { addDaysIso, DEFAULT_HOSTING_DAYS, isHostingOrder, MAX_HOSTING_DAYS, startOfDayIso } from '@/domain/hosting';
 import { MAX_PROOF_IMAGES } from '@/lib/imageProof';
+import { expireTimedPriceItems, normalizeItemTags } from '@/domain/priceTags';
 
 export type SaveState = 'saved' | 'error';
 
@@ -92,6 +94,7 @@ export interface ItemInput {
   unit: string;
   description: string;
   note: string;
+  tags?: PriceItemTag[];
   enabled?: boolean;
 }
 
@@ -293,6 +296,7 @@ export interface AppStore extends AppData {
   toggleItem: (id: ID, enabled: boolean) => void;
   deleteItem: (id: ID) => void;
   moveItem: (id: ID, dir: -1 | 1) => void;
+  expireTimedItems: (now?: number) => number;
 
   createOrder: (input: OrderSaveInput) => ActionResult<ID>;
   updateOrder: (id: ID, input: OrderSaveInput) => ActionResult;
@@ -936,6 +940,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         unit: input.unit.trim(),
         description: input.description.trim(),
         note: input.note.trim(),
+        tags: normalizeItemTags(input.tags),
         enabled: input.enabled ?? true,
         sort: nextSort(siblings),
         createdAt: now,
@@ -1050,6 +1055,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         unit: patch.unit !== undefined ? patch.unit.trim() : current.unit,
         description: patch.description !== undefined ? patch.description.trim() : current.description,
         note: patch.note !== undefined ? patch.note.trim() : current.note,
+        tags: normalizeItemTags(patch.tags !== undefined ? patch.tags : current.tags),
         updatedAt: nowIso(),
       };
       const moved = groupId !== current.groupId || parentId !== currentParentId;
@@ -1085,6 +1091,14 @@ export const useAppStore = create<AppStore>()((set, get) => {
     toggleItem: (id, enabled) => {
       const state = get();
       commit({ items: state.items.map((i) => (i.id === id ? { ...i, enabled, updatedAt: nowIso() } : i)) });
+    },
+
+    expireTimedItems: (now = Date.now()) => {
+      const state = get();
+      const res = expireTimedPriceItems(state.items, now);
+      if (!res.changed) return 0;
+      commit({ items: res.items });
+      return res.newlyExpiredIds.length;
     },
 
     deleteItem: (id) => {

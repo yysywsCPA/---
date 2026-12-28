@@ -87,6 +87,14 @@ export const priceItemSchema = z.object({
   unit: z.string(),
   description: z.string(),
   note: z.string(),
+  tags: z
+    .array(
+      z.object({
+        type: z.literal('timed'),
+        expiresAt: iso,
+      }),
+    )
+    .optional(),
   enabled: z.boolean(),
   sort: z.number(),
   createdAt: iso,
@@ -260,6 +268,9 @@ export function checkIntegrity(data: AppData): string | null {
       for (const childId of childIds) {
         if (!isContentLeafOf(targetId, childId)) return `价目项目「${it.name}」选择的子项目不属于关联项目`;
       }
+    }
+    if (it.tags && it.tags.filter((tag) => tag.type === 'timed').length > 1) {
+      return `价目项目「${it.name}」的限时标签重复`;
     }
   }
   for (const o of data.orders) {

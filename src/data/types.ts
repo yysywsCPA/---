@@ -71,6 +71,14 @@ export interface PriceGroup {
 
 export type PriceType = 'fixed' | 'range' | 'free';
 
+export type PriceItemTagType = 'timed';
+
+export interface PriceItemTag {
+  type: PriceItemTagType;
+  /** 限时标签的到期时间（ISO 字符串） */
+  expiresAt: ISODate;
+}
+
 export interface PriceItem {
   id: ID;
   gameId: ID;
@@ -101,6 +109,8 @@ export interface PriceItem {
   unit: string;
   description: string;
   note: string;
+  /** 项目标签：不同标签提供不同功能（如限时到期自动停用、下移并折叠隐藏） */
+  tags?: PriceItemTag[];
   enabled: boolean;
   sort: number;
   createdAt: ISODate;

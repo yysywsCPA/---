@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
+import { fromLocalDateTimeInput, getTimedTag, normalizeItemTags, toLocalDateTimeInput } from '@/domain/priceTags';
 import { toast } from '@/store/uiStore';
 import { Badge, Button, Field, Modal, MoneyInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -230,6 +231,8 @@ export function ItemFormModal({
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [enabled, setEnabled] = useState(true);
+  const [timedTagEnabled, setTimedTagEnabled] = useState(false);
+  const [timedExpiresAt, setTimedExpiresAt] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -253,6 +256,9 @@ export function ItemFormModal({
     setDescription(item?.description ?? '');
     setNote(item?.note ?? '');
     setEnabled(item?.enabled ?? true);
+    const timedTag = getTimedTag(item);
+    setTimedTagEnabled(!!timedTag);
+    setTimedExpiresAt(toLocalDateTimeInput(timedTag?.expiresAt));
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item, defaultGroupId, parent]);
@@ -463,11 +469,22 @@ export function ItemFormModal({
       unit,
       description,
       note,
+      tags: parent
+        ? (item?.tags ?? [])
+        : normalizeItemTags(
+            timedTagEnabled
+              ? [{ type: 'timed' as const, expiresAt: fromLocalDateTimeInput(timedExpiresAt) ?? '' }]
+              : [],
+          ),
       enabled,
     };
   };
 
   const save = (): boolean => {
+    if (!parent && timedTagEnabled && !fromLocalDateTimeInput(timedExpiresAt)) {
+      setError('请选择限时到期时间');
+      return false;
+    }
     const payload = buildPayload();
     const res = item ? updateItem(item.id, payload) : addItem(payload);
     if (!res.ok) {
@@ -487,6 +504,10 @@ export function ItemFormModal({
   // 新建项目 / 子项后不关闭弹窗，重置输入继续创建下一个
   const submitContinue = () => {
     if (item) return;
+    if (!parent && timedTagEnabled && !fromLocalDateTimeInput(timedExpiresAt)) {
+      setError('请选择限时到期时间');
+      return;
+    }
     const payload = buildPayload();
     const res = addItem(payload);
     if (!res.ok) {
@@ -506,6 +527,8 @@ export function ItemFormModal({
     setLinkedChildSelections({});
     setCollapsedChildTargets({});
     setLinkSortMode('group');
+    setTimedTagEnabled(false);
+    setTimedExpiresAt('');
     if (!parent) {
       setBundle(false);
       setMapId('');
@@ -843,6 +866,37 @@ export function ItemFormModal({
               <span>{enabled ? '启用（可在新建订单中选择）' : '已停用（不在新建订单中显示）'}</span>
             </label>
           </Field>
+          {!parent && (
+            <Field
+              label="标签"
+              hint="不同标签提供不同功能：限时标签到期后项目会自动停用，并下移到本分组启用项目之后折叠隐藏。"
+            >
+              <div className="price-tag-editor">
+                <label className="price-tag-option">
+                  <input
+                    type="checkbox"
+                    checked={timedTagEnabled}
+                    aria-label="启用限时标签"
+                    onChange={(e) => setTimedTagEnabled(e.target.checked)}
+                  />
+                  <span>限时</span>
+                </label>
+                {timedTagEnabled && (
+                  <label className="price-tag-time" htmlFor="item-tag-expires">
+                    <span>到期时间</span>
+                    <TextInput
+                      id="item-tag-expires"
+                      aria-label="限时到期时间"
+                      type="datetime-local"
+                      step={1}
+                      value={timedExpiresAt}
+                      onChange={(e) => setTimedExpiresAt(e.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
+            </Field>
+          )}
         </div>
         <Field label="包含内容说明" htmlFor="item-desc">
           <TextArea id="item-desc" value={description} rows={2} placeholder="可选：项目包含哪些内容" onChange={(e) => setDescription(e.target.value)} />

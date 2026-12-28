@@ -25,6 +25,7 @@ import {
   type PriceSortMode,
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
+import { formatTagTime, getTimedTag, isTimedExpired } from '@/domain/priceTags';
 import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -58,6 +59,13 @@ export function PricePage() {
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [childSortModes, setChildSortModes] = useState<Record<string, PriceSortMode>>({});
+  const [expiredExpanded, setExpiredExpanded] = useState<Record<string, boolean>>({});
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (gameParam && games.some((g) => g.id === gameParam) && gameParam !== selectedId) setSelectedId(gameParam);
@@ -443,6 +451,10 @@ export function PricePage() {
                 currentGroups.map((group, gi) => {
                   const groupItems = priceIndex.byGroup.get(group.id) ?? [];
                   const topItems = priceIndex.topByGroup.get(group.id) ?? [];
+                  const activeTopItems = topItems.filter((item) => !isTimedExpired(item, now));
+                  const expiredTopItems = topItems.filter((item) => isTimedExpired(item, now));
+                  const isExpiredExpanded = !!expiredExpanded[group.id];
+                  const visibleTopItems = isExpiredExpanded ? [...activeTopItems, ...expiredTopItems] : activeTopItems;
                   const addChildLabel = childActionLabel(group);
                   return (
                     <GlassCard key={group.id} className={`group-card ${group.enabled ? '' : 'is-disabled'}`}>
@@ -484,9 +496,28 @@ export function PricePage() {
                       {topItems.length === 0 ? (
                         <div className="group-empty">该分组暂无价目项目，点击「添加项目」新建。</div>
                       ) : (
-                        <div className="price-items">
-                          {topItems.map((item, ii) => {
+                        <>
+                          {expiredTopItems.length > 0 && (
+                            <div className="expired-items-bar">
+                              <button
+                                type="button"
+                                className="link-btn expired-items-toggle"
+                                aria-label={`${isExpiredExpanded ? '收起' : '展开'}已到期项目 ${group.name}`}
+                                aria-expanded={isExpiredExpanded}
+                                onClick={() =>
+                                  setExpiredExpanded((prev) => ({ ...prev, [group.id]: !prev[group.id] }))
+                                }
+                              >
+                                <Icon name={isExpiredExpanded ? 'down' : 'chevronRight'} size={14} />
+                                {isExpiredExpanded ? '收起' : '展开'}已到期项目（{expiredTopItems.length}）
+                              </button>
+                            </div>
+                          )}
+                          <div className="price-items">
+                          {visibleTopItems.map((item, ii) => {
                             const children = priceIndex.childrenByParent.get(item.id) ?? [];
+                            const timedTag = getTimedTag(item);
+                            const expiredTimed = isTimedExpired(item, now);
                             const isBundle = item.autoPrice === 'sum-children' || children.length > 0;
                             const linkedTargets = getLinkedTargets(item, items);
                             const hasLinkedTargets = linkedTargets.length > 0;
@@ -517,6 +548,12 @@ export function PricePage() {
                                   <div className="price-item-main">
                                     <div className="row row-wrap">
                                       <span className="price-item-name">{item.name}</span>
+                                      {timedTag && (
+                                        <Badge tone={expiredTimed ? 'amber' : 'violet'}>
+                                          限时：{formatTagTime(timedTag.expiresAt)}
+                                          {expiredTimed ? '（已到期）' : ''}
+                                        </Badge>
+                                      )}
                                       {!hasLinkedTargets &&
                                         (isBundle ? (
                                           <Badge tone="violet">组合项 · 子项合计</Badge>
@@ -552,7 +589,7 @@ export function PricePage() {
                                   <div className="price-item-controls">
                                     <Toggle checked={item.enabled} onChange={(v) => toggleItem(item.id, v)} label={`启用项目 ${item.name}`} />
                                     <IconButton icon="up" label="项目上移" disabled={ii === 0} onClick={() => moveItem(item.id, -1)} />
-                                    <IconButton icon="down" label="项目下移" disabled={ii === topItems.length - 1} onClick={() => moveItem(item.id, 1)} />
+                                    <IconButton icon="down" label="项目下移" disabled={ii === visibleTopItems.length - 1} onClick={() => moveItem(item.id, 1)} />
                                     <Button
                                       size="sm"
                                       icon="plus"
@@ -793,7 +830,8 @@ export function PricePage() {
                               </Fragment>
                             );
                           })}
-                        </div>
+                          </div>
+                        </>
                       )}
                     </GlassCard>
                   );
