@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppData } from './types';
+import type { AppData, PriceItem } from './types';
 import { DEFAULT_APP_TITLE } from './appInfo';
 
 export const centsSchema = z.number().int().min(0);
@@ -214,6 +214,26 @@ export function checkIntegrity(data: AppData): string | null {
   }
   const itemIds = new Set(data.items.map((i) => i.id));
   const itemById = new Map(data.items.map((i) => [i.id, i]));
+  const linkedIdsOf = (item: PriceItem): string[] =>
+    item.linkedItemIds && item.linkedItemIds.length
+      ? item.linkedItemIds
+      : item.linkedItemId
+        ? [item.linkedItemId]
+        : [];
+  const isContentLeafOf = (targetId: string, childId: string, depth = 0, seen = new Set<string>()): boolean => {
+    if (seen.has(targetId) || depth > 3) return false;
+    seen.add(targetId);
+    const child = itemById.get(childId);
+    if (!child) return false;
+    if (child.parentId === targetId) return true;
+    if (childId === targetId && !child.parentId) return true;
+    const target = itemById.get(targetId);
+    if (!target) return false;
+    for (const linkedId of linkedIdsOf(target)) {
+      if (isContentLeafOf(linkedId, childId, depth + 1, new Set(seen))) return true;
+    }
+    return false;
+  };
   for (const it of data.items) {
     const group = groupById.get(it.groupId);
     if (!group) return `价目项目「${it.name}」引用了不存在的分组`;
@@ -238,8 +258,7 @@ export function checkIntegrity(data: AppData): string | null {
     for (const [targetId, childIds] of Object.entries(it.linkedItemChildIds ?? {})) {
       if (!linkedIds.includes(targetId)) return `价目项目「${it.name}」为未关联的项目选择了子项目`;
       for (const childId of childIds) {
-        const child = itemById.get(childId);
-        if (!child || child.parentId !== targetId) return `价目项目「${it.name}」选择的子项目不属于关联项目`;
+        if (!isContentLeafOf(targetId, childId)) return `价目项目「${it.name}」选择的子项目不属于关联项目`;
       }
     }
   }

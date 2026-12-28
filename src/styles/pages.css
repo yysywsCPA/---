@@ -256,6 +256,19 @@
   min-width: 0;
 }
 
+.item-link-subgroup {
+  margin-left: 16px;
+  padding-left: 8px;
+  border-left: 2px solid rgba(53, 96, 240, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.item-link-subgroup .item-link-children-head {
+  font-weight: 600;
+}
+
 .notice-bar {
   display: flex;
   align-items: center;
@@ -1698,6 +1711,25 @@
   border-bottom: 1px solid rgba(30, 45, 80, 0.045);
 }
 
+.price-linked-subgroup-children {
+  background: rgba(238, 242, 255, 0.18);
+  border-top: 1px dashed rgba(53, 96, 240, 0.12);
+  border-bottom: 1px solid rgba(30, 45, 80, 0.045);
+}
+
+.price-item-row.linked-subgroup-row {
+  padding-left: 56px;
+  background: rgba(243, 245, 255, 0.48);
+}
+
+.price-item-row.linked-subgroup-row.is-nested {
+  padding-left: 76px;
+}
+
+.price-item-row.linked-leaf-row.is-nested {
+  padding-left: 86px;
+}
+
 .price-item-row.linked-leaf-row {
   padding-left: 66px;
   background: rgba(255, 255, 255, 0.36);
@@ -2282,6 +2314,11 @@
   background: rgba(238, 242, 255, 0.12);
   border-top: 1px dashed rgba(53, 96, 240, 0.12);
   border-bottom: 1px solid rgba(30, 45, 80, 0.05);
+}
+
+.picker-item.picker-linked-target.is-subgroup {
+  padding-left: 74px;
+  background: rgba(243, 245, 255, 0.42);
 }
 
 .picker-item.picker-linked-target {

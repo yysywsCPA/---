@@ -142,6 +142,33 @@ export function isSumBundle(item: Pick<PriceItem, 'autoPrice'>, items?: PriceIte
 }
 
 export const MAX_LINKED_QUANTITY = 999;
+/** 关联嵌套最多支持 3 层（链式关联边数） */
+export const MAX_LINK_NEST_DEPTH = 3;
+
+/** Longest link chain length (edges) in the price list, with an optional override for the item being saved. */
+export function getMaxLinkDepth(items: PriceItem[], override?: { id: string; linkedIds: string[] }): number {
+  const map = new Map<string, string[]>();
+  for (const it of items) map.set(it.id, getLinkedItemIds(it));
+  if (override) map.set(override.id, override.linkedIds);
+  const memo = new Map<string, number>();
+  const visiting = new Set<string>();
+  const dfs = (id: string): number => {
+    if (memo.has(id)) return memo.get(id)!;
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    const targets = map.get(id) ?? [];
+    let depth = 0;
+    for (const t of targets) {
+      depth = Math.max(depth, 1 + dfs(t));
+    }
+    visiting.delete(id);
+    memo.set(id, depth);
+    return depth;
+  };
+  let max = 0;
+  for (const id of map.keys()) max = Math.max(max, dfs(id));
+  return max;
+}
 
 /** Normalized list of linked project ids (supports legacy single linkedItemId data). */
 export function getLinkedItemIds(item: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId'>): string[] {
@@ -206,14 +233,42 @@ export function normalizeLinkedItemChildIds(
   for (const id of ids) {
     const target = allItems.find((i) => i.id === id);
     if (!target || !target.allowLinkedChildSelection) continue;
-    const children = getChildItems(allItems, target.id).filter((c) => c.enabled);
-    if (children.length === 0) continue;
-    const validIds = new Set(children.map((c) => c.id));
+    if (!targetHasSelectableContent(target, allItems)) continue;
+    const validIds = new Set(getLinkedContentLeafIds(target, allItems));
     const hasRaw = !!selections && Object.prototype.hasOwnProperty.call(selections, id);
-    const raw = hasRaw ? (selections?.[id] ?? []) : children.map((c) => c.id);
+    const raw = hasRaw ? (selections?.[id] ?? []) : Array.from(validIds);
     out[id] = Array.from(new Set(raw.filter((cid) => validIds.has(cid))));
   }
   return out;
+}
+
+/** Whether a linked target exposes selectable content (direct sub-items or nested linked content). */
+export function targetHasSelectableContent(target: PriceItem, allItems: PriceItem[]): boolean {
+  const direct = getChildItems(allItems, target.id).some((c) => c.enabled);
+  if (direct) return true;
+  return getLinkedTargets(target, allItems).some((t) => t.enabled);
+}
+
+/** All selectable leaf item ids of a target project's content (direct sub-items + nested linked content). */
+export function getLinkedContentLeafIds(
+  target: PriceItem,
+  allItems: PriceItem[],
+  depth = 0,
+  visited: Set<string> = new Set(),
+): string[] {
+  if (visited.has(target.id)) return [];
+  const nextVisited = new Set(visited);
+  nextVisited.add(target.id);
+  const ids: string[] = [];
+  for (const child of getChildItems(allItems, target.id).filter((c) => c.enabled)) ids.push(child.id);
+  if (depth < MAX_LINK_NEST_DEPTH) {
+    for (const nested of getLinkedTargets(target, allItems)) {
+      if (!nested.enabled || nextVisited.has(nested.id)) continue;
+      for (const lid of getLinkedContentLeafIds(nested, allItems, depth + 1, nextVisited)) ids.push(lid);
+    }
+  }
+  if (ids.length === 0) ids.push(target.id);
+  return Array.from(new Set(ids));
 }
 
 /** Whether a price item is a sub-item linked to one or more price items. */
@@ -264,33 +319,117 @@ export interface LinkedContentGroup {
   groupName: string;
   /** 被关联目标本身是组合项时，可自由勾选其下启用的子项 */
   isBundle: boolean;
-  /** 可自由勾选的内容：组合项为启用子项，普通项目为项目自身 */
+  /** 可自由勾选的内容：组合项为启用子项，普通项目为项目自身；嵌套项目在 linkedGroups 中展开 */
   items: PriceItem[];
+  /** 被关联目标自身还关联了其他项目时的嵌套内容 */
+  linkedGroups?: LinkedContentGroup[];
+  /** 相对上一层的关联数量 */
+  quantity: number;
+}
+
+function filterGroupsBySelection(groups: LinkedContentGroup[], selected: Set<string>): LinkedContentGroup[] {
+  const out: LinkedContentGroup[] = [];
+  for (const g of groups) {
+    const items = g.items.filter((it) => selected.has(it.id));
+    const nested = g.linkedGroups ? filterGroupsBySelection(g.linkedGroups, selected) : undefined;
+    if (items.length === 0 && (!nested || nested.length === 0)) continue;
+    out.push({ ...g, items, linkedGroups: nested && nested.length > 0 ? nested : undefined });
+  }
+  return out;
+}
+
+/** Flatten all leaf items of nested linked content groups. */
+export function flattenLinkedGroupLeaves(groups: LinkedContentGroup[]): PriceItem[] {
+  const out: PriceItem[] = [];
+  const seen = new Set<string>();
+  const walk = (list: LinkedContentGroup[]) => {
+    for (const g of list) {
+      for (const it of g.items) {
+        if (seen.has(it.id)) continue;
+        seen.add(it.id);
+        out.push(it);
+      }
+      if (g.linkedGroups) walk(g.linkedGroups);
+    }
+  };
+  walk(groups);
+  return out;
 }
 
 /** Expand a linked sub-item into its linked target projects and their selectable child contents. */
 export function getLinkedContentGroups(
-  child: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId' | 'linkedItemChildIds'>,
+  child: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId' | 'linkedItemChildIds' | 'linkedItemQuantities'>,
   allItems: PriceItem[],
   groups: PriceGroup[],
+  depth = 0,
+  visited: Set<string> = new Set(),
 ): LinkedContentGroup[] {
   const groupById = new Map(groups.map((g) => [g.id, g]));
   const out: LinkedContentGroup[] = [];
   for (const target of getLinkedTargets(child, allItems)) {
-    if (!target.enabled) continue;
+    if (!target.enabled || visited.has(target.id)) continue;
+    const nextVisited = new Set(visited);
+    nextVisited.add(target.id);
+    const targetDepth = depth + 1;
     const children = getChildItems(allItems, target.id).filter((c) => c.enabled);
-    const isBundle = children.length > 0;
     const selectedChildIds = getLinkedChildSelectionIds(child, target);
     const selectedSet = selectedChildIds ? new Set(selectedChildIds) : null;
     const visibleChildren = selectedSet ? children.filter((c) => selectedSet.has(c.id)) : children;
+    let linkedGroups: LinkedContentGroup[] = [];
+    if (getLinkedItemIds(target).length > 0 && targetDepth < MAX_LINK_NEST_DEPTH) {
+      linkedGroups = getLinkedContentGroups(target, allItems, groups, targetDepth, nextVisited);
+      if (selectedSet && linkedGroups.length > 0) {
+        linkedGroups = filterGroupsBySelection(linkedGroups, selectedSet);
+      }
+    }
+    const hasDirect = children.length > 0;
+    const isBundle = hasDirect || linkedGroups.length > 0;
     out.push({
       target,
       groupName: groupById.get(target.groupId)?.name ?? '',
       isBundle,
-      items: isBundle ? visibleChildren : [target],
+      items: hasDirect ? visibleChildren : linkedGroups.length > 0 ? [] : [target],
+      linkedGroups: linkedGroups.length > 0 ? linkedGroups : undefined,
+      quantity: resolveLinkedQuantity(target, child.linkedItemQuantities),
     });
   }
   return out;
+}
+
+interface ContentLeafUnit {
+  item: PriceItem;
+  multiplier: number;
+}
+
+function contentTargetLeaves(
+  target: PriceItem,
+  allItems: PriceItem[],
+  visited: Set<string>,
+  depth: number,
+  selectedIds: string[] | null,
+): ContentLeafUnit[] {
+  if (visited.has(target.id)) return [];
+  const nextVisited = new Set(visited);
+  nextVisited.add(target.id);
+  const raw: ContentLeafUnit[] = [];
+  for (const child of getChildItems(allItems, target.id).filter((c) => c.enabled)) {
+    raw.push({ item: child, multiplier: 1 });
+  }
+  if (getLinkedItemIds(target).length > 0 && depth < MAX_LINK_NEST_DEPTH) {
+    for (const nested of getLinkedTargets(target, allItems)) {
+      if (!nested.enabled || nextVisited.has(nested.id)) continue;
+      const nestedQty = resolveLinkedQuantity(nested, target.linkedItemQuantities);
+      const nestedSelected = getLinkedChildSelectionIds(target, nested);
+      const sub = contentTargetLeaves(nested, allItems, nextVisited, depth + 1, nestedSelected);
+      for (const leaf of sub) raw.push({ item: leaf.item, multiplier: leaf.multiplier * nestedQty });
+    }
+  }
+  if (raw.length === 0) raw.push({ item: target, multiplier: 1 });
+  if (selectedIds !== null) {
+    const set = new Set(selectedIds);
+    return raw.filter((l) => set.has(l.item.id));
+  }
+  return raw;
 }
 
 export function getLinkedTargetCents(
@@ -299,20 +438,21 @@ export function getLinkedTargetCents(
   allItems: PriceItem[],
   visited: Set<string> = new Set(),
 ): number {
+  if (visited.has(target.id)) return 0;
   const qty = resolveLinkedQuantity(target, source.linkedItemQuantities);
-  const children = getChildItems(allItems, target.id);
-  const selectedIds = target.allowLinkedChildSelection ? source.linkedItemChildIds?.[target.id] : undefined;
-  if (children.length > 0 && selectedIds !== undefined) {
-    if (visited.has(target.id)) return 0;
-    const nextVisited = new Set(visited);
-    nextVisited.add(target.id);
-    const selectedSet = new Set(selectedIds);
-    const base = children
-      .filter((c) => c.enabled && selectedSet.has(c.id))
-      .reduce((s, c) => s + childPriceCents(c, allItems, nextVisited), 0);
-    return base * qty;
-  }
-  return getEffectivePrice(target, allItems, visited) * qty;
+  const selectedIds = target.allowLinkedChildSelection ? (source.linkedItemChildIds?.[target.id] ?? null) : null;
+  const leaves = contentTargetLeaves(target, allItems, new Set(visited), 1, selectedIds);
+  const nextVisited = new Set(visited);
+  nextVisited.add(target.id);
+  const base = leaves.reduce(
+    (sum, leaf) => {
+      const evalVisited = new Set(nextVisited);
+      if (leaf.item.id === target.id) evalVisited.delete(target.id);
+      return sum + getEffectivePrice(leaf.item, allItems, evalVisited) * leaf.multiplier;
+    },
+    0,
+  );
+  return base * qty;
 }
 
 function linkedIdsPrice(

@@ -5,11 +5,15 @@ import {
   childPriceCents,
   createsLinkCycle,
   getEffectivePrice,
+  getLinkedContentLeafIds,
   getLinkedChildSelectionIds,
   getLinkedContentGroups,
   getLinkedItemIds,
   getLinkedTargets,
   getLinkTargetOptions,
+  getMaxLinkDepth,
+  flattenLinkedGroupLeaves,
+  MAX_LINK_NEST_DEPTH,
   linkedTargetNames,
   normalizeLinkedItemChildIds,
   normalizeLinkedItemQuantities,
@@ -368,6 +372,80 @@ describe('priceTree multi-linked sub-item pricing', () => {
     });
     expect(normalizeLinkedItemChildIds(['bundle'], { bundle: [] }, items)).toEqual({ bundle: [] });
     expect(normalizeLinkedItemChildIds(['lockedBundle'], { lockedBundle: ['l1'] }, items)).toEqual({});
+  });
+
+  it('expands nested linked projects up to 3 levels with free leaf selection and enforces the depth limit', () => {
+    const store = () => useAppStore.getState();
+    const scene = setupScene();
+    const c = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '项目C',
+        linkedItemIds: [scene.putuoId],
+        allowLinkedChildSelection: true,
+      }),
+    );
+    expect(c.ok).toBe(true);
+    if (!c.ok) return;
+    const b = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '项目B',
+        linkedItemIds: [c.id],
+        allowLinkedChildSelection: true,
+      }),
+    );
+    expect(b.ok).toBe(true);
+    if (!b.ok) return;
+    const a = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '项目A',
+        linkedItemIds: [b.id],
+        linkedItemChildIds: { [b.id]: [scene.putuoId] },
+      }),
+    );
+    expect(a.ok).toBe(true);
+    if (!a.ok) return;
+    expect(store().items.find((i) => i.id === c.id)?.price).toBe(10000);
+    expect(store().items.find((i) => i.id === b.id)?.price).toBe(10000);
+    expect(store().items.find((i) => i.id === a.id)?.price).toBe(10000);
+    expect(getLinkedContentLeafIds(store().items.find((i) => i.id === b.id)!, store().items)).toEqual([
+      scene.putuoId,
+    ]);
+
+    const aItem = store().items.find((i) => i.id === a.id)!;
+    const groups = getLinkedContentGroups(aItem, store().items, store().groups);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].target.id).toBe(b.id);
+    expect(groups[0].linkedGroups?.[0].target.id).toBe(c.id);
+    expect(groups[0].linkedGroups?.[0].linkedGroups?.[0].target.id).toBe(scene.putuoId);
+    expect(flattenLinkedGroupLeaves(groups).map((i) => i.id)).toEqual([scene.putuoId]);
+
+    // deselecting the nested leaf reduces the top-level linked project price to 0
+    expect(store().updateItem(a.id, { linkedItemChildIds: { [b.id]: [] } }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === a.id)?.price).toBe(0);
+    expect(store().updateItem(a.id, { linkedItemChildIds: { [b.id]: [scene.putuoId] } }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === a.id)?.price).toBe(10000);
+
+    // A -> B -> C -> 普托 is 3 link edges; adding a 4th level is rejected
+    expect(getMaxLinkDepth(store().items)).toBe(MAX_LINK_NEST_DEPTH);
+    expect(
+      store().addItem(
+        baseItemInput(scene.gameId, scene.packGroupId, {
+          name: '第四层',
+          linkedItemIds: [a.id],
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: '关联嵌套最多支持 3 层' });
+
+    // backup validation accepts a nested leaf selection and rejects an unrelated item
+    const aWithNestedSelection = store().items.find((i) => i.id === a.id)!;
+    expect(aWithNestedSelection.linkedItemChildIds?.[b.id]).toEqual([scene.putuoId]);
+    const bad = {
+      ...aItem,
+      linkedItemChildIds: { [b.id]: [scene.sgChildId] },
+    };
+    expect(normalizeLinkedItemChildIds([b.id], bad.linkedItemChildIds, [...store().items])).toEqual({
+      [b.id]: [],
+    });
   });
 });
 

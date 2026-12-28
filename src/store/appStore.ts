@@ -22,6 +22,8 @@ import {
   syncDerivedPrices,
   createsLinkCycle,
   getLinkedItemIds,
+  getMaxLinkDepth,
+  MAX_LINK_NEST_DEPTH,
   normalizeLinkedItemChildIds,
   normalizeLinkedItemQuantities,
 } from '@/domain/priceTree';
@@ -884,6 +886,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
             : [];
       const linkedItemIds = normalizeLinkedIds(rawLinkedIds);
       if (linkedItemIds.length > 0) {
+        if (getMaxLinkDepth(state.items, { id: '__new__', linkedIds: linkedItemIds }) > MAX_LINK_NEST_DEPTH) {
+          return { ok: false, error: '关联嵌套最多支持 3 层' };
+        }
         const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId ?? '', null, input.gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }
@@ -977,6 +982,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       else rawLinkedIds = getLinkedItemIds(current);
       const linkedItemIds = normalizeLinkedIds(rawLinkedIds);
       if (linkedItemIds.length > 0) {
+        if (getMaxLinkDepth(state.items, { id, linkedIds: linkedItemIds }) > MAX_LINK_NEST_DEPTH) {
+          return { ok: false, error: '关联嵌套最多支持 3 层' };
+        }
         const linkErr = validateLinkedItems(state.items, linkedItemIds, parentId ?? '', id, gameId);
         if (linkErr) return { ok: false, error: linkErr };
       }

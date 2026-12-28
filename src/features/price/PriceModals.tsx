@@ -7,6 +7,9 @@ import { Icon } from '@/components/icons';
 import type { Cents } from '@/data/types';
 import {
   getChildItems,
+  flattenLinkedGroupLeaves,
+  getLinkedContentLeafIds,
+  getLinkedContentGroups,
   getItemMapName,
   getLinkedItemIds,
   getLinkedTargetCents,
@@ -15,6 +18,8 @@ import {
   priceLabelWithItems,
   resolveLinkedQuantity,
   sortPriceItems,
+  targetHasSelectableContent,
+  type LinkedContentGroup,
   type PriceSortMode,
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
@@ -269,6 +274,28 @@ export function ItemFormModal({
       items,
     ).map((item) => byId.get(item.id)!);
   }, [linkOptions, groups, linkSortMode, items]);
+  const sortGroupTree = (g: LinkedContentGroup): LinkedContentGroup => ({
+    ...g,
+    items: sortPriceItems(g.items, groups, linkSortMode, items),
+    linkedGroups: g.linkedGroups?.map(sortGroupTree),
+  });
+  const contentForTarget = (target: PriceItem) => {
+    const directChildren = sortPriceItems(
+      getChildItems(items, target.id).filter((c) => c.enabled),
+      groups,
+      linkSortMode,
+      items,
+    );
+    const linkedGroups = getLinkedContentGroups(target, items, groups, 1).map(sortGroupTree);
+    const seen = new Set<string>();
+    const leaves: PriceItem[] = [];
+    for (const leaf of [...directChildren, ...flattenLinkedGroupLeaves(linkedGroups)]) {
+      if (seen.has(leaf.id)) continue;
+      seen.add(leaf.id);
+      leaves.push(leaf);
+    }
+    return { directChildren, linkedGroups, leaves };
+  };
   const linkedSource = { linkedItemQuantities: linkedQuantities, linkedItemChildIds: linkedChildSelections };
   const linkedTotal = linkedTargets.reduce((sum, target) => sum + getLinkedTargetCents(linkedSource, target, items), 0);
   const linkedSummary = linkedTargets
@@ -277,12 +304,12 @@ export function ItemFormModal({
       const qty = resolveLinkedQuantity(target, linkedQuantities);
       let label = groupName ? `${groupName} / ${target.name}` : target.name;
       if (qty > 1) label += ` ×${qty}`;
-      const children = getChildItems(items, target.id).filter((c) => c.enabled);
-      if (target.allowLinkedChildSelection && children.length > 0) {
-        const chosen = linkedChildSelections[target.id] ?? children.map((c) => c.id);
+      const leafIds = getLinkedContentLeafIds(target, items);
+      if (target.allowLinkedChildSelection && targetHasSelectableContent(target, items) && leafIds.length > 0) {
+        const chosen = linkedChildSelections[target.id] ?? leafIds;
         const chosenSet = new Set(chosen);
-        const count = children.filter((c) => chosenSet.has(c.id)).length;
-        label += `（已选 ${count}/${children.length} 子项）`;
+        const count = leafIds.filter((id) => chosenSet.has(id)).length;
+        label += `（已选 ${count}/${leafIds.length} 子项）`;
       }
       return label;
     })
@@ -310,9 +337,7 @@ export function ItemFormModal({
       if (target.allowLinkedChildSelection) {
         setLinkedChildSelections((prev) => ({
           ...prev,
-          [target.id]: getChildItems(items, target.id)
-            .filter((c) => c.enabled)
-            .map((c) => c.id),
+          [target.id]: contentForTarget(target).leaves.map((c) => c.id),
         }));
       }
     }
@@ -343,6 +368,58 @@ export function ItemFormModal({
     setCollapsedChildTargets((prev) => ({ ...prev, [targetId]: !prev[targetId] }));
   };
 
+  const renderTargetChildren = (
+    target: PriceItem,
+    content: { directChildren: PriceItem[]; linkedGroups: LinkedContentGroup[]; leaves: PriceItem[] },
+    selectedChildIds: string[],
+  ) => {
+    const renderChildOption = (child: PriceItem, prefixGroup: string | undefined, keyPrefix: string) => (
+      <label key={`${keyPrefix}${child.id}`} className="item-link-child-option">
+        <input
+          type="checkbox"
+          checked={selectedChildIds.includes(child.id)}
+          aria-label={`关联子项目 ${child.name}`}
+          onChange={() => toggleLinkedChild(target.id, child.id)}
+        />
+        <span className="item-link-child-name">
+          {prefixGroup ? `${prefixGroup} · ` : ''}
+          {child.name}
+          {getItemMapName(child, items) && <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>}
+        </span>
+        <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
+      </label>
+    );
+    const renderGroup = (g: LinkedContentGroup, depth: number, keyPrefix: string) => {
+      if (!g.isBundle) {
+        return g.items.map((leaf) => renderChildOption(leaf, g.groupName, `${keyPrefix}${g.target.id}-`));
+      }
+      return (
+        <div
+          key={`${keyPrefix}${g.target.id}`}
+          className={`item-link-subgroup depth-${depth}`}
+          data-testid={`item-link-nested-group-${target.id}-${g.target.id}`}
+        >
+          <div className="item-link-children-head">
+            <span>
+              {g.groupName ? `${g.groupName} · ` : ''}
+              {g.target.name}
+            </span>
+            {g.quantity > 1 && <span className="item-link-qty-flag">数量 ×{g.quantity}</span>}
+          </div>
+          {g.items.map((child) => renderChildOption(child, undefined, `${keyPrefix}${g.target.id}-`))}
+          {(g.linkedGroups ?? []).map((sub) => renderGroup(sub, depth + 1, `${keyPrefix}${g.target.id}-`))}
+        </div>
+      );
+    };
+    return (
+      <>
+        {content.directChildren.map((child) => renderChildOption(child, undefined, ''))}
+        {content.linkedGroups.map((g) => renderGroup(g, 0, ''))}
+        {selectedChildIds.length === 0 && <div className="muted">未选择子项目时按 ¥0.00 计算</div>}
+      </>
+    );
+  };
+
   const buildPayload = () => {
     const isBundle = !parent && bundle;
     const linkedItemQuantities: Record<string, number> = {};
@@ -359,10 +436,11 @@ export function ItemFormModal({
       for (const id of linkedItemIds) {
         const target = items.find((i) => i.id === id);
         if (!target || !target.allowLinkedChildSelection) continue;
-        const children = getChildItems(items, target.id).filter((c) => c.enabled);
-        if (children.length === 0) continue;
+        if (!targetHasSelectableContent(target, items)) continue;
+        const leaves = contentForTarget(target).leaves;
+        if (leaves.length === 0) continue;
         const raw = linkedChildSelections[id];
-        linkedItemChildIds[id] = raw ?? children.map((c) => c.id);
+        linkedItemChildIds[id] = raw ?? leaves.map((c) => c.id);
       }
     }
     return {
@@ -529,16 +607,14 @@ export function ItemFormModal({
                 orderedLinkOptions.map(({ item: target, groupName }) => {
                   const checked = linkedItemIds.includes(target.id);
                   const qty = resolveLinkedQuantity(target, linkedQuantities);
-                  const targetChildren = sortPriceItems(
-                    getChildItems(items, target.id).filter((c) => c.enabled),
-                    groups,
-                    linkSortMode,
-                    items,
-                  );
-                  const showChildPicker = checked && !!target.allowLinkedChildSelection && targetChildren.length > 0;
+                  const content = contentForTarget(target);
+                  const contentLeaves = content.leaves;
+                  const hasSelectable = targetHasSelectableContent(target, items);
+                  const showChildPicker =
+                    checked && !!target.allowLinkedChildSelection && hasSelectable && contentLeaves.length > 0;
                   const childTargetCollapsed = !!collapsedChildTargets[target.id];
-                  const selectedChildIds = linkedChildSelections[target.id] ?? targetChildren.map((c) => c.id);
-                  const selectedChildCount = targetChildren.filter((c) => selectedChildIds.includes(c.id)).length;
+                  const selectedChildIds = linkedChildSelections[target.id] ?? contentLeaves.map((c) => c.id);
+                  const selectedChildCount = contentLeaves.filter((c) => selectedChildIds.includes(c.id)).length;
                   return (
                     <div key={target.id} className={`item-link-option ${checked ? 'checked' : ''}`}>
                       <div className="item-link-option-row">
@@ -566,7 +642,7 @@ export function ItemFormModal({
                               {target.name}
                               {target.enabled ? '' : '（已停用）'}
                               {target.allowLinkedQuantity && <span className="item-link-qty-flag">可设数量</span>}
-                              {target.allowLinkedChildSelection && targetChildren.length > 0 && (
+                              {target.allowLinkedChildSelection && hasSelectable && (
                                 <span className="item-link-qty-flag">可选子项</span>
                               )}
                             </span>
@@ -592,26 +668,9 @@ export function ItemFormModal({
                       {showChildPicker && !childTargetCollapsed && (
                         <div className="item-link-children" data-testid={`item-link-children-${target.id}`}>
                           <div className="item-link-children-head">
-                            选择要包含的子项目（已选 {selectedChildCount}/{targetChildren.length}）
+                            选择要包含的子项目（已选 {selectedChildCount}/{contentLeaves.length}）
                           </div>
-                          {targetChildren.map((child) => (
-                            <label key={child.id} className="item-link-child-option">
-                              <input
-                                type="checkbox"
-                                checked={selectedChildIds.includes(child.id)}
-                                aria-label={`关联子项目 ${child.name}`}
-                                onChange={() => toggleLinkedChild(target.id, child.id)}
-                              />
-                              <span className="item-link-child-name">
-                                {child.name}
-                                {getItemMapName(child, items) && (
-                                  <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
-                                )}
-                              </span>
-                              <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
-                            </label>
-                          ))}
-                          {selectedChildCount === 0 && <div className="muted">未选择子项目时按 ¥0.00 计算</div>}
+                          {renderTargetChildren(target, content, selectedChildIds)}
                         </div>
                       )}
                     </div>
@@ -631,21 +690,20 @@ export function ItemFormModal({
                 <div className="muted">已关联项目已失效</div>
               ) : (
                 linkedTargets.map((target) => {
-                  const children = sortPriceItems(
-                    getChildItems(items, target.id).filter((c) => c.enabled),
-                    groups,
-                    linkSortMode,
-                    items,
-                  );
-                  if (!target.allowLinkedChildSelection || children.length === 0) {
+                  const content = contentForTarget(target);
+                  if (
+                    !target.allowLinkedChildSelection ||
+                    !targetHasSelectableContent(target, items) ||
+                    content.leaves.length === 0
+                  ) {
                     return (
                       <div key={target.id} className="muted">
                         {target.name}：包含全部启用子项目
                       </div>
                     );
                   }
-                  const selectedChildIds = linkedChildSelections[target.id] ?? children.map((c) => c.id);
-                  const selectedCount = children.filter((c) => selectedChildIds.includes(c.id)).length;
+                  const selectedChildIds = linkedChildSelections[target.id] ?? content.leaves.map((c) => c.id);
+                  const selectedCount = content.leaves.filter((c) => selectedChildIds.includes(c.id)).length;
                   const childTargetCollapsed = !!collapsedChildTargets[target.id];
                   return (
                     <div key={target.id} className="item-link-children">
@@ -660,30 +718,10 @@ export function ItemFormModal({
                           <Icon name={childTargetCollapsed ? 'chevronRight' : 'down'} size={14} />
                         </button>
                         <span>
-                          {target.name}：选择要包含的子项目（已选 {selectedCount}/{children.length}）
+                          {target.name}：选择要包含的子项目（已选 {selectedCount}/{content.leaves.length}）
                         </span>
                       </div>
-                      {!childTargetCollapsed &&
-                        children.map((child) => (
-                          <label key={child.id} className="item-link-child-option">
-                            <input
-                              type="checkbox"
-                              checked={selectedChildIds.includes(child.id)}
-                              aria-label={`关联子项目 ${child.name}`}
-                              onChange={() => toggleLinkedChild(target.id, child.id)}
-                            />
-                            <span className="item-link-child-name">
-                              {child.name}
-                              {getItemMapName(child, items) && (
-                                <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
-                              )}
-                            </span>
-                            <span className="item-link-option-price mono-num">{priceLabelWithItems(child, items)}</span>
-                          </label>
-                        ))}
-                      {!childTargetCollapsed && selectedCount === 0 && (
-                        <div className="muted">未选择子项目时按 ¥0.00 计算</div>
-                      )}
+                      {!childTargetCollapsed && renderTargetChildren(target, content, selectedChildIds)}
                     </div>
                   );
                 })

@@ -12,7 +12,6 @@ import {
   getLinkedItemIds,
   linkedTargetNames,
   priceLabelWithItems,
-  resolveLinkedQuantity,
   sortBySort,
   type LinkedContentGroup,
 } from '@/domain/priceTree';
@@ -38,6 +37,8 @@ interface SelectableUnit {
 interface LinkedGroupView {
   group: LinkedContentGroup;
   quantity: number;
+  directUnits: SelectableUnit[];
+  nested: LinkedGroupView[];
   units: SelectableUnit[];
 }
 
@@ -100,22 +101,31 @@ export function ItemPicker({
       const parentItem = items.find((p) => p.id === it.parentId);
       const contentGroups = getLinkedContentGroups(it, items, groups);
       const childMatched = !kw || matches(it) || (parentItem ? matches(parentItem) : false);
-      const filteredGroups = contentGroups
-        .map((g) => {
-          const targetMatched = childMatched || matches(g.target) || (!!g.groupName && g.groupName.toLowerCase().includes(kw));
-          const leaves = g.items.filter((leaf) => !addedIds.has(leaf.id) && (targetMatched || matches(leaf)));
-          return { ...g, items: leaves };
-        })
-        .filter((g) => g.items.length > 0);
-      const groupViews: LinkedGroupView[] = filteredGroups.map((g) => {
-        const quantity = resolveLinkedQuantity(g.target, it.linkedItemQuantities);
-        const units: SelectableUnit[] = g.items.map((leaf) => ({
-          key: `link:${it.id}:${g.target.id}:${leaf.id}`,
+      const filterGroup = (g: LinkedContentGroup): LinkedContentGroup | null => {
+        const targetMatched =
+          childMatched || matches(g.target) || (!!g.groupName && g.groupName.toLowerCase().includes(kw));
+        const leaves = g.items.filter((leaf) => !addedIds.has(leaf.id) && (targetMatched || matches(leaf)));
+        const nested = (g.linkedGroups ?? [])
+          .map(filterGroup)
+          .filter((x): x is LinkedContentGroup => !!x);
+        if (leaves.length === 0 && nested.length === 0) return null;
+        return { ...g, items: leaves, linkedGroups: nested.length > 0 ? nested : undefined };
+      };
+      const filteredGroups = contentGroups.map(filterGroup).filter((x): x is LinkedContentGroup => !!x);
+      const buildView = (g: LinkedContentGroup, parentMultiplier: number, path: string): LinkedGroupView => {
+        const quantity = g.quantity * parentMultiplier;
+        const directUnits: SelectableUnit[] = g.items.map((leaf) => ({
+          key: `link:${it.id}:${path}${g.target.id}:${leaf.id}`,
           item: leaf,
           quantity,
         }));
-        return { group: g, quantity, units };
-      });
+        const nested = (g.linkedGroups ?? []).map((sub) => buildView(sub, quantity, `${path}${g.target.id}:`));
+        const units = [...directUnits, ...nested.flatMap((nv) => nv.units)];
+        return { group: g, quantity, directUnits, nested, units };
+      };
+      const groupViews = filteredGroups
+        .map((g) => buildView(g, 1, ''))
+        .filter((gv) => gv.units.length > 0);
       map.set(it.id, { groups: groupViews, units: groupViews.flatMap((gv) => gv.units) });
     }
     return map;
@@ -271,26 +281,27 @@ export function ItemPicker({
     );
   };
 
-  const renderLinkedGroups = (ownerId: string, view: LinkedView) => (
-    <>
-      {view.groups.map((gv) => {
+  const renderGroupView = (gv: LinkedGroupView, ownerId: string, pathKey: string, depth: number) => {
         const g = gv.group;
         if (!g.isBundle) {
-          const leafUnit = gv.units[0];
+          const leafUnit = gv.directUnits[0] ?? gv.units[0];
+          if (!leafUnit) return null;
           return renderLeafRow(leafUnit, {
-            key: `${ownerId}-${g.target.id}`,
+            key: `${ownerId}-${pathKey}`,
             prefixGroup: g.groupName,
           });
         }
-        const targetKey = `lt:${ownerId}:${g.target.id}`;
+        const targetKey = `lt:${ownerId}:${pathKey}`;
         const targetExpanded = !!kw || expandedIds.has(targetKey);
         const targetUnits = gv.units;
         const tSelected = targetUnits.filter((u) => isSelected(u.key));
         const tAllPrice = targetUnits.reduce((s, u) => s + unitPriceCents(u, items), 0);
         const tSelectedPrice = tSelected.reduce((s, u) => s + unitPriceCents(u, items), 0);
         return (
-          <Fragment key={`${ownerId}-${g.target.id}`}>
-            <div className={`picker-item picker-linked-target ${tSelected.length > 0 ? 'checked' : ''}`}>
+          <Fragment key={`${ownerId}-${pathKey}`}>
+            <div
+              className={`picker-item picker-linked-target ${depth > 0 ? 'is-subgroup' : ''} ${tSelected.length > 0 ? 'checked' : ''}`}
+            >
               <button
                 type="button"
                 className="picker-expand-btn"
@@ -343,19 +354,28 @@ export function ItemPicker({
             {targetExpanded && (
               <div
                 className="picker-children picker-linked-children"
-                data-testid={`picker-linked-target-children-${ownerId}-${g.target.id}`}
+                data-testid={`picker-linked-target-children-${ownerId}-${pathKey}`}
               >
-                {targetUnits.map((leafUnit, idx) =>
+                {gv.directUnits.map((leafUnit, idx) =>
                   renderLeafRow(leafUnit, {
                     key: `${leafUnit.item.id}-${idx}`,
                     nested: true,
                   }),
                 )}
+                {gv.nested.map((nv, idx) =>
+                  renderGroupView(nv, ownerId, `${pathKey}-${nv.group.target.id}-${idx}`, depth + 1),
+                )}
               </div>
             )}
           </Fragment>
         );
-      })}
+  };
+
+  const renderLinkedGroups = (ownerId: string, view: LinkedView) => (
+    <>
+      {view.groups.map((gv, idx) =>
+        renderGroupView(gv, ownerId, `${gv.group.target.id}-${idx}`, 0),
+      )}
     </>
   );
 

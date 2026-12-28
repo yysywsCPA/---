@@ -7,7 +7,9 @@ import { Badge, Button, EmptyState, GlassCard, IconButton, Select, Toggle } from
 import { Icon } from '@/components/icons';
 import {
   buildPriceIndex,
+  flattenLinkedGroupLeaves,
   getChildItems,
+  getLinkedContentGroups,
   getItemMapName,
   getLinkedItemIds,
   getLinkedTargetCents,
@@ -19,6 +21,7 @@ import {
   resolveLinkedQuantity,
   sortBySort,
   sortPriceItems,
+  type LinkedContentGroup,
   type PriceSortMode,
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
@@ -186,6 +189,147 @@ export function PricePage() {
     updateItem(parent.id, {
       linkedItemQuantities: { ...(parent.linkedItemQuantities ?? {}), [target.id]: qty },
     });
+  };
+
+  const targetContentFor = (target: PriceItem, sortMode: PriceSortMode) => {
+    const directChildren = sortPriceItems(
+      getChildItems(items, target.id).filter((c) => c.enabled),
+      groups,
+      sortMode,
+      items,
+    );
+    const sortGroup = (g: LinkedContentGroup): LinkedContentGroup => ({
+      ...g,
+      items: sortPriceItems(g.items, groups, sortMode, items),
+      linkedGroups: g.linkedGroups?.map(sortGroup),
+    });
+    const linkedGroups = getLinkedContentGroups(target, items, groups, 1).map(sortGroup);
+    const seen = new Set<string>();
+    const leaves: PriceItem[] = [];
+    for (const leaf of [...directChildren, ...flattenLinkedGroupLeaves(linkedGroups)]) {
+      if (seen.has(leaf.id)) continue;
+      seen.add(leaf.id);
+      leaves.push(leaf);
+    }
+    return { directChildren, linkedGroups, leaves };
+  };
+
+  const renderLinkedLeafRow = (
+    parent: PriceItem,
+    topTarget: PriceItem,
+    leaf: PriceItem,
+    allLeaves: PriceItem[],
+    selectedSet: Set<string>,
+    keyPrefix: string,
+    nestedDepth: number,
+  ) => {
+    const childChecked = topTarget.allowLinkedChildSelection ? selectedSet.has(leaf.id) : true;
+    return (
+      <div
+        key={`${keyPrefix}${leaf.id}`}
+        data-testid={`price-linked-child-${parent.id}-${topTarget.id}-${keyPrefix}${leaf.id}`}
+        className={`price-item-row child-row linked-leaf-row ${nestedDepth > 0 ? 'is-nested' : ''} ${childChecked ? '' : 'is-excluded'}`}
+      >
+        <span className="child-branch" aria-hidden="true">
+          ↳
+        </span>
+        <input
+          type="checkbox"
+          className="linked-leaf-check"
+          checked={childChecked}
+          disabled={!topTarget.allowLinkedChildSelection}
+          aria-label={`包含子项目 ${leaf.name}`}
+          onChange={() => toggleLinkedChild(parent, topTarget, leaf.id, allLeaves)}
+        />
+        <div className="price-item-main">
+          <div className="row row-wrap">
+            <span className="price-item-name">{leaf.name}</span>
+            <Badge
+              tone={leaf.priceType === 'free' ? 'green' : leaf.priceType === 'range' ? 'violet' : 'blue'}
+            >
+              {PRICE_TYPE_LABEL[leaf.priceType]}
+            </Badge>
+            {getItemMapName(leaf, items) && <Badge tone="blue">地图：{getItemMapName(leaf, items)}</Badge>}
+            {!leaf.enabled && <Badge tone="amber">已停用</Badge>}
+          </div>
+          {(leaf.description || leaf.note) && (
+            <div className="price-item-desc">{[leaf.description, leaf.note].filter(Boolean).join(' · ')}</div>
+          )}
+        </div>
+        <div className="price-item-price mono-num">
+          {priceLabelWithItems(leaf, items)}
+          {leaf.unit && <span className="price-unit"> / {leaf.unit}</span>}
+        </div>
+      </div>
+    );
+  };
+
+  const renderNestedGroup = (
+    parent: PriceItem,
+    topTarget: PriceItem,
+    g: LinkedContentGroup,
+    allLeaves: PriceItem[],
+    selectedSet: Set<string>,
+    pathKey: string,
+    depth: number,
+  ) => {
+    if (!g.isBundle) {
+      return g.items.map((leaf) =>
+        renderLinkedLeafRow(parent, topTarget, leaf, allLeaves, selectedSet, `${pathKey}${g.target.id}-`, depth),
+      );
+    }
+    const expandKey = `linked-sub:${parent.id}:${topTarget.id}:${pathKey}:${g.target.id}`;
+    const isExpanded = !!expanded[expandKey];
+    const groupLeaves = flattenLinkedGroupLeaves([g]);
+    const selectedCount = groupLeaves.filter((leaf) => selectedSet.has(leaf.id)).length;
+    const groupName = groups.find((gr) => gr.id === g.target.groupId)?.name ?? '';
+    return (
+      <Fragment key={`${pathKey}${g.target.id}`}>
+        <div
+          data-testid={`price-linked-subgroup-${parent.id}-${topTarget.id}-${pathKey}${g.target.id}`}
+          className={`price-item-row child-row linked-subgroup-row ${depth > 0 ? 'is-nested' : ''}`}
+        >
+          <button
+            type="button"
+            className="child-toggle"
+            aria-label={`${isExpanded ? '收起' : '展开'}子项 ${g.target.name}`}
+            aria-expanded={isExpanded}
+            onClick={() => toggleExpanded(expandKey)}
+          >
+            <Icon name={isExpanded ? 'down' : 'chevronRight'} size={15} />
+          </button>
+          <div className="price-item-main">
+            <div className="row row-wrap">
+              <span className="price-item-name">{g.target.name}</span>
+              <Badge tone="violet">关联项目{groupName ? ` · ${groupName}` : ''}</Badge>
+              <Badge tone={topTarget.allowLinkedChildSelection ? 'blue' : 'neutral'}>
+                {topTarget.allowLinkedChildSelection
+                  ? `已选 ${selectedCount}/${groupLeaves.length} 子项`
+                  : `全部 ${groupLeaves.length} 个子项`}
+              </Badge>
+              {g.quantity > 1 && <Badge tone="amber">数量 ×{g.quantity}</Badge>}
+              {!g.target.enabled && <Badge tone="amber">已停用</Badge>}
+            </div>
+            {(g.target.description || g.target.note) && (
+              <div className="price-item-desc">{[g.target.description, g.target.note].filter(Boolean).join(' · ')}</div>
+            )}
+          </div>
+        </div>
+        {isExpanded && (
+          <div
+            className="price-linked-subgroup-children"
+            data-testid={`price-linked-subgroup-children-${parent.id}-${topTarget.id}-${pathKey}${g.target.id}`}
+          >
+            {g.items.map((leaf) =>
+              renderLinkedLeafRow(parent, topTarget, leaf, allLeaves, selectedSet, `${pathKey}${g.target.id}-`, depth + 1),
+            )}
+            {(g.linkedGroups ?? []).map((sub) =>
+              renderNestedGroup(parent, topTarget, sub, allLeaves, selectedSet, `${pathKey}${g.target.id}-`, depth + 1),
+            )}
+          </div>
+        )}
+      </Fragment>
+    );
   };
 
   return (
@@ -521,20 +665,16 @@ export function PricePage() {
                                         </div>
                                     ))}
                                     {sortedLinkedTargets.map((target) => {
-                                      const targetChildren = sortPriceItems(
-                                        getChildItems(items, target.id).filter((c) => c.enabled),
-                                        groups,
-                                        childSortMode,
-                                        items,
-                                      );
-                                      const targetIsBundle = targetChildren.length > 0;
+                                      const content = targetContentFor(target, childSortMode);
+                                      const targetIsBundle =
+                                        content.directChildren.length > 0 || content.linkedGroups.length > 0;
                                       const linkedKey = `linked:${item.id}:${target.id}`;
                                       const targetExpanded = !!expanded[linkedKey];
                                       const selectedChildIds = target.allowLinkedChildSelection
-                                        ? (item.linkedItemChildIds?.[target.id] ?? targetChildren.map((c) => c.id))
-                                        : targetChildren.map((c) => c.id);
+                                        ? (item.linkedItemChildIds?.[target.id] ?? content.leaves.map((c) => c.id))
+                                        : content.leaves.map((c) => c.id);
                                       const selectedSet = new Set(selectedChildIds);
-                                      const selectedCount = targetChildren.filter((c) => selectedSet.has(c.id)).length;
+                                      const selectedCount = content.leaves.filter((c) => selectedSet.has(c.id)).length;
                                       const qty = resolveLinkedQuantity(target, item.linkedItemQuantities);
                                       const targetTotal = getLinkedTargetCents(item, target, items);
                                       const targetGroupName = groups.find((g) => g.id === target.groupId)?.name ?? '';
@@ -566,8 +706,8 @@ export function PricePage() {
                                                 {targetIsBundle && (
                                                   <Badge tone={target.allowLinkedChildSelection ? 'blue' : 'neutral'}>
                                                     {target.allowLinkedChildSelection
-                                                      ? `已选 ${selectedCount}/${targetChildren.length} 子项`
-                                                      : `全部 ${targetChildren.length} 个子项`}
+                                                      ? `已选 ${selectedCount}/${content.leaves.length} 子项`
+                                                      : `全部 ${content.leaves.length} 个子项`}
                                                   </Badge>
                                                 )}
                                                 {qty > 1 && <Badge tone="amber">数量 ×{qty}</Badge>}
@@ -614,60 +754,28 @@ export function PricePage() {
                                               className="price-linked-target-children"
                                               data-testid={`price-linked-children-${item.id}-${target.id}`}
                                             >
-                                              {targetChildren.map((child) => {
-                                                const childChecked = selectedSet.has(child.id);
-                                                const included = target.allowLinkedChildSelection ? childChecked : true;
-                                                return (
-                                                  <div
-                                                    key={child.id}
-                                                    data-testid={`price-linked-child-${item.id}-${target.id}-${child.id}`}
-                                                    className={`price-item-row child-row linked-leaf-row ${included ? '' : 'is-excluded'}`}
-                                                  >
-                                                    <span className="child-branch" aria-hidden="true">
-                                                      ↳
-                                                    </span>
-                                                    <input
-                                                      type="checkbox"
-                                                      className="linked-leaf-check"
-                                                      checked={childChecked}
-                                                      disabled={!target.allowLinkedChildSelection}
-                                                      aria-label={`包含子项目 ${child.name}`}
-                                                      onChange={() =>
-                                                        toggleLinkedChild(item, target, child.id, targetChildren)
-                                                      }
-                                                    />
-                                                    <div className="price-item-main">
-                                                      <div className="row row-wrap">
-                                                        <span className="price-item-name">{child.name}</span>
-                                                        <Badge
-                                                          tone={
-                                                            child.priceType === 'free'
-                                                              ? 'green'
-                                                              : child.priceType === 'range'
-                                                                ? 'violet'
-                                                                : 'blue'
-                                                          }
-                                                        >
-                                                          {PRICE_TYPE_LABEL[child.priceType]}
-                                                        </Badge>
-                                                        {getItemMapName(child, items) && (
-                                                          <Badge tone="blue">地图：{getItemMapName(child, items)}</Badge>
-                                                        )}
-                                                        {!child.enabled && <Badge tone="amber">已停用</Badge>}
-                                                      </div>
-                                                      {(child.description || child.note) && (
-                                                        <div className="price-item-desc">
-                                                          {[child.description, child.note].filter(Boolean).join(' · ')}
-                                                        </div>
-                                                      )}
-                                                    </div>
-                                                    <div className="price-item-price mono-num">
-                                                      {priceLabelWithItems(child, items)}
-                                                      {child.unit && <span className="price-unit"> / {child.unit}</span>}
-                                                    </div>
-                                                  </div>
-                                                );
-                                              })}
+                                              {content.directChildren.map((child) =>
+                                                renderLinkedLeafRow(
+                                                  item,
+                                                  target,
+                                                  child,
+                                                  content.leaves,
+                                                  selectedSet,
+                                                  '',
+                                                  0,
+                                                ),
+                                              )}
+                                              {content.linkedGroups.map((g) =>
+                                                renderNestedGroup(
+                                                  item,
+                                                  target,
+                                                  g,
+                                                  content.leaves,
+                                                  selectedSet,
+                                                  '',
+                                                  0,
+                                                ),
+                                              )}
                                             </div>
                                           )}
                                         </Fragment>
