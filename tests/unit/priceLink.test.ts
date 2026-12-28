@@ -829,7 +829,7 @@ describe('store multi-linked sub-item actions', () => {
     expect(store().items.find((i) => i.id === top.id)?.price).toBe(14000);
   });
 
-  it('prevents linked targets from linking further but allows linking projects (including same-group projects) as targets', () => {
+  it('allows a linked target to link other projects except the project that already links it', () => {
     const store = () => useAppStore.getState();
     const scene = setupScene();
     const top = store().addItem(
@@ -840,11 +840,22 @@ describe('store multi-linked sub-item actions', () => {
     );
     expect(top.ok).toBe(true);
     if (!top.ok) return;
-    // 普托 is now referenced as a target, so it cannot itself link other projects
-    expect(store().updateItem(scene.putuoId, { linkedItemIds: [scene.sgId] })).toMatchObject({
+    // 普托 is referenced by top, so it cannot link top itself
+    expect(store().updateItem(scene.putuoId, { linkedItemIds: [top.id] })).toMatchObject({
       ok: false,
-      error: '被关联的项目不能再关联其他项目',
+      error: '被关联的项目不能关联已经关联了这个项目的项目',
     });
+    // but it can link other projects
+    expect(store().updateItem(scene.putuoId, { linkedItemIds: [scene.sgId] }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === scene.putuoId)?.price).toBe(6000);
+    expect(store().items.find((i) => i.id === top.id)?.price).toBe(6000);
+    // when editing 普托, its referrer top is excluded from target options
+    const putuoOptions = getLinkTargetOptions(store().items, store().groups, scene.gameId, '', scene.putuoId).map(
+      (o) => o.item.id,
+    );
+    expect(putuoOptions).not.toContain(top.id);
+    expect(putuoOptions).toContain(scene.sgId);
+
     // a project that already links others can still be used as a link target (price resolves through it)
     const linkedToLinked = store().addItem(
       baseItemInput(scene.gameId, scene.packGroupId, {
@@ -854,7 +865,7 @@ describe('store multi-linked sub-item actions', () => {
     );
     expect(linkedToLinked.ok).toBe(true);
     if (linkedToLinked.ok) {
-      expect(store().items.find((i) => i.id === linkedToLinked.id)?.price).toBe(10000);
+      expect(store().items.find((i) => i.id === linkedToLinked.id)?.price).toBe(6000);
     }
     const options = getLinkTargetOptions(store().items, store().groups, scene.gameId, '', null).map((o) => o.item.id);
     expect(options).toContain(scene.putuoId);

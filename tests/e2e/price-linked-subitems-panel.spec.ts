@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('price list: linked target appears in the project sub-items panel with selectable children, and linked target editing has no further association options', async ({ page }) => {
+test('price list: linked target appears in the project sub-items panel with selectable children, and its editing allows further links except the referrer', async ({ page }) => {
   await page.goto('/#/price');
 
   // create two specific tasks under 任务 · 主线任务 (with maps) and allow choosing sub-items when linked
@@ -80,12 +80,16 @@ test('price list: linked target appears in the project sub-items panel with sele
   await expect(packRow.locator('.price-item-price')).toContainText('¥30.00');
   await expect(packRow).not.toContainText('关联：');
 
-  // editing the linked target 主线任务: no "associate other projects" section any more
+  // editing the linked target 主线任务: it can link other projects, but not the project that already links it
   await linkedTargetRow.getByRole('button', { name: '编辑项目' }).click();
   modal = page.locator('.modal-card');
-  await expect(modal.getByText('关联其他代肝项目（可多选）')).toHaveCount(0);
-  await expect(modal.getByTestId('item-link-options')).toHaveCount(0);
-  await expect(modal).toContainText('该项目已被其他项目关联，只能编辑自身设置，不能再关联其他代肝项目。');
+  await expect(modal.getByTestId('item-link-options')).toBeVisible();
+  await expect(
+    modal.getByTestId('item-link-options').locator('.item-link-option', { hasText: '开荒套餐 · 四号谷地拓荒' }),
+  ).toHaveCount(0);
+  await expect(
+    modal.getByTestId('item-link-options').locator('.item-link-option', { hasText: '托管 · 普托' }),
+  ).toBeVisible();
   await expect(modal.getByRole('switch', { name: '关联时允许选择子项目' })).toHaveAttribute('aria-checked', 'true');
   await modal.getByRole('button', { name: '取消' }).click();
   await expect(modal).toBeHidden();
@@ -97,11 +101,13 @@ test('price list: linked target appears in the project sub-items panel with sele
   await modal.getByRole('button', { name: '取消' }).click();
   await expect(modal).toBeHidden();
 
-  // editing 主线任务 from its own 任务 group also hides association options now that it is a linked target
+  // editing 主线任务 from its own 任务 group behaves the same way: referrer excluded from link targets
   await taskCard.locator('.price-item-row', { hasText: '主线任务' }).getByRole('button', { name: '编辑项目' }).click();
   modal = page.locator('.modal-card');
-  await expect(modal.getByTestId('item-link-options')).toHaveCount(0);
-  await expect(modal).toContainText('该项目已被其他项目关联，只能编辑自身设置，不能再关联其他代肝项目。');
+  await expect(modal.getByTestId('item-link-options')).toBeVisible();
+  await expect(
+    modal.getByTestId('item-link-options').locator('.item-link-option', { hasText: '开荒套餐 · 四号谷地拓荒' }),
+  ).toHaveCount(0);
   await modal.getByRole('button', { name: '取消' }).click();
   await expect(modal).toBeHidden();
 });

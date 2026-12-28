@@ -474,6 +474,7 @@ export function getLinkTargetOptions(
         i.gameId === gameId &&
         !i.parentId &&
         (i.priceType === 'fixed' || i.priceType === 'free') &&
+        !(excludeItemId && getLinkedItemIds(i).includes(excludeItemId)) &&
         i.id !== excludeParentId &&
         i.id !== excludeItemId,
     ),
