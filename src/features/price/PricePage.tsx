@@ -610,6 +610,13 @@ export function PricePage() {
                                           <span className="child-branch" aria-hidden="true">
                                             ↳
                                           </span>
+                                          <input
+                                            type="checkbox"
+                                            className="linked-leaf-check child-check"
+                                            checked={child.enabled}
+                                            aria-label={`勾选子项 ${child.name}`}
+                                            onChange={(e) => toggleItem(child.id, e.target.checked)}
+                                          />
                                           <div className="price-item-main">
                                             <div className="row row-wrap">
                                               <span className="price-item-name">{child.name}</span>
