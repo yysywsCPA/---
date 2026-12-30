@@ -573,7 +573,7 @@ export function ItemFormModal({
             </Field>
           ) : (
             <Field label="所属分组" required htmlFor="item-group">
-              <Select id="item-group" data-autofocus value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+              <Select id="item-group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
                 {gameGroups.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
@@ -586,7 +586,7 @@ export function ItemFormModal({
           <Field label="项目名称" required htmlFor="item-name">
             <TextInput
               id="item-name"
-              data-autofocus={parent ? true : undefined}
+              data-autofocus
               value={name}
               maxLength={60}
               placeholder="例如：普托"

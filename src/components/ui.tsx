@@ -329,6 +329,8 @@ interface ModalProps {
 export function Modal({ open, onClose, title, children, footer, size = 'md', closeOnOverlay = true }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -336,13 +338,17 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', clo
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
     const t = setTimeout(() => {
       const body = panelRef.current?.querySelector('.modal-body');
-      const target = body?.querySelector<HTMLElement>('[data-autofocus], input:not([type=hidden]), select, textarea, button');
+      if (!body) return;
+      // 优先聚焦显式标记 data-autofocus 的控件，避免被前面出现的下拉框 / 按钮抢走焦点
+      const target =
+        body.querySelector<HTMLElement>('[data-autofocus]') ??
+        body.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button');
       target?.focus();
     }, 0);
     return () => {
@@ -350,7 +356,8 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', clo
       window.removeEventListener('keydown', onKey);
       clearTimeout(t);
     };
-  }, [open, onClose]);
+    // 只在打开 / 关闭时执行：父组件重渲染导致 onClose 变化时不应重新抢焦点
+  }, [open]);
   if (!open) return null;
   return createPortal(
     <div
