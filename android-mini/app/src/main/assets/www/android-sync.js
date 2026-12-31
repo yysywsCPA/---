@@ -518,14 +518,70 @@
     var priceData = { endfield: [], wuthering: [], starrail: [] };
     var matchedGame = false;
 
+    function mapPcTags(tags) {
+      if (!Array.isArray(tags)) return [];
+      var out = [];
+      var hasTimed = false;
+      var hasCategory = false;
+      tags.forEach(function (tag) {
+        if (!tag || typeof tag !== 'object') return;
+        if (tag.type === 'timed') {
+          if (hasTimed) return;
+          var ms = typeof tag.expiresAt === 'string' ? new Date(tag.expiresAt).getTime() : NaN;
+          if (!isFinite(ms)) return;
+          hasTimed = true;
+          out.push({ type: 'timed', expiresAt: new Date(ms).toISOString() });
+        } else if (tag.type === 'category') {
+          if (hasCategory) return;
+          var label = typeof tag.label === 'string' ? tag.label.trim().slice(0, 20) : '';
+          if (!label) return;
+          hasCategory = true;
+          out.push({ type: 'category', label: label });
+        }
+      });
+      return out;
+    }
+
+    function mapPcLinked(key, src) {
+      var out = {};
+      var ids = Array.isArray(src.linkedItemIds) && src.linkedItemIds.length
+        ? src.linkedItemIds
+        : (src.linkedItemId ? [src.linkedItemId] : []);
+      ids = ids.filter(function (id) { return typeof id === 'string' && !!id; });
+      if (ids.length) {
+        out.linkedItemIds = ids.map(function (id) { return 'pc-' + key + '-' + id; });
+        if (src.linkedItemQuantities && typeof src.linkedItemQuantities === 'object') {
+          var q = {};
+          Object.keys(src.linkedItemQuantities).forEach(function (id) {
+            var v = Number(src.linkedItemQuantities[id]);
+            if (isFinite(v) && v > 1) q['pc-' + key + '-' + id] = Math.min(999, Math.round(v));
+          });
+          out.linkedItemQuantities = q;
+        }
+        if (src.linkedItemChildIds && typeof src.linkedItemChildIds === 'object') {
+          var ch = {};
+          Object.keys(src.linkedItemChildIds).forEach(function (id) {
+            if (Array.isArray(src.linkedItemChildIds[id])) {
+              ch['pc-' + key + '-' + id] = src.linkedItemChildIds[id].map(function (cid) { return 'pc-' + key + '-' + cid; });
+            }
+          });
+          out.linkedItemChildIds = ch;
+        }
+      }
+      if (src.allowLinkedQuantity) out.allowLinkedQuantity = true;
+      if (src.allowLinkedChildSelection) out.allowLinkedChildSelection = true;
+      return out;
+    }
+
     pcGames.forEach(function (game) {
       var key = androidKeyFromPcName(game.name);
       if (!key) return;
       matchedGame = true;
       var groupsOfGame = pcGroups.filter(function (g) { return g.gameId === game.id && g.enabled !== false; });
       groupsOfGame.forEach(function (g, gi) {
-        var kind = /地图/.test(String(g.name || '')) ? 'map' : /任务/.test(String(g.name || '')) ? 'task' : '';
-        var groupItems = pcItems.filter(function (it) { return it.groupId === g.id && it.enabled !== false; });
+        var groupItems = pcItems.filter(function (it) { return it.groupId === g.id; });
+        var hasChildren = groupItems.some(function (it) { return !!it.parentId; });
+        var kind = /地图/.test(String(g.name || '')) ? 'map' : /任务/.test(String(g.name || '')) ? 'task' : (hasChildren ? 'bundle' : '');
         var topItems = groupItems
           .filter(function (it) { return !it.parentId; })
           .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
@@ -544,37 +600,53 @@
               .sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); })
               .map(function (c) {
                 var freeChild = c.priceType === 'free' || c.price === null || c.price === undefined;
-                return {
+                var childOut = {
                   id: 'pc-' + key + '-' + (c.id || c.name),
                   name: String(c.name || '子项'),
                   price: freeChild ? '' : yuanFromCents(Number(c.price) || 0),
-                  unit: String(c.unit || (kind === 'map' ? '张' : '个'))
+                  unit: String(c.unit || (kind === 'map' ? '张' : '个')),
+                  enabled: c.enabled !== false
                 };
+                var childTags = mapPcTags(c.tags);
+                if (childTags.length) childOut.tags = childTags;
+                return childOut;
               });
-            out.parents.push({
+            var parentOut = {
               id: 'pc-' + key + '-' + (p.id || p.name),
               name: String(p.name || '组合项'),
-              kindLabel: kind === 'map' ? '大地图' : '任务类型',
-              childLabel: kind === 'map' ? '小地图' : '具体任务',
+              kindLabel: kind === 'map' ? '大地图' : kind === 'task' ? '任务类型' : '组合项',
+              childLabel: kind === 'map' ? '小地图' : kind === 'task' ? '具体任务' : '子项',
               childUnit: kind === 'map' ? '张' : '个',
               collapsed: false,
+              enabled: p.enabled !== false,
               children: children
-            });
+            };
+            var parentTags = mapPcTags(p.tags);
+            if (parentTags.length) parentOut.tags = parentTags;
+            var parentLinked = mapPcLinked(key, p);
+            Object.keys(parentLinked).forEach(function (k) { parentOut[k] = parentLinked[k]; });
+            out.parents.push(parentOut);
           });
         } else {
           topItems.forEach(function (it) {
             var free = it.priceType === 'free';
             var cents = it.price !== null && it.price !== undefined ? it.price : it.minPrice;
             var metaParts = [it.description, it.note].filter(function (s) { return !!s && String(s).trim(); });
-            out.items.push({
+            var itemOut = {
               id: 'pc-' + key + '-' + (it.id || it.name),
               name: String(it.name || '项目'),
               meta: metaParts.join(' · '),
               price: free ? '' : yuanFromCents(Number(cents) || 0),
               unit: String(it.unit || ''),
               unitDefault: String(it.unit || ''),
-              free: free
-            });
+              free: free,
+              enabled: it.enabled !== false
+            };
+            var itemTags = mapPcTags(it.tags);
+            if (itemTags.length) itemOut.tags = itemTags;
+            var itemLinked = mapPcLinked(key, it);
+            Object.keys(itemLinked).forEach(function (k) { itemOut[k] = itemLinked[k]; });
+            out.items.push(itemOut);
           });
         }
         priceData[key].push(out);

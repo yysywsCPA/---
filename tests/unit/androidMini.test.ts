@@ -627,4 +627,16 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.pf-link-section');
     expect(css).toContain('.pf-link-picker');
   });
+
+  it('maps PC tags, enabled state, linked settings and arbitrary bundles when converting PC sync codes to Android', () => {
+    const syncJs = fs.readFileSync(path.join(WWW, 'android-sync.js'), 'utf8');
+    for (const marker of ['mapPcTags', 'mapPcLinked', "kind = /地图/", "'bundle'", 'allowLinkedQuantity', 'allowLinkedChildSelection']) {
+      expect(syncJs, marker).toContain(marker);
+    }
+    expect(syncJs).toContain('linkedItemQuantities');
+    expect(syncJs).toContain('linkedItemChildIds');
+    expect(syncJs).toContain('enabled: c.enabled !== false');
+    expect(syncJs).toContain('enabled: p.enabled !== false');
+    expect(syncJs).toContain('enabled: it.enabled !== false');
+  });
 });

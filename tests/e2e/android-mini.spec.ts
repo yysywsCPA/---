@@ -2113,7 +2113,6 @@ test('android mini: price items support type tags and timed tags (auto disable, 
   await expect(putuoRow).toContainText('类型：月卡');
 
   // 2) 子项类型标签：主线·第一章矿脉 → 日常（子项不显示限时标签）
-  const taskGroup = page.locator('.group', { hasText: '任务' });
   const mainList = page.locator('.sub-list[data-parent-id="main"]');
   await mainList.locator('.sub-item').filter({ has: page.locator('input.sub-name[value="主线·第一章矿脉"]') }).getByRole('button', { name: '编辑子项主线·第一章矿脉' }).click();
   await expect(page.locator('#pf-tag-category-field')).toBeVisible();
@@ -2132,7 +2131,7 @@ test('android mini: price items support type tags and timed tags (auto disable, 
   // 3) 限时标签：给「支线任务」设置 2.5 秒后到期，到期后自动停用、下移并折叠到「已到期项目」
   const expiry = await page.evaluate(() => {
     const d = new Date(Date.now() + 2500);
-    const pad = (n) => String(n).padStart(2, '0');
+    const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   });
   const sideRow = page.locator('.group', { hasText: '任务' }).locator('.price-item--parent', { hasText: '支线任务' });
@@ -2298,4 +2297,71 @@ test('android mini: price items can link other projects with quantity and sub-it
   await page.locator('.order-card', { hasText: '关联安卓' }).locator('.oc-link').click();
   await expect(page.locator('.line-item', { hasText: '普托' })).toContainText('306.00');
   await expect(page.locator('.sum-row--total')).toContainText('¥494.00');
+});
+
+test('android mini: PC sync code preserves linked projects, type tags and disabled items when imported', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const PC = 'http://127.0.0.1:4180';
+  const pcCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+  const pc = await pcCtx.newPage();
+  try {
+    await pc.goto(PC + '/#/price');
+    const hostCard = pc.locator('.group-card', { hasText: '托管' });
+    // 精托：类型标签 月卡
+    await hostCard.locator('.price-item-row', { hasText: '精托' }).getByRole('button', { name: '编辑项目' }).click();
+    let modal = pc.locator('.modal-card');
+    await modal.locator('#item-price').fill('128');
+    await modal.getByLabel('类型标签').fill('月卡');
+    await modal.getByRole('button', { name: '保存' }).click();
+    await expect(modal).toBeHidden();
+    // 普托：关联 精托
+    await hostCard.locator('.price-item-row', { hasText: '普托' }).getByRole('button', { name: '编辑项目' }).click();
+    modal = pc.locator('.modal-card');
+    await modal.getByTestId('item-link-options').locator('.item-link-option', { hasText: '托管 · 精托' }).locator('.item-link-option-main input[type=checkbox]').check();
+    await modal.getByRole('button', { name: '保存' }).click();
+    await expect(modal).toBeHidden();
+    // 全托：停用
+    await hostCard.locator('.price-item-row', { hasText: '全托' }).getByRole('switch', { name: '启用项目 全托' }).click();
+    await expect(hostCard.locator('.price-item-row', { hasText: '全托' })).toContainText('已停用');
+
+    // 生成浏览器端同步码
+    await pc.goto(PC + '/#/backup');
+    await expect(pc.getByTestId('sync-panel')).toBeVisible();
+    await pc.getByTestId('sync-provider').selectOption('manual');
+    await pc.getByTestId('sync-code-generate').click();
+    const pcCode = await pc.getByTestId('sync-code').inputValue();
+    expect(pcCode).toContain('月卡');
+
+    // 安卓端清空后导入同步码
+    await open(page, 'settings.html');
+    await page.evaluate(() => localStorage.clear());
+    await open(page, 'settings.html');
+    await page.locator('#sync-provider').selectOption('manual');
+    await page.locator('#sync-code-input').fill(pcCode);
+    await page.locator('#sync-code-import').click();
+    await expect(page.locator('.toast')).toContainText('已导入浏览器同步码数据');
+    await page.waitForTimeout(1000);
+
+    await open(page, 'price.html');
+    const hostGroup = page.locator('.group', { hasText: '托管' });
+    await hostGroup.locator('.group-head').click();
+    const putuoRow = hostGroup.locator('.price-item', { hasText: '普托' });
+    await expect(putuoRow.locator('[data-linked-price]')).toHaveText('128');
+    await expect(putuoRow).toContainText('关联：精托');
+    await expect(hostGroup.locator('.price-item').filter({ has: page.locator('.pi-name', { hasText: '精托' }) })).toContainText('类型：月卡');
+    const quantuoRow = hostGroup.locator('.price-item', { hasText: '全托' });
+    await expect(quantuoRow).toContainText('已停用');
+    await expect(quantuoRow.locator('.price-enable-check')).not.toBeChecked();
+
+    // 安卓订单选择器按关联合计价格显示，停用项目不显示
+    await page.goto(base + 'order-new.html');
+    await page.locator('#open-picker').click();
+    await page.getByLabel('搜索价目项目').fill('普托');
+    await expect(page.locator('.pk-row[data-id]', { hasText: '普托' })).toContainText('128.00');
+    await expect(page.locator('.pk-row[data-id]', { hasText: '普托' })).toContainText('关联合计');
+    await page.getByLabel('搜索价目项目').fill('全托');
+    await expect(page.locator('.pk-body')).toContainText('没有匹配');
+  } finally {
+    await pcCtx.close();
+  }
 });

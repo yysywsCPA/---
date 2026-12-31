@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+﻿import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore } from '@/store/appStore';
 import { importManualSyncCode } from '@/domain/sync';
 
@@ -19,7 +19,7 @@ function androidCode(data: Record<string, unknown>, overrides: Record<string, un
   });
 }
 
-function sampleAndroidData() {
+function sampleAndroidData(): any {
   return {
     username: '安卓用户',
     orders: [
@@ -203,5 +203,116 @@ describe('cross-platform sync code: browser imports Android daigan-mini-sync cod
     const res = importManualSyncCode(JSON.stringify({ format: 'daigan-mini-sync', schemaVersion: 1, savedAt: '2026-12-20T06:00:00.000Z', data: null }));
     expect(res.ok).toBe(false);
     expect(useAppStore.getState().orders).toEqual(before);
+  });
+
+  it('preserves Android tags, enabled state, bundle groups and linked-project settings when importing', () => {
+    resetStore();
+    const data = sampleAndroidData();
+    data.priceData.endfield = [
+      {
+        id: 'care',
+        title: '托管养护',
+        kind: '',
+        items: [
+          {
+            id: 'jingtu',
+            name: '精托',
+            meta: '按月',
+            price: '128',
+            unit: '月',
+            unitDefault: '月',
+            free: false,
+            allowLinkedQuantity: true,
+            allowLinkedChildSelection: true,
+            tags: [
+              { type: 'category', label: '月卡' },
+              { type: 'timed', expiresAt: '2030-01-01T00:00:00.000Z' },
+            ],
+          },
+          {
+            id: 'putuo',
+            name: '普托',
+            meta: '',
+            price: '68',
+            unit: '月',
+            unitDefault: '月',
+            free: false,
+            linkedItemIds: ['jingtu', 'sihaogudi'],
+            linkedItemQuantities: { jingtu: 2 },
+            linkedItemChildIds: { sihaogudi: ['map-mine'] },
+          },
+          { id: 'off', name: '停用项目', meta: '', price: '10', unit: '次', unitDefault: '次', free: false, enabled: false },
+        ],
+      },
+      {
+        id: 'map',
+        title: '地图收集',
+        kind: 'map',
+        parents: [
+          {
+            id: 'sihaogudi',
+            name: '四号谷地',
+            childUnit: '张',
+            tags: [{ type: 'category', label: '主线' }],
+            children: [
+              { id: 'map-mine', name: '主矿区', price: '40', unit: '张', tags: [{ type: 'category', label: '日常' }] },
+              { id: 'map-off', name: '停用子项', price: '30', unit: '张', enabled: false },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'pack',
+        title: '开荒套餐',
+        kind: 'bundle',
+        parents: [
+          {
+            id: 'pack-a',
+            name: '开荒套餐A',
+            childUnit: '个',
+            children: [{ id: 'pack-a-1', name: '套餐子项', price: '50', unit: '个' }],
+          },
+        ],
+      },
+    ];
+    const res = importManualSyncCode(androidCode(data));
+    expect(res.ok).toBe(true);
+    const state = useAppStore.getState();
+    const endfield = state.games.find((g) => g.name === '终末地')!;
+    const care = state.groups.find((g) => g.gameId === endfield.id && g.name === '托管养护')!;
+    const jingtu = state.items.find((it) => it.groupId === care.id && it.name === '精托')!;
+    expect(jingtu.tags).toEqual([
+      { type: 'category', label: '月卡' },
+      { type: 'timed', expiresAt: '2030-01-01T00:00:00.000Z' },
+    ]);
+    expect(jingtu.allowLinkedQuantity).toBe(true);
+    expect(jingtu.allowLinkedChildSelection).toBe(true);
+
+    const putuo = state.items.find((it) => it.groupId === care.id && it.name === '普托')!;
+    expect(putuo.linkedItemIds).toEqual(['android-i-endfield-jingtu', 'android-i-endfield-sihaogudi']);
+    expect(putuo.linkedItemQuantities).toEqual({ 'android-i-endfield-jingtu': 2 });
+    expect(putuo.linkedItemChildIds).toEqual({ 'android-i-endfield-sihaogudi': ['android-i-endfield-map-mine'] });
+    // 关联后的普托价格 = 精托 128×2 + 四号谷地仅主矿区 40 = 296
+    expect(putuo.price).toBe(29600);
+
+    const off = state.items.find((it) => it.groupId === care.id && it.name === '停用项目')!;
+    expect(off.enabled).toBe(false);
+
+    const mapGroup = state.groups.find((g) => g.gameId === endfield.id && g.name === '地图收集')!;
+    const parent = state.items.find((it) => it.groupId === mapGroup.id && it.name === '四号谷地')!;
+    expect(parent.tags).toEqual([{ type: 'category', label: '主线' }]);
+    const mine = state.items.find((it) => it.parentId === parent.id && it.name === '主矿区')!;
+    expect(mine.tags).toEqual([{ type: 'category', label: '日常' }]);
+    const mapOff = state.items.find((it) => it.parentId === parent.id && it.name === '停用子项')!;
+    expect(mapOff.enabled).toBe(false);
+    // 停用子项不计入组合项价格
+    expect(parent.price).toBe(4000);
+
+    // 普通分组里的组合项（安卓 bundle 类型）也会转成浏览器端组合项 + 子项
+    const packGroup = state.groups.find((g) => g.gameId === endfield.id && g.name === '开荒套餐')!;
+    const packParent = state.items.find((it) => it.groupId === packGroup.id && it.name === '开荒套餐A')!;
+    expect(packParent.autoPrice).toBe('sum-children');
+    expect(packParent.price).toBe(5000);
+    expect(state.items.filter((it) => it.parentId === packParent.id).map((it) => it.name)).toEqual(['套餐子项']);
   });
 });

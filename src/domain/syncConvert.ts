@@ -1,4 +1,7 @@
 import type { AppData, GameCategory, Order, OrderItem, PriceGroup, PriceItem } from '@/data/types';
+import type { PriceItemTag } from '@/data/types';
+import { normalizeItemTags } from './priceTags';
+import { syncDerivedPrices } from './priceTree';
 
 export const ANDROID_SYNC_FORMAT = 'daigan-mini-sync';
 
@@ -13,6 +16,8 @@ interface AndroidPriceChild {
   name?: string;
   price?: string | number;
   unit?: string;
+  enabled?: boolean;
+  tags?: unknown;
 }
 interface AndroidPriceParent {
   id?: string;
@@ -22,6 +27,13 @@ interface AndroidPriceParent {
   childUnit?: string;
   collapsed?: boolean;
   children?: AndroidPriceChild[];
+  enabled?: boolean;
+  tags?: unknown;
+  linkedItemIds?: string[];
+  linkedItemQuantities?: Record<string, number>;
+  linkedItemChildIds?: Record<string, string[]>;
+  allowLinkedQuantity?: boolean;
+  allowLinkedChildSelection?: boolean;
 }
 interface AndroidPriceItem {
   id?: string;
@@ -31,6 +43,13 @@ interface AndroidPriceItem {
   unit?: string;
   unitDefault?: string;
   free?: boolean;
+  enabled?: boolean;
+  tags?: unknown;
+  linkedItemIds?: string[];
+  linkedItemQuantities?: Record<string, number>;
+  linkedItemChildIds?: Record<string, string[]>;
+  allowLinkedQuantity?: boolean;
+  allowLinkedChildSelection?: boolean;
 }
 interface AndroidPriceGroup {
   id?: string;
@@ -112,6 +131,53 @@ export function androidGameKeyOf(name: unknown): string | null {
   return null;
 }
 
+function mapAndroidTags(raw: unknown): PriceItemTag[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const tags = normalizeItemTags(raw as PriceItemTag[]);
+  return tags.length ? tags : undefined;
+}
+
+/** 安卓端价目项目的关联设置 → 浏览器端字段（id 统一映射为 android-i-<game>-<androidId>）。 */
+function mapAndroidLinkedFields(
+  defKey: string,
+  src: {
+    linkedItemIds?: string[];
+    linkedItemQuantities?: Record<string, number>;
+    linkedItemChildIds?: Record<string, string[]>;
+    allowLinkedQuantity?: boolean;
+    allowLinkedChildSelection?: boolean;
+  },
+): Partial<PriceItem> {
+  const ids = Array.isArray(src.linkedItemIds)
+    ? src.linkedItemIds.filter((id): id is string => typeof id === 'string' && !!id)
+    : [];
+  const out: Partial<PriceItem> = {};
+  if (src.allowLinkedQuantity) out.allowLinkedQuantity = true;
+  if (src.allowLinkedChildSelection) out.allowLinkedChildSelection = true;
+  if (ids.length === 0) return out;
+  out.linkedItemIds = ids.map((id) => `android-i-${defKey}-${id}`);
+  if (src.linkedItemQuantities && typeof src.linkedItemQuantities === 'object') {
+    const q: Record<string, number> = {};
+    for (const [id, value] of Object.entries(src.linkedItemQuantities)) {
+      const n = Math.round(Number(value));
+      if (Number.isFinite(n) && n > 1) q[`android-i-${defKey}-${id}`] = Math.min(999, n);
+    }
+    out.linkedItemQuantities = q;
+  }
+  if (src.linkedItemChildIds && typeof src.linkedItemChildIds === 'object') {
+    const ch: Record<string, string[]> = {};
+    for (const [id, list] of Object.entries(src.linkedItemChildIds)) {
+      if (Array.isArray(list)) {
+        ch[`android-i-${defKey}-${id}`] = list
+          .filter((cid): cid is string => typeof cid === 'string' && !!cid)
+          .map((cid) => `android-i-${defKey}-${cid}`);
+      }
+    }
+    out.linkedItemChildIds = ch;
+  }
+  return out;
+}
+
 /**
  * 将安卓端手动同步码（format: daigan-mini-sync）的数据转换为浏览器端 AppData。
  * 保留本机的平台 / 消息兼容字段 / 应用标题等设置，用安卓端的价目表、游戏分类与订单替换业务数据。
@@ -148,7 +214,7 @@ export function convertAndroidDataToAppData(
         createdAt: now,
         updatedAt: now,
       });
-      const kind = g.kind === 'map' || g.kind === 'task' ? g.kind : '';
+      const kind = g.kind === 'map' || g.kind === 'task' ? g.kind : g.kind === 'bundle' ? 'bundle' : '';
       if (kind && Array.isArray(g.parents)) {
         g.parents.forEach((p, pi) => {
           const parentId = `android-i-${def.key}-${p.id ?? `p${pi}`}`;
@@ -170,7 +236,8 @@ export function convertAndroidDataToAppData(
               unit: String(c.unit || ''),
               description: '',
               note: '',
-              enabled: true,
+              tags: mapAndroidTags(c.tags),
+              enabled: c.enabled !== false,
               sort: ci + 1,
               createdAt: now,
               updatedAt: now,
@@ -191,7 +258,9 @@ export function convertAndroidDataToAppData(
             unit: String(p.childUnit || (kind === 'map' ? '张' : '个')),
             description: '',
             note: '',
-            enabled: true,
+            tags: mapAndroidTags(p.tags),
+            enabled: p.enabled !== false,
+            ...mapAndroidLinkedFields(def.key, p),
             sort: pi + 1,
             createdAt: now,
             updatedAt: now,
@@ -217,7 +286,9 @@ export function convertAndroidDataToAppData(
             unit: String(it.unit || ''),
             description: String(it.meta || ''),
             note: '',
-            enabled: true,
+            tags: mapAndroidTags(it.tags),
+            enabled: it.enabled !== false,
+            ...mapAndroidLinkedFields(def.key, it),
             sort: ii + 1,
             createdAt: now,
             updatedAt: now,
@@ -308,7 +379,7 @@ export function convertAndroidDataToAppData(
     ...local,
     games,
     groups,
-    items,
+    items: syncDerivedPrices(items),
     orders,
     meta: { ...local.meta, pristine: false },
   };
