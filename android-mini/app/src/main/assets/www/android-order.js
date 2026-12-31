@@ -168,12 +168,13 @@
     return copy;
   }
 
-  function newStepperHtml(name, qty, min, disabled) {
+  function newStepperHtml(name, qty, min, disabled, max) {
+    var upper = typeof max === 'number' ? max : 20;
     var safe = esc(name);
     return '<div class="stepper" role="group" aria-label="' + safe + '数量">' +
       '<button type="button" data-step="-1" aria-label="减少' + safe + '数量"' + (disabled && qty <= min ? ' disabled' : '') + '>−</button>' +
       '<span class="num" aria-live="polite">' + qty + '</span>' +
-      '<button type="button" data-step="1" aria-label="增加' + safe + '数量"' + (disabled && qty >= 20 ? ' disabled' : '') + '>＋</button>' +
+      '<button type="button" data-step="1" aria-label="增加' + safe + '数量"' + (disabled && qty >= upper ? ' disabled' : '') + '>＋</button>' +
       '</div>';
   }
 
@@ -183,6 +184,24 @@
       return Math.max(0, Math.round(Number(newView.priceOverrides[id]) || 0));
     }
     return toCents(leaf && leaf.price);
+  }
+
+  var DAILY_MAX_DAYS = 3650;
+
+  /** 单位为月 / 年的项目折算周期天数（月=30 天，年=365 天）；其他单位返回 0。 */
+  function dailyPeriodDays(leaf) {
+    var unit = String((leaf && leaf.unit) || '').trim();
+    if (unit.indexOf('月') >= 0) return 30;
+    if (unit.indexOf('年') >= 0) return 365;
+    return 0;
+  }
+
+  function isDailyItem(id) {
+    return !!(newView && newView.dailyModes && Object.prototype.hasOwnProperty.call(newView.dailyModes, id));
+  }
+
+  function dailyMaxQty(id) {
+    return isDailyItem(id) ? DAILY_MAX_DAYS : 20;
   }
 
   function subtotalCents(selected, leaves, customItems) {
@@ -210,6 +229,12 @@
       var qty = newView.selected[id] || 0;
       var amtEl = row.querySelector('[data-role="item-amount"]');
       if (amtEl) amtEl.textContent = D.moneyPlain(effectiveUnitCents(id, leaf) * qty);
+      var numEl = row.querySelector('.stepper .num');
+      if (numEl) numEl.textContent = String(qty);
+      var minusBtn = row.querySelector('[data-step="-1"]');
+      var plusBtn = row.querySelector('[data-step="1"]');
+      if (minusBtn) minusBtn.disabled = qty <= 1;
+      if (plusBtn) plusBtn.disabled = qty >= dailyMaxQty(id);
     });
     Array.prototype.slice.call(listEl.querySelectorAll('.pick-item--custom[data-custom-idx]')).forEach(function (row) {
       var idx = parseInt(row.getAttribute('data-custom-idx'), 10);
@@ -239,7 +264,28 @@
       ' value="' + D.moneyPlain(opts.cents) + '" aria-label="' + esc(opts.name) + ' 单价">' +
       '</label>' +
       '<span class="item-amount">小计 ¥<span data-role="item-amount">' + D.moneyPlain(opts.amountCents) + '</span></span>' +
+      (opts.extraHtml || '') +
       '</div>';
+  }
+
+  /** 月 / 年单位项目：按天计费开关 + 天数输入（仅本订单内生效）。 */
+  function dailyExtraHtml(leaf, qty) {
+    var period = dailyPeriodDays(leaf);
+    if (!period) return '';
+    var on = isDailyItem(leaf.id);
+    var html = '<button class="daily-toggle' + (on ? ' is-active' : '') + '" type="button" data-role="toggle-daily" data-id="' + esc(leaf.id) +
+      '" aria-pressed="' + on + '" aria-label="' + esc(leaf.name) + ' 按天计费">' + (on ? '按天计费中' : '按天计费') + '</button>';
+    if (on) {
+      html += '<label class="item-days-lbl">天数' +
+        '<input class="item-days-input" type="text" inputmode="numeric" autocomplete="off" data-role="daily-days" data-id="' + esc(leaf.id) +
+        '" value="' + qty + '" aria-label="' + esc(leaf.name) + ' 天数">天</label>';
+    }
+    return html;
+  }
+
+  function dailyMetaSuffix(leaf, unitCents) {
+    if (!isDailyItem(leaf.id)) return '';
+    return ' · 按天 ¥' + D.moneyPlain(unitCents) + ' / 天';
   }
 
   function feeValues() {
@@ -296,10 +342,18 @@
             html += '<div class="pick-item pick-item--child" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
               '<div class="pick-info">' +
               '<div class="pick-name">' + esc(leaf.name) + '</div>' +
-              '<div class="pick-meta">' + esc(item.name) + ' · ¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</div>' +
-              priceEditHtml({ role: 'item-price', attr: 'data-id="' + esc(leaf.id) + '"', name: leaf.name, cents: unitCents, amountCents: unitCents * qty }) +
+              '<div class="pick-meta">' + esc(item.name) + ' · ¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) +
+              dailyMetaSuffix(leaf, unitCents) + '</div>' +
+              priceEditHtml({
+                role: 'item-price',
+                attr: 'data-id="' + esc(leaf.id) + '"',
+                name: leaf.name,
+                cents: unitCents,
+                amountCents: unitCents * qty,
+                extraHtml: dailyExtraHtml(leaf, qty)
+              }) +
               '</div>' +
-              newStepperHtml(leaf.name, qty, 1, true) +
+              newStepperHtml(leaf.name, qty, 1, true, dailyMaxQty(leaf.id)) +
               '</div>';
           });
           html += '</div></div>';
@@ -312,10 +366,18 @@
           html += '<div class="pick-item" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
             '<div class="pick-info">' +
             '<div class="pick-name">' + esc(leaf.name) + '</div>' +
-            '<div class="pick-meta">' + esc(leaf.meta || '') + (leaf.meta ? ' · ' : '') + '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</div>' +
-            priceEditHtml({ role: 'item-price', attr: 'data-id="' + esc(leaf.id) + '"', name: leaf.name, cents: topUnitCents, amountCents: topUnitCents * qtyN }) +
+            '<div class="pick-meta">' + esc(leaf.meta || '') + (leaf.meta ? ' · ' : '') + '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) +
+            dailyMetaSuffix(leaf, topUnitCents) + '</div>' +
+            priceEditHtml({
+              role: 'item-price',
+              attr: 'data-id="' + esc(leaf.id) + '"',
+              name: leaf.name,
+              cents: topUnitCents,
+              amountCents: topUnitCents * qtyN,
+              extraHtml: dailyExtraHtml(leaf, qtyN)
+            }) +
             '</div>' +
-            newStepperHtml(leaf.name, qtyN, 1, true) +
+            newStepperHtml(leaf.name, qtyN, 1, true, dailyMaxQty(leaf.id)) +
             '</div>';
         }
       });
@@ -470,7 +532,7 @@
               '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
               '<span class="pk-row-meta">¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</span>' +
               '</span>' +
-              newStepperHtml(leaf.name, 0, 0, true) +
+              newStepperHtml(leaf.name, 0, 0, true, dailyMaxQty(leaf.id)) +
               '</div>';
           });
           html += '</div></div>';
@@ -481,7 +543,7 @@
             '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
             '<span class="pk-row-meta">' + esc(leaf.meta || (leaf.free ? '免费' : '')) + (leaf.meta || leaf.free ? ' · ' : '') + (leaf.free ? '免费' : '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit)) + '</span>' +
             '</span>' +
-            newStepperHtml(leaf.name, 0, 0, true) +
+            newStepperHtml(leaf.name, 0, 0, true, dailyMaxQty(leaf.id)) +
             '</div>';
         }
       });
@@ -503,7 +565,7 @@
       var minus = row.querySelector('[data-step="-1"]');
       var plus = row.querySelector('[data-step="1"]');
       if (minus) minus.disabled = qty <= 0;
-      if (plus) plus.disabled = qty >= 20;
+      if (plus) plus.disabled = qty >= dailyMaxQty(id);
     });
     Array.prototype.slice.call(body.querySelectorAll('.pk-parent')).forEach(function (parentEl) {
       var sum = 0;
@@ -584,17 +646,25 @@
       var qty = selected[id] || 0;
       if (!leaf || qty <= 0) return;
       var unitPrice = effectiveUnitCents(id, leaf);
-      items.push({
+      var daily = isDailyItem(id);
+      var item = {
         name: leaf.name,
         groupName: leaf.groupTitle || '',
         qty: qty,
-        unit: leaf.unit,
+        unit: daily ? '天' : leaf.unit,
         unitPrice: unitPrice,
         amount: unitPrice * qty,
         completed: false,
         completedAt: null,
         proofImages: []
-      });
+      };
+      if (daily) {
+        item.dailyBilling = true;
+        item.dailyPeriodDays = newView.dailyModes[id].periodDays;
+        item.listUnit = leaf.unit;
+        item.listPrice = toCents(leaf.price);
+      }
+      items.push(item);
     });
     (newView.customItems || []).forEach(function (it) {
       items.push({
@@ -785,6 +855,7 @@
       editingId: existingOrder ? existingOrder.id : null,
       customItems: [],
       priceOverrides: {},
+      dailyModes: {},
       hosting: { days: 30, start: D.dateInputFromDate(new Date()), end: D.addDaysToDateInput(D.dateInputFromDate(new Date()), 30) },
       dataRef: data
     };
@@ -805,9 +876,19 @@
         if (!leaf && byName[it.name] && byName[it.name].length === 1) leaf = byName[it.name][0];
         if (leaf) {
           // 编辑已有订单时保留订单中记录的价格快照与单位
-          newView.priceOverrides[leaf.id] = Math.max(0, Math.round(Number(it.unitPrice) || 0));
-          if (it.unit) leaf.unit = it.unit;
-          newView.selected[leaf.id] = (newView.selected[leaf.id] || 0) + (Number(it.qty) > 0 ? Number(it.qty) : 1);
+          var orderQty = Number(it.qty) > 0 ? Number(it.qty) : 1;
+          if (it.dailyBilling) {
+            // 按天计费项目：恢复按天模式、周期天数与订单内单价（不改动价目表）
+            var periodDays = Number(it.dailyPeriodDays) > 0 ? Math.round(Number(it.dailyPeriodDays)) : (String(it.listUnit || '').indexOf('年') >= 0 ? 365 : 30);
+            if (it.listUnit) leaf.unit = String(it.listUnit);
+            newView.dailyModes[leaf.id] = { periodDays: periodDays };
+            newView.priceOverrides[leaf.id] = Math.max(0, Math.round(Number(it.unitPrice) || 0));
+            newView.selected[leaf.id] = (newView.selected[leaf.id] || 0) + orderQty;
+          } else {
+            newView.priceOverrides[leaf.id] = Math.max(0, Math.round(Number(it.unitPrice) || 0));
+            if (it.unit) leaf.unit = it.unit;
+            newView.selected[leaf.id] = (newView.selected[leaf.id] || 0) + orderQty;
+          }
         } else {
           newView.customItems.push({
             name: it.name || '项目',
@@ -875,6 +956,7 @@
         newView.leaves = built.leaves;
         newView.selected = defaultSelection(built.leaves, key);
         newView.priceOverrides = {};
+        newView.dailyModes = {};
         newView.pickerCollapsed = {};
         renderNewMain();
         showToast('已切换到「' + D.gameByKey(key).name + '」价目表', 1600);
@@ -928,7 +1010,7 @@
         if (row) {
           var id = row.getAttribute('data-id');
           var cur = newView.draft[id] || 0;
-          var next = Math.max(0, Math.min(20, cur + parseInt(stepBtn.getAttribute('data-step'), 10)));
+          var next = Math.max(0, Math.min(dailyMaxQty(id), cur + parseInt(stepBtn.getAttribute('data-step'), 10)));
           if (next > 0) newView.draft[id] = next;
           else delete newView.draft[id];
           syncPicker();
@@ -938,11 +1020,33 @@
         if (mainRow) {
           var mid = mainRow.getAttribute('data-id');
           var mcur = newView.selected[mid] || 0;
-          var mnext = Math.max(1, Math.min(20, mcur + parseInt(stepBtn.getAttribute('data-step'), 10)));
+          var mnext = Math.max(1, Math.min(dailyMaxQty(mid), mcur + parseInt(stepBtn.getAttribute('data-step'), 10)));
           newView.selected[mid] = mnext;
           renderNewMain();
           return;
         }
+      }
+      var dailyToggle = t.closest('[data-role="toggle-daily"]');
+      if (dailyToggle) {
+        var did = dailyToggle.getAttribute('data-id');
+        var dleaf = did && newView.leaves[did];
+        if (dleaf && dailyPeriodDays(dleaf)) {
+          if (isDailyItem(did)) {
+            delete newView.dailyModes[did];
+            delete newView.priceOverrides[did];
+            newView.selected[did] = 1;
+            renderNewMain();
+            showToast('已取消「' + dleaf.name + '」按天计费，恢复按' + dleaf.unit + '计价', 1600);
+          } else {
+            var periodDays = dailyPeriodDays(dleaf);
+            newView.dailyModes[did] = { periodDays: periodDays };
+            newView.selected[did] = periodDays;
+            newView.priceOverrides[did] = Math.round(toCents(dleaf.price) / periodDays);
+            renderNewMain();
+            showToast('「' + dleaf.name + '」已按天计费：总价 ÷ ' + periodDays + ' 天', 1600);
+          }
+        }
+        return;
       }
       var collapseBtn = t.closest('.pick-collapse');
       if (collapseBtn) {
@@ -955,6 +1059,9 @@
         newView.selected = copySelection(newView.draft);
         Object.keys(newView.priceOverrides || {}).forEach(function (id) {
           if (!((newView.selected[id] || 0) > 0)) delete newView.priceOverrides[id];
+        });
+        Object.keys(newView.dailyModes || {}).forEach(function (id) {
+          if (!((newView.selected[id] || 0) > 0)) delete newView.dailyModes[id];
         });
         closePicker();
         renderNewMain();
@@ -1003,6 +1110,17 @@
         cit.amount = cit.unitPrice * (Number(cit.qty) > 0 ? Number(cit.qty) : 1);
         syncMainAmounts();
         recalcNewTotals();
+        return;
+      }
+      if (role === 'daily-days') {
+        var did = t.getAttribute('data-id');
+        if (!did || !newView.leaves[did] || !isDailyItem(did)) return;
+        var digits = String(t.value).replace(/[^\d]/g, '').slice(0, 4);
+        var days = parseInt(digits, 10);
+        if (!isFinite(days) || days < 1) return;
+        newView.selected[did] = Math.min(DAILY_MAX_DAYS, days);
+        syncMainAmounts();
+        recalcNewTotals();
       }
     });
     document.addEventListener('change', function (e) {
@@ -1016,6 +1134,11 @@
         var ci = parseInt(t.getAttribute('data-custom-idx'), 10);
         var cit = newView.customItems && newView.customItems[ci];
         if (cit) t.value = D.moneyPlain(Math.max(0, Math.round(Number(cit.unitPrice) || 0)));
+      } else if (role === 'daily-days') {
+        var did = t.getAttribute('data-id');
+        if (did && newView.leaves[did] && isDailyItem(did)) {
+          t.value = String(newView.selected[did] || newView.dailyModes[did].periodDays);
+        }
       }
     });
   }

@@ -1892,3 +1892,99 @@ test('android mini: each order item can be repriced for this order only and the 
   await page.goto(base + 'price.html');
   await expect(page.locator('.price-item', { hasText: '精托' }).first()).toContainText('128');
 });
+
+test('android mini: monthly items can be billed per day by total price divided by 30 days, only for this order', async ({ page }) => {
+  await open(page, 'order-new.html');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+  await expect(page.locator('.price-edit-hint')).toContainText('按天计费');
+
+  // 1) 月单位项目「精托」¥128/月 → 按天计费：128 ÷ 30 = ¥4.27/天，默认 30 天 = ¥128.10
+  const jingtuRow = page.locator('#pick-list .pick-item[data-id="jingtu"]');
+  const toggle = page.getByRole('button', { name: '精托 按天计费' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toHaveText('按天计费中');
+  await expect(page.getByLabel('精托 单价')).toHaveValue('4.27');
+  await expect(page.getByLabel('精托 天数')).toHaveValue('30');
+  await expect(jingtuRow.locator('.pick-meta')).toContainText('按天 ¥4.27 / 天');
+  await expect(jingtuRow.locator('[data-role="item-amount"]')).toHaveText('128.10');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.10');
+
+  // 2) 按实际天数计价：改为 10 天 → 10 × 4.27 = 42.70，合计 102.70
+  await page.getByLabel('精托 天数').fill('10');
+  await expect(jingtuRow.locator('[data-role="item-amount"]')).toHaveText('42.70');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥102.70');
+  await expect(page.locator('#f-total')).toHaveText('102.70');
+
+  // 3) 数量步进器按天加减：+1 → 11 天 = 46.97，合计 106.97
+  await jingtuRow.locator('[data-step="1"]').click();
+  await expect(page.getByLabel('精托 天数')).toHaveValue('11');
+  await expect(jingtuRow.locator('[data-role="item-amount"]')).toHaveText('46.97');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥106.97');
+
+  // 4) 保存订单：订单详情按天记录（11 天 × ¥4.27）
+  await page.locator('#customer').fill('按天测试');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已保存为待完成');
+  await page.waitForURL(/orders\.html$/);
+  await page.locator('.order-card', { hasText: '按天测试' }).locator('.oc-link').click();
+  await expect(page).toHaveURL(/order-detail\.html\?id=/);
+  const line = page.locator('.line-item', { hasText: '精托' });
+  await expect(line).toContainText('× 11 天');
+  await expect(line).toContainText('单价 ¥4.27');
+  await expect(line).toContainText('46.97');
+  await expect(page.locator('.sum-row--total')).toContainText('¥106.97');
+
+  // 5) 价目表价格不受影响：精托仍为 128 / 月
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.price-item', { hasText: '精托' }).first()).toContainText('128');
+
+  // 6) 再次编辑该订单：按天计费状态回显，可改天数，也可取消按天恢复按月计价
+  await page.goto(base + 'orders.html');
+  await page.locator('.order-card', { hasText: '按天测试' }).locator('.oc-link').click();
+  await page.locator('#edit-order-btn').click();
+  await expect(page).toHaveURL(/order-new\.html\?id=/);
+  await expect(page.getByRole('button', { name: '精托 按天计费' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('精托 单价')).toHaveValue('4.27');
+  await expect(page.getByLabel('精托 天数')).toHaveValue('11');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥106.97');
+  await page.getByLabel('精托 天数').fill('30');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.10');
+  await page.getByRole('button', { name: '精托 按天计费' }).click();
+  await expect(page.getByRole('button', { name: '精托 按天计费' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByLabel('精托 天数')).toHaveCount(0);
+  await expect(page.getByLabel('精托 单价')).toHaveValue('128.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+});
+
+test('android mini: yearly items can be billed per day by total price divided by 365 days', async ({ page }) => {
+  // 在价目表新增一个按年计价的项目：¥365 / 年
+  await open(page, 'price.html');
+  const hostGroup = page.locator('.group', { hasText: '托管养护' });
+  await hostGroup.locator('.group-head').click();
+  await hostGroup.locator('[data-role="add-item"]').click();
+  await expect(page.locator('#price-form-sheet')).toBeVisible();
+  await page.locator('#pf-name').fill('年费托管');
+  await page.locator('#pf-price').fill('365');
+  await page.locator('#pf-unit').fill('年');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toHaveText('已新增项目「年费托管」');
+
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  const pkRow = page.locator('.pk-row', { hasText: '年费托管' });
+  await pkRow.locator('[data-step="1"]').click();
+  await page.locator('#pk-confirm').click();
+
+  const row = page.locator('#pick-list .pick-item', { hasText: '年费托管' });
+  await row.getByRole('button', { name: '年费托管 按天计费' }).click();
+  // 365 ÷ 365 = ¥1.00/天，默认 365 天 = ¥365.00；合计 188 + 365 = 553.00
+  await expect(page.getByLabel('年费托管 单价')).toHaveValue('1.00');
+  await expect(page.getByLabel('年费托管 天数')).toHaveValue('365');
+  await expect(row.locator('[data-role="item-amount"]')).toHaveText('365.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥553.00');
+
+  await page.getByLabel('年费托管 天数').fill('100');
+  await expect(row.locator('[data-role="item-amount"]')).toHaveText('100.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥288.00');
+});

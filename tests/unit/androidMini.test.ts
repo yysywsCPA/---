@@ -517,11 +517,35 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
 
     const orderNew = readScreen('order-new.html');
     expect(orderNew).toContain('price-edit-hint');
-    expect(orderNew).toContain('可单独修改每个项目的单价，只影响本订单，不会改动价目表价格');
+    expect(orderNew).toContain('可单独修改每个项目的单价');
+    expect(orderNew).toContain('不会改动价目表价格');
 
     const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
     expect(css).toContain('.item-price-input');
     expect(css).toContain('.item-price-row');
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
+  });
+
+  it('bills monthly / yearly order items per day by total price divided by period days (order only)', () => {
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    expect(orderJs).toContain('dailyPeriodDays');
+    expect(orderJs).toContain('dailyModes');
+    expect(orderJs).toContain('toggle-daily');
+    expect(orderJs).toContain('daily-days');
+    expect(orderJs).toContain('dailyBilling');
+    expect(orderJs).toContain('dailyPeriodDays');
+    // 月 = 30 天，年 = 365 天；按天单价 = 总价 / 周期天数
+    expect(orderJs).toContain("if (unit.indexOf('月') >= 0) return 30;");
+    expect(orderJs).toContain("if (unit.indexOf('年') >= 0) return 365;");
+    expect(orderJs).toContain('Math.round(toCents(dleaf.price) / periodDays)');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-order.js'), 'utf8')).toBe(orderJs);
+
+    const orderNew = readScreen('order-new.html');
+    expect(orderNew).toContain('按天计费');
+    expect(orderNew).toContain('总价 ÷ 天数');
+
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.daily-toggle');
+    expect(css).toContain('.item-days-input');
   });
 });
