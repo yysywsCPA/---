@@ -134,10 +134,17 @@
     return (group.items || []).length + ' 项';
   }
 
-  function normalItemHtml(group, item) {
+  function normalItemHtml(group, item, linkIndex) {
     var enabled = isEnabled(item);
+    var linked = D.getLinkedIds(item).length > 0;
     var priceHtml;
-    if (item.free) {
+    if (linked) {
+      var unitDefaultL = item.unitDefault || item.unit || '月';
+      var itemUnitValueL = typeof item.unit === 'string' ? item.unit : unitDefaultL;
+      priceHtml = '<div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-linked-price>' +
+        D.centsToPrice(D.getEffectivePriceCents(linkIndex || {}, item)) + '</span>' +
+        unitEditHtml('unit-input', itemUnitValueL, unitDefaultL, item.name + ' 单位') + '</div>';
+    } else if (item.free) {
       priceHtml = '<div class="pi-price pi-price--free">免费</div>';
     } else {
       var unitDefault = item.unitDefault || item.unit || '月';
@@ -147,7 +154,7 @@
     }
     return '<div class="price-item' + (enabled ? '' : ' is-disabled') + '" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
       '<input class="price-enable-check" type="checkbox" ' + (enabled ? 'checked ' : '') + 'aria-label="启用项目 ' + D.esc(item.name) + '" data-role="toggle-enabled" data-kind="item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
-      '<div class="pi-main"><div class="pi-name">' + D.esc(item.name) + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + D.tagBadgesHtml(item) + '</div><div class="pi-meta">' + D.esc(item.meta || '') + '</div></div>' +
+      '<div class="pi-main"><div class="pi-name">' + D.esc(item.name) + (linked ? '<span class="kind-badge">关联</span>' : '') + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + D.tagBadgesHtml(item) + '</div><div class="pi-meta">' + D.esc(item.meta || '') + (linked ? (item.meta ? ' · ' : '') + '关联：' + D.esc(D.linkedSummaryText(linkIndex || {}, item)) : '') + '</div></div>' +
       priceHtml +
       '<button class="icon-btn" type="button" aria-label="编辑项目' + D.esc(item.name) + '" data-role="edit-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' + ICONS.pencil + '</button>' +
       '<button class="icon-btn price-del-btn" type="button" aria-label="删除项目' + D.esc(item.name) + '" data-role="del-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' + ICONS.trash + '</button>' +
@@ -171,10 +178,12 @@
       '</div>';
   }
 
-  function parentHtml(group, parent, pi) {
+  function parentHtml(group, parent, pi, linkIndex) {
     var collapsed = isCollapsed('p:' + parent.id, parent.collapsed);
     var children = parent.children || [];
     var enabled = isEnabled(parent);
+    var linked = D.getLinkedIds(parent).length > 0;
+    var effectiveCents = D.getEffectivePriceCents(linkIndex || {}, parent);
     var childLabel = parent.childLabel || (group.kind === 'map' ? '小地图' : '具体任务');
     var subsHtml = '';
     if (!collapsed) {
@@ -189,41 +198,41 @@
       ICONS.chevronDown + '</button>' +
       '<input class="price-enable-check" type="checkbox" ' + (enabled ? 'checked ' : '') + 'aria-label="启用组合项 ' + D.esc(parent.name) + '" data-role="toggle-enabled" data-kind="parent" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' +
       '<div class="pi-main">' +
-      '<div class="pi-name">' + D.esc(parent.name) + '<span class="kind-badge">' + D.esc(parent.kindLabel || '组合项') + '</span>' + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + D.tagBadgesHtml(parent) + '</div>' +
-      '<div class="pi-meta"><span data-count>' + children.filter(isEnabled).length + '</span> 个' + D.esc(childLabel) + ' · 自动合计</div>' +
+      '<div class="pi-name">' + D.esc(parent.name) + '<span class="kind-badge">' + D.esc(parent.kindLabel || '组合项') + '</span>' + (linked ? '<span class="kind-badge">关联</span>' : '') + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + D.tagBadgesHtml(parent) + '</div>' +
+      '<div class="pi-meta"><span data-count>' + children.filter(isEnabled).length + '</span> 个' + D.esc(childLabel) + ' · 自动合计' + (linked ? ' · 关联：' + D.esc(D.linkedSummaryText(linkIndex || {}, parent)) : '') + '</div>' +
       '</div>' +
-      '<div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>' + fmtPrice(sumChildren(children)) + '</span></div>' +
+      '<div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>' + D.centsToPrice(effectiveCents) + '</span></div>' +
       '<button class="icon-btn" type="button" aria-label="编辑组合项' + D.esc(parent.name) + '" data-role="edit-parent" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' + ICONS.pencil + '</button>' +
       '<button class="icon-btn price-del-btn" type="button" aria-label="删除组合项' + D.esc(parent.name) + '" data-role="del-parent" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' + ICONS.trash + '</button>' +
       '</div>' + subsHtml;
   }
 
-  function groupHtml(group) {
+  function groupHtml(group, linkIndex) {
     var collapsed = isCollapsed('g:' + group.id, group.collapsed);
     var body = '';
     var now = Date.now();
     if (group.kind) {
       var splitParents = splitExpiredNodes(group.parents || [], now);
       body = splitParents.active.map(function (parent, pi) {
-        return parentHtml(group, parent, pi);
+        return parentHtml(group, parent, pi, linkIndex);
       }).join('');
       if (splitParents.expired.length) {
         var expOpenP = !!collapseState['e:' + group.id];
         body += '<button class="expired-toggle" type="button" data-role="toggle-expired" data-group-id="' + D.esc(group.id) + '" aria-expanded="' + expOpenP + '">' + (expOpenP ? '收起' : '展开') + '已到期项目（' + splitParents.expired.length + '）</button>';
         if (expOpenP) {
-          body += splitParents.expired.map(function (parent, pi) { return parentHtml(group, parent, pi); }).join('');
+          body += splitParents.expired.map(function (parent, pi) { return parentHtml(group, parent, pi, linkIndex); }).join('');
         }
       }
     } else {
       var splitItems = splitExpiredNodes(group.items || [], now);
       body = splitItems.active.map(function (item) {
-        return normalItemHtml(group, item);
+        return normalItemHtml(group, item, linkIndex);
       }).join('');
       if (splitItems.expired.length) {
         var expOpenI = !!collapseState['e:' + group.id];
         body += '<button class="expired-toggle" type="button" data-role="toggle-expired" data-group-id="' + D.esc(group.id) + '" aria-expanded="' + expOpenI + '">' + (expOpenI ? '收起' : '展开') + '已到期项目（' + splitItems.expired.length + '）</button>';
         if (expOpenI) {
-          body += splitItems.expired.map(function (item) { return normalItemHtml(group, item); }).join('');
+          body += splitItems.expired.map(function (item) { return normalItemHtml(group, item, linkIndex); }).join('');
         }
       }
     }
@@ -288,12 +297,13 @@
     Array.prototype.slice.call(document.querySelectorAll('.wrap > .group, .wrap > .android-empty-card')).forEach(function (el) { el.remove(); });
 
     var html = '';
+    var linkIndex = D.buildLinkIndex ? D.buildLinkIndex(data, game.key) : {};
     if (cleared) {
       html += '<div class="android-empty-card">价目表数据已清空，可点击「新增分组」添加，或在设置中重置恢复。</div>';
     } else if (groups.length === 0) {
       html += '<div class="android-empty-card">该游戏还没有价目分组，点击「新增分组」创建。</div>';
     } else {
-      html += groups.map(groupHtml).join('');
+      html += groups.map(function (g) { return groupHtml(g, linkIndex); }).join('');
     }
     var addGroup = document.querySelector('.add-group');
     if (addGroup && addGroup.parentNode) {
@@ -489,6 +499,19 @@
       '<div class="pf-field" id="pf-tag-timed-field"><span class="pf-label">限时标签</span>' +
       '<label class="pf-check pf-timed-check"><input type="checkbox" id="pf-tag-timed"> 到期后自动停用并下移折叠</label>' +
       '<input class="pf-input" id="pf-tag-expires" type="datetime-local" step="1"></div>' +
+      '<div class="pf-link-section" id="pf-link-section" hidden>' +
+      '<div class="pf-label">关联其他代肝项目（可多选）</div>' +
+      '<div class="pf-link-tools">' +
+      '<input class="pf-input" id="pf-link-search" type="search" placeholder="搜索项目 / 分组 / 子项" aria-label="搜索关联项目" autocomplete="off">' +
+      '<select class="pf-input pf-link-sort" id="pf-link-sort" aria-label="关联项目排序">' +
+      '<option value="group">按分组</option><option value="price">按价格</option><option value="alpha">按字母</option>' +
+      '</select>' +
+      '</div>' +
+      '<div class="pf-link-picker" id="pf-link-picker"></div>' +
+      '<div class="pf-link-summary" id="pf-link-summary"></div>' +
+      '<label class="pf-check"><input type="checkbox" id="pf-allow-linked-qty"> 关联时允许设置数量</label>' +
+      '<label class="pf-check"><input type="checkbox" id="pf-allow-linked-child"> 关联时允许选择子项目</label>' +
+      '</div>' +
       '<div class="pf-error" id="pf-error" role="alert"></div>' +
       '</div>' +
       '<div class="sheet-actions">' +
@@ -533,6 +556,7 @@
     var prefillMeta = '';
     var prefillFree = false;
     var prefillTags = [];
+    var linkNode = null;
     if (isEditGroup) {
       if (!groupNow) return;
       prefillName = groupNow.title || '';
@@ -545,12 +569,14 @@
       prefillMeta = editItem.meta || '';
       prefillFree = !!editItem.free;
       prefillTags = D.normalizePriceTags(editItem.tags || []);
+      linkNode = editItem;
     } else if (isEditParent) {
       var editParent = findParent(groupNow, formState.parentId);
       if (!editParent) return;
       prefillName = editParent.name || '';
       prefillUnit = editParent.childUnit || defaultUnit;
       prefillTags = D.normalizePriceTags(editParent.tags || []);
+      linkNode = editParent;
     } else if (isEditChild) {
       var editParentForChild = findParent(groupNow, formState.parentId);
       var editChild = findChild(editParentForChild, formState.childId);
@@ -600,6 +626,28 @@
       tagExpiresInput.value = tagTimed ? localDateTimeValue(tagTimed.expiresAt) : '';
       tagExpiresInput.hidden = !tagTimed;
     }
+    var allowLinkSection = !isGroupForm && !isEditChild;
+    formState.linked = {
+      ids: linkNode ? D.getLinkedIds(linkNode).slice() : [],
+      quantities: linkNode && linkNode.linkedItemQuantities ? JSON.parse(JSON.stringify(linkNode.linkedItemQuantities)) : {},
+      childIds: linkNode && linkNode.linkedItemChildIds ? JSON.parse(JSON.stringify(linkNode.linkedItemChildIds)) : {},
+      expanded: {},
+      keyword: '',
+      sort: 'group'
+    };
+    formState.allowLinkedQuantity = linkNode ? !!linkNode.allowLinkedQuantity : false;
+    formState.allowLinkedChildSelection = linkNode ? !!linkNode.allowLinkedChildSelection : false;
+    var linkSection = document.getElementById('pf-link-section');
+    if (linkSection) linkSection.hidden = !allowLinkSection;
+    var linkSearchEl = document.getElementById('pf-link-search');
+    if (linkSearchEl) linkSearchEl.value = '';
+    var linkSortEl = document.getElementById('pf-link-sort');
+    if (linkSortEl) linkSortEl.value = 'group';
+    var allowQtyEl = document.getElementById('pf-allow-linked-qty');
+    if (allowQtyEl) allowQtyEl.checked = !!formState.allowLinkedQuantity;
+    var allowChildEl = document.getElementById('pf-allow-linked-child');
+    if (allowChildEl) allowChildEl.checked = !!formState.allowLinkedChildSelection;
+    if (allowLinkSection) renderLinkSection();
     if (err) err.textContent = '';
     sheet.hidden = false;
     if (nameInput) setTimeout(function () { nameInput.focus(); }, 30);
@@ -609,6 +657,174 @@
     var sheet = document.getElementById('price-form-sheet');
     if (sheet) sheet.hidden = true;
     formState = null;
+  }
+
+  function linkLinksBackTo(index, startId, sourceId) {
+    var stack = [startId];
+    var seen = {};
+    while (stack.length) {
+      var id = stack.pop();
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      if (id === sourceId) return true;
+      var entry = index[id];
+      if (!entry) continue;
+      D.getLinkedIds(entry.node).forEach(function (lid) { stack.push(lid); });
+    }
+    return false;
+  }
+
+  function linkLeafName(index, target, leafId) {
+    var name = '';
+    (target.children || []).forEach(function (c) { if (c.id === leafId) name = c.name; });
+    if (!name && index[leafId]) name = index[leafId].node.name || '';
+    return name || leafId;
+  }
+
+  function linkTargetLeaves(index, target) {
+    var out = [];
+    var seen = {};
+    D.getTargetUnits(index, target, 1, {}, null).forEach(function (u) {
+      if (seen[u.id]) return;
+      seen[u.id] = true;
+      out.push({ id: u.id, name: linkLeafName(index, target, u.id), cents: u.cents * u.multiplier });
+    });
+    return out;
+  }
+
+  function linkTargetHasContent(target) {
+    return (target.children && target.children.length > 0) || D.getLinkedIds(target).length > 0;
+  }
+
+  function currentLinkSource() {
+    var lk = formState && formState.linked ? formState.linked : { ids: [], quantities: {}, childIds: {} };
+    return { linkedItemIds: lk.ids || [], linkedItemQuantities: lk.quantities || {}, linkedItemChildIds: lk.childIds || {} };
+  }
+
+  function updateLinkSummary() {
+    var el = document.getElementById('pf-link-summary');
+    if (!el || !formState || !formState.linked) return;
+    var data = loadPriceData();
+    var index = D.buildLinkIndex(data, view.game);
+    var lk = formState.linked;
+    var source = currentLinkSource();
+    var total = 0;
+    lk.ids.forEach(function (id) {
+      var entry = index[id];
+      if (entry) total += D.getLinkedTargetCents(index, source, entry.node, {});
+    });
+    if (!lk.ids.length) {
+      el.textContent = '未关联项目：可手动填写价格或添加子项。';
+      return;
+    }
+    el.innerHTML = '已关联 ' + lk.ids.length + ' 个项目：' + D.esc(D.linkedSummaryText(index, source)) +
+      '；当前合计 <b>¥' + D.esc(D.centsToPrice(total)) + '</b>';
+  }
+
+  function renderLinkSection() {
+    if (!formState || !formState.linked) return;
+    var section = document.getElementById('pf-link-section');
+    if (!section || section.hidden) return;
+    var picker = document.getElementById('pf-link-picker');
+    if (!picker) return;
+    var data = loadPriceData();
+    var index = D.buildLinkIndex(data, view.game);
+    var lk = formState.linked;
+    var selfId = formState.itemId || formState.parentId || '__new__';
+    var kw = String(lk.keyword || '').trim().toLowerCase();
+    var candidates = [];
+    Object.keys(index).forEach(function (id) {
+      if (id === selfId) return;
+      var entry = index[id];
+      if (linkLinksBackTo(index, id, selfId)) return;
+      var target = entry.node;
+      if (kw) {
+        var hay = [target.name || '', entry.group ? entry.group.title || '' : '', target.kindLabel || ''];
+        var cat = D.getCategoryTag(target);
+        if (cat && cat.label) hay.push(cat.label);
+        (target.children || []).forEach(function (c) { hay.push(c.name || ''); });
+        if (hay.join(' ').toLowerCase().indexOf(kw) < 0) return;
+      }
+      candidates.push({ id: id, entry: entry });
+    });
+    var sortMode = lk.sort || 'group';
+    candidates.sort(function (a, b) {
+      var ta = a.entry.node;
+      var tb = b.entry.node;
+      if (sortMode === 'price') return D.getEffectivePriceCents(index, ta) - D.getEffectivePriceCents(index, tb);
+      if (sortMode === 'alpha') return String(ta.name || '').localeCompare(String(tb.name || ''), 'zh-CN');
+      var ga = a.entry.group ? a.entry.group.title || '' : '';
+      var gb = b.entry.group ? b.entry.group.title || '' : '';
+      return ga.localeCompare(gb, 'zh-CN');
+    });
+    if (!candidates.length) {
+      picker.innerHTML = '<div class="pf-link-empty">暂无可关联的顶层代肝项目</div>';
+      updateLinkSummary();
+      return;
+    }
+    var html = '';
+    candidates.forEach(function (cand) {
+      var target = cand.entry.node;
+      var id = cand.id;
+      var checked = lk.ids.indexOf(id) >= 0;
+      var hasContent = linkTargetHasContent(target);
+      var leaves = hasContent ? linkTargetLeaves(index, target) : [];
+      var childMatched = !!kw && leaves.some(function (l) { return l.name.toLowerCase().indexOf(kw) >= 0; }) &&
+        String(target.name || '').toLowerCase().indexOf(kw) < 0;
+      var expanded = childMatched || !!lk.expanded[id];
+      var selectedChildIds = Array.isArray(lk.childIds[id]) ? lk.childIds[id] : leaves.map(function (l) { return l.id; });
+      var groupTitle = cand.entry.group ? cand.entry.group.title || '' : '';
+      var priceText = D.centsToPrice(D.getEffectivePriceCents(index, target));
+      var unitText = typeof target.unit === 'string' ? target.unit : target.childUnit || '';
+      html += '<div class="pf-link-option' + (checked ? ' is-checked' : '') + '" data-target-id="' + D.esc(id) + '">' +
+        '<div class="pf-link-row">' +
+        (hasContent
+          ? '<button class="pf-link-expand" type="button" data-role="link-expand" data-target-id="' + D.esc(id) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-label="' + (expanded ? '收起' : '展开') + '子项目 ' + D.esc(target.name) + '">' + (expanded ? '▾' : '▸') + '</button>'
+          : '<span class="pf-link-expand-spacer"></span>') +
+        '<label class="pf-link-main"><input type="checkbox" data-role="link-toggle" data-target-id="' + D.esc(id) + '" ' + (checked ? 'checked ' : '') + 'aria-label="关联 ' + D.esc(target.name) + '">' +
+        '<span class="pf-link-info"><span class="pf-link-name">' + (groupTitle ? D.esc(groupTitle) + ' · ' : '') + D.esc(target.name) + (target.enabled === false ? '（已停用）' : '') +
+        (target.allowLinkedQuantity ? '<span class="kind-badge">可设数量</span>' : '') + (target.allowLinkedChildSelection ? '<span class="kind-badge">可选子项</span>' : '') +
+        '</span><span class="pf-link-price">¥' + D.esc(priceText) + (unitText ? ' / ' + D.esc(unitText) : '') + '</span></span></label>' +
+        (checked && target.allowLinkedQuantity
+          ? '<label class="pf-link-qty">数量<input type="number" min="1" max="999" step="1" data-role="link-qty" data-target-id="' + D.esc(id) + '" value="' + D.getLinkedQty(target, lk) + '" aria-label="关联 ' + D.esc(target.name) + ' 数量"></label>'
+          : '') +
+        '</div>';
+      if (hasContent && expanded) {
+        var count = leaves.filter(function (l) { return selectedChildIds.indexOf(l.id) >= 0; }).length;
+        html += '<div class="pf-link-children">' +
+          '<div class="pf-link-children-head">' + (checked
+            ? '选择要包含的子项目（已选 ' + count + '/' + leaves.length + '）'
+            : '子项目预览（共 ' + leaves.length + ' 个，勾选子项后将自动关联该项目）') + '</div>' +
+          leaves.map(function (l) {
+            var childChecked = checked ? selectedChildIds.indexOf(l.id) >= 0 : false;
+            return '<label class="pf-link-child"><input type="checkbox" data-role="link-child" data-target-id="' + D.esc(id) + '" data-child-id="' + D.esc(l.id) + '" ' + (childChecked ? 'checked ' : '') + 'aria-label="关联子项目 ' + D.esc(l.name) + '"><span>' + D.esc(l.name) + '</span><span class="mono-num">¥' + D.esc(D.centsToPrice(l.cents)) + '</span></label>';
+          }).join('') +
+          '</div>';
+      }
+      html += '</div>';
+    });
+    picker.innerHTML = html;
+    updateLinkSummary();
+  }
+
+  function applyLinkFieldsToNode(node) {
+    if (!formState || !formState.linked || !node) return;
+    var lk = formState.linked;
+    var ids = Array.isArray(lk.ids) ? lk.ids.slice() : [];
+    node.linkedItemIds = ids;
+    var quantities = {};
+    ids.forEach(function (id) {
+      var q = Math.max(1, Math.min(999, Math.round(Number(lk.quantities[id]) || 1)));
+      if (q > 1) quantities[id] = q;
+    });
+    node.linkedItemQuantities = quantities;
+    var childIds = {};
+    ids.forEach(function (id) {
+      if (Array.isArray(lk.childIds[id])) childIds[id] = lk.childIds[id].slice();
+    });
+    node.linkedItemChildIds = childIds;
+    node.allowLinkedQuantity = !!formState.allowLinkedQuantity;
+    node.allowLinkedChildSelection = !!formState.allowLinkedChildSelection;
   }
 
   function submitPriceForm() {
@@ -685,6 +901,7 @@
         parent.name = name;
         parent.childUnit = parentUnit;
         parent.tags = formTags;
+        applyLinkFieldsToNode(parent);
         updatedParent = true;
       });
       if (!updatedParent) return;
@@ -714,6 +931,7 @@
             children: [],
             tags: formTags
           });
+          applyLinkFieldsToNode(group.parents[group.parents.length - 1]);
           addedParent = true;
         });
         if (!addedParent) return;
@@ -767,6 +985,7 @@
         item.price = isFree ? '' : String(price);
         item.unit = unit;
         item.tags = formTags;
+        applyLinkFieldsToNode(item);
         if (!item.unitDefault) item.unitDefault = unit;
         updatedItem = true;
       });
@@ -792,6 +1011,7 @@
         free: isFree,
         tags: formTags
       });
+      applyLinkFieldsToNode(group.items[group.items.length - 1]);
       saved = true;
     });
     if (!saved) return;
@@ -849,6 +1069,28 @@
     closePriceDelete();
     if (!st) return;
     var removed = false;
+    var removedIds = {};
+    function markNode(node) {
+      if (!node) return;
+      if (node.id) removedIds[node.id] = true;
+      (node.children || []).forEach(function (c) { if (c && c.id) removedIds[c.id] = true; });
+    }
+    function cleanLinks(groups) {
+      (groups || []).forEach(function (group) {
+        if (!group) return;
+        var nodes = group.kind ? (group.parents || []) : (group.items || []);
+        nodes.forEach(function (node) {
+          if (!node || !Array.isArray(node.linkedItemIds)) return;
+          node.linkedItemIds = node.linkedItemIds.filter(function (id) { return !removedIds[id]; });
+          if (node.linkedItemQuantities) {
+            Object.keys(node.linkedItemQuantities).forEach(function (id) { if (removedIds[id]) delete node.linkedItemQuantities[id]; });
+          }
+          if (node.linkedItemChildIds) {
+            Object.keys(node.linkedItemChildIds).forEach(function (id) { if (removedIds[id]) delete node.linkedItemChildIds[id]; });
+          }
+        });
+      });
+    }
     withPriceData(function (groups) {
       if (st.kind === 'group') {
         var idx = -1;
@@ -856,21 +1098,29 @@
           if (groups[i].id === st.groupId) { idx = i; break; }
         }
         if (idx < 0) return false;
+        var delGroup = groups[idx];
+        (delGroup.items || []).forEach(markNode);
+        (delGroup.parents || []).forEach(markNode);
         groups.splice(idx, 1);
+        cleanLinks(groups);
         removed = true;
         return;
       }
       var group = findGroup(groups, st.groupId);
       if (!group) return false;
       if (st.kind === 'parent') {
+        var delParent = findParent(group, st.targetId);
+        markNode(delParent);
         var before = (group.parents || []).length;
         group.parents = (group.parents || []).filter(function (p) { return p.id !== st.targetId; });
         removed = group.parents.length < before;
       } else {
+        markNode(findItem(group, st.targetId));
         var beforeItems = (group.items || []).length;
         group.items = (group.items || []).filter(function (it) { return it.id !== st.targetId; });
         removed = group.items.length < beforeItems;
       }
+      cleanLinks(groups);
     });
     if (!removed) return;
     render();
@@ -1005,6 +1255,13 @@
         render();
         return;
       }
+      var linkExpand = t.closest('[data-role="link-expand"]');
+      if (linkExpand && formState && formState.linked) {
+        var expandId = linkExpand.getAttribute('data-target-id');
+        formState.linked.expanded[expandId] = !formState.linked.expanded[expandId];
+        renderLinkSection();
+        return;
+      }
       var parentToggle = t.closest('[data-role="toggle-parent"]');
       if (parentToggle) {
         var data = loadPriceData();
@@ -1030,7 +1287,13 @@
     document.addEventListener('input', function (e) {
       var t = e.target;
       if (!t || !t.classList) return;
-      if (t.classList.contains('sub-unit-input') || t.classList.contains('unit-input')) {
+      if (t.id === 'pf-link-search' && formState && formState.linked) {
+        formState.linked.keyword = t.value || '';
+        renderLinkSection();
+      } else if (t.getAttribute && t.getAttribute('data-role') === 'link-qty' && formState && formState.linked) {
+        formState.linked.quantities[t.getAttribute('data-target-id')] = Math.max(1, Math.min(999, Math.round(Number(t.value) || 1)));
+        updateLinkSummary();
+      } else if (t.classList.contains('sub-unit-input') || t.classList.contains('unit-input')) {
         onUnitInput(t, false);
       } else if (t.classList.contains('sub-price')) {
         onSubPriceInput(t);
@@ -1051,8 +1314,73 @@
         if (expiresInput) expiresInput.hidden = !t.checked;
         return;
       }
+      if (t.getAttribute && t.getAttribute('data-role') === 'link-toggle' && formState && formState.linked) {
+        var linkId = t.getAttribute('data-target-id');
+        var lk = formState.linked;
+        if (t.checked) {
+          if (lk.ids.indexOf(linkId) < 0) lk.ids.push(linkId);
+          var dataT = loadPriceData();
+          var idxT = D.buildLinkIndex(dataT, view.game);
+          var targetT = idxT[linkId] ? idxT[linkId].node : null;
+          if (targetT && targetT.allowLinkedChildSelection && !Array.isArray(lk.childIds[linkId])) {
+            lk.childIds[linkId] = linkTargetLeaves(idxT, targetT).map(function (l) { return l.id; });
+          }
+        } else {
+          lk.ids = lk.ids.filter(function (id) { return id !== linkId; });
+          delete lk.childIds[linkId];
+          delete lk.quantities[linkId];
+        }
+        renderLinkSection();
+        return;
+      }
+      if (t.getAttribute && t.getAttribute('data-role') === 'link-child' && formState && formState.linked) {
+        var lcTargetId = t.getAttribute('data-target-id');
+        var lcChildId = t.getAttribute('data-child-id');
+        var lkC = formState.linked;
+        var dataC = loadPriceData();
+        var idxC = D.buildLinkIndex(dataC, view.game);
+        var targetC = idxC[lcTargetId] ? idxC[lcTargetId].node : null;
+        if (!targetC) return;
+        var allLeaves = linkTargetLeaves(idxC, targetC).map(function (l) { return l.id; });
+        if (lkC.ids.indexOf(lcTargetId) < 0) {
+          lkC.ids.push(lcTargetId);
+          lkC.childIds[lcTargetId] = [lcChildId];
+        } else {
+          var curSel = Array.isArray(lkC.childIds[lcTargetId]) ? lkC.childIds[lcTargetId] : allLeaves;
+          if (curSel.indexOf(lcChildId) >= 0) {
+            lkC.childIds[lcTargetId] = curSel.filter(function (id) { return id !== lcChildId; });
+          } else {
+            lkC.childIds[lcTargetId] = curSel.concat([lcChildId]);
+          }
+        }
+        renderLinkSection();
+        return;
+      }
+      if (t.id === 'pf-allow-linked-qty' && formState) {
+        formState.allowLinkedQuantity = !!t.checked;
+        renderLinkSection();
+        return;
+      }
+      if (t.id === 'pf-allow-linked-child' && formState) {
+        formState.allowLinkedChildSelection = !!t.checked;
+        renderLinkSection();
+        return;
+      }
+      if (t.id === 'pf-link-sort' && formState && formState.linked) {
+        formState.linked.sort = t.value || 'group';
+        renderLinkSection();
+        return;
+      }
+      if (t.getAttribute && t.getAttribute('data-role') === 'link-qty' && formState && formState.linked) {
+        var qtyId = t.getAttribute('data-target-id');
+        formState.linked.quantities[qtyId] = Math.max(1, Math.min(999, Math.round(Number(t.value) || 1)));
+        renderLinkSection();
+        return;
+      }
       if (t.classList.contains('sub-unit-input') || t.classList.contains('unit-input')) {
         onUnitInput(t, true);
+      } else if (t.classList.contains('sub-price')) {
+        render();
       } else if (t.id === 'pf-free') {
         var priceField = document.getElementById('pf-price-field');
         if (priceField) {

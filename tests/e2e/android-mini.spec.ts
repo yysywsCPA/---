@@ -2222,3 +2222,80 @@ test('android mini: order-new price picker can search by item name, group title 
   await expect(pkBody.locator('.pk-row[data-id="jingtu"]')).toHaveCount(1);
   await expect(pkBody.locator('.pk-parent[data-parent-id="sihaogudi"]')).toHaveCount(1);
 });
+
+test('android mini: price items can link other projects with quantity and sub-item selection, and linked prices flow into order picker', async ({ page }) => {
+  await open(page, 'price.html');
+  const hostGroup = page.locator('.group', { hasText: '托管养护' });
+  await hostGroup.locator('.group-head').click();
+
+  // 1) 编辑普托：关联精托（128）——支持搜索关联项目
+  await page.getByRole('button', { name: '编辑项目普托' }).click();
+  await expect(page.locator('#pf-link-section')).toBeVisible();
+  await page.locator('#pf-link-search').fill('精托');
+  await expect(page.locator('#pf-link-picker .pf-link-option')).toHaveCount(1);
+  await expect(page.locator('#pf-link-picker')).toContainText('托管养护 · 精托');
+  await page.locator('#pf-link-search').fill('');
+  await page.locator('#pf-link-toggle, [data-role="link-toggle"][data-target-id="jingtu"]').check();
+  await expect(page.locator('#pf-link-summary')).toContainText('已关联 1 个项目：精托');
+  await expect(page.locator('#pf-link-summary')).toContainText('¥128');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「普托」');
+  const putuoRow = hostGroup.locator('.price-item', { hasText: '普托' });
+  await expect(putuoRow.locator('[data-linked-price]')).toHaveText('128');
+  await expect(putuoRow).toContainText('关联：精托');
+
+  // 2) 再关联四号谷地（组合项）并取消其中一个子项：128 + 30 + 20 = 178
+  await page.getByRole('button', { name: '编辑项目普托' }).click();
+  await page.locator('[data-role="link-toggle"][data-target-id="sihaogudi"]').check();
+  await page.locator('[data-role="link-expand"][data-target-id="sihaogudi"]').click();
+  const sgChildren = page.locator('.pf-link-option[data-target-id="sihaogudi"] .pf-link-children');
+  await expect(sgChildren).toContainText('选择要包含的子项目（已选 3/3）');
+  await sgChildren.locator('[data-role="link-child"][data-child-id="map-mine"]').uncheck();
+  await expect(sgChildren).toContainText('已选 2/3');
+  await expect(page.locator('#pf-link-summary')).toContainText('四号谷地（已选 2/3 子项）');
+  await expect(page.locator('#pf-link-summary')).toContainText('¥178');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「普托」');
+  await expect(putuoRow.locator('[data-linked-price]')).toHaveText('178');
+  await expect(putuoRow).toContainText('四号谷地（已选 2/3 子项）');
+
+  // 3) 精托开启“关联时允许设置数量”，普托关联精托数量设为 2：128×2 + 50 = 306
+  await page.getByRole('button', { name: '编辑项目精托' }).click();
+  await page.locator('#pf-allow-linked-qty').check();
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「精托」');
+  await page.getByRole('button', { name: '编辑项目普托' }).click();
+  const qtyInput = page.locator('[data-role="link-qty"][data-target-id="jingtu"]');
+  await expect(qtyInput).toHaveValue('1');
+  await qtyInput.fill('2');
+  await expect(page.locator('#pf-link-summary')).toContainText('精托 ×2');
+  await expect(page.locator('#pf-link-summary')).toContainText('¥306');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「普托」');
+  await expect(putuoRow.locator('[data-linked-price]')).toHaveText('306');
+
+  // 4) 刷新后关联配置保留
+  await page.reload();
+  await page.locator('.group', { hasText: '托管养护' }).locator('.group-head').click();
+  const putuoAfter = page.locator('.group', { hasText: '托管养护' }).locator('.price-item', { hasText: '普托' });
+  await expect(putuoAfter.locator('[data-linked-price]')).toHaveText('306');
+
+  // 5) 订单选择器按关联合计价格显示并可下单：默认 188 + 普托 306 = 494
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await page.getByLabel('搜索价目项目').fill('普托');
+  const pkRow = page.locator('.pk-row[data-id="putuo"]');
+  await expect(pkRow).toContainText('306.00');
+  await expect(pkRow).toContainText('关联合计');
+  await pkRow.locator('[data-step="1"]').click();
+  await expect(page.locator('#pk-total')).toHaveText('494.00');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥494.00');
+  await page.locator('#customer').fill('关联安卓');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已保存为待完成');
+  await page.waitForURL(/orders\.html$/);
+  await page.locator('.order-card', { hasText: '关联安卓' }).locator('.oc-link').click();
+  await expect(page.locator('.line-item', { hasText: '普托' })).toContainText('306.00');
+  await expect(page.locator('.sum-row--total')).toContainText('¥494.00');
+});

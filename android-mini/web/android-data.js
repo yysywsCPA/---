@@ -937,6 +937,166 @@
     return next;
   }
 
+  /* ==================== 关联其他代肝项目：价格联动引擎 ==================== */
+  function priceToCents(value) {
+    if (typeof value === 'number') return isFinite(value) && value > 0 ? Math.round(value * 100) : 0;
+    var n = parseFloat(String(value === undefined || value === null ? '' : value).replace(/[^\d.]/g, ''));
+    return isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+  }
+
+  function centsToPrice(cents) {
+    var c = Math.max(0, Math.round(Number(cents) || 0));
+    return c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2);
+  }
+
+  function getLinkedIds(node) {
+    if (!node || !Array.isArray(node.linkedItemIds)) return [];
+    var out = [];
+    var seen = {};
+    node.linkedItemIds.forEach(function (id) {
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      out.push(id);
+    });
+    return out;
+  }
+
+  /** 构建当前游戏所有顶层项目 / 组合项的索引：id -> { node, kind, group }。 */
+  function buildLinkIndex(priceData, gameKey) {
+    var index = {};
+    (priceData[gameKey] || []).forEach(function (group) {
+      if (!group) return;
+      if (group.kind) {
+        (group.parents || []).forEach(function (p) {
+          if (p && p.id) index[p.id] = { node: p, kind: 'parent', group: group };
+        });
+      } else {
+        (group.items || []).forEach(function (it) {
+          if (it && it.id) index[it.id] = { node: it, kind: 'item', group: group };
+        });
+      }
+    });
+    return index;
+  }
+
+  function getLinkedQty(target, source) {
+    if (!target || !target.allowLinkedQuantity) return 1;
+    var raw = source && source.linkedItemQuantities ? source.linkedItemQuantities[target.id] : undefined;
+    var n = Number(raw);
+    if (raw === undefined || raw === null || !isFinite(n)) return 1;
+    return Math.max(1, Math.min(999, Math.round(n)));
+  }
+
+  function getLinkedChildSelection(source, target) {
+    var arr = source && source.linkedItemChildIds ? source.linkedItemChildIds[target.id] : undefined;
+    return Array.isArray(arr) ? arr : null;
+  }
+
+  function nodeOwnPriceCents(node) {
+    if (!node || node.free) return 0;
+    return priceToCents(node.price);
+  }
+
+  /** 关联目标的全部可计价叶子单元（子项 + 嵌套关联内容，最多 3 层）。 */
+  function getTargetUnits(index, target, depth, visited, selectedIds) {
+    if (!target || (visited && visited[target.id])) return [];
+    var nextVisited = {};
+    if (visited) {
+      for (var k in visited) nextVisited[k] = visited[k];
+    }
+    nextVisited[target.id] = true;
+    var raw = [];
+    (target.children || []).filter(isEnabledNode).forEach(function (c) {
+      raw.push({ id: c.id, cents: nodeOwnPriceCents(c), multiplier: 1 });
+    });
+    if (getLinkedIds(target).length > 0 && depth < 3) {
+      getLinkedIds(target).forEach(function (lid) {
+        var entry = index[lid];
+        if (!entry || nextVisited[lid] || !isEnabledNode(entry.node)) return;
+        var nested = entry.node;
+        var nestedQty = getLinkedQty(nested, target);
+        var nestedSelected = getLinkedChildSelection(target, nested);
+        var sub = getTargetUnits(index, nested, depth + 1, nextVisited, nestedSelected);
+        sub.forEach(function (u) {
+          raw.push({ id: u.id, cents: u.cents, multiplier: u.multiplier * nestedQty });
+        });
+      });
+    }
+    if (raw.length === 0) {
+      raw.push({ id: target.id, cents: getEffectivePriceCents(index, target, visited), multiplier: 1 });
+    }
+    if (selectedIds !== null) {
+      var set = {};
+      selectedIds.forEach(function (id) { set[id] = true; });
+      raw = raw.filter(function (u) { return set[u.id]; });
+    }
+    return raw;
+  }
+
+  function getLinkedTargetCents(index, source, target, visited) {
+    if (!target || !isEnabledNode(target)) return 0;
+    if (visited && visited[target.id]) return 0;
+    var qty = getLinkedQty(target, source);
+    var selected = getLinkedChildSelection(source, target);
+    var units = getTargetUnits(index, target, 1, visited || {}, selected);
+    var base = units.reduce(function (s, u) { return s + u.cents * u.multiplier; }, 0);
+    return base * qty;
+  }
+
+  function isEnabledNode(node) {
+    return !node || node.enabled !== false;
+  }
+
+  /** 单个项目 / 组合项的有效价格（分）：关联合计 + 子项合计，或自身价格。 */
+  function getEffectivePriceCents(index, node, visited) {
+    if (!node) return 0;
+    if (visited && visited[node.id]) return 0;
+    var nextVisited = {};
+    if (visited) {
+      for (var k in visited) nextVisited[k] = visited[k];
+    }
+    nextVisited[node.id] = true;
+    var childrenSum = (node.children || []).filter(isEnabledNode).reduce(function (s, c) {
+      return s + nodeOwnPriceCents(c);
+    }, 0);
+    var linkedIds = getLinkedIds(node).filter(function (id) {
+      return index[id] && isEnabledNode(index[id].node) && !nextVisited[id];
+    });
+    if (linkedIds.length > 0) {
+      var total = childrenSum;
+      linkedIds.forEach(function (lid) {
+        total += getLinkedTargetCents(index, node, index[lid].node, nextVisited);
+      });
+      return total;
+    }
+    if (node.children && node.children.length > 0) return childrenSum;
+    return nodeOwnPriceCents(node);
+  }
+
+  /** 关联摘要文字：如「普托、四号谷地（已选 2/6 子项）×2」。 */
+  function linkedSummaryText(index, node) {
+    var ids = getLinkedIds(node);
+    if (!ids.length) return '';
+    return ids.map(function (id) {
+      var entry = index[id];
+      if (!entry) return '已失效';
+      var target = entry.node;
+      var qty = getLinkedQty(target, node);
+      var label = target.name || id;
+      if (qty > 1) label += ' ×' + qty;
+      var selected = getLinkedChildSelection(node, target);
+      if (selected !== null) {
+        var leafIds = [];
+        getTargetUnits(index, target, 1, {}, null).forEach(function (u) { if (leafIds.indexOf(u.id) < 0) leafIds.push(u.id); });
+        var set = {};
+        selected.forEach(function (sid) { set[sid] = true; });
+        var count = leafIds.filter(function (lid) { return set[lid]; }).length;
+        if (leafIds.length > 0) label += '（已选 ' + count + '/' + leafIds.length + ' 子项）';
+      }
+      return label;
+    }).join('、');
+  }
+
   window.DaiganData = {
     STORE_KEY: STORE_KEY,
     GAMES: GAMES,
@@ -1003,6 +1163,16 @@
     tagBadgesHtml: tagBadgesHtml,
     expirePriceDataObject: expirePriceDataObject,
     expireTimedPriceData: expireTimedPriceData,
-    nextTimedExpiry: nextTimedExpiry
+    nextTimedExpiry: nextTimedExpiry,
+    priceToCents: priceToCents,
+    centsToPrice: centsToPrice,
+    getLinkedIds: getLinkedIds,
+    buildLinkIndex: buildLinkIndex,
+    getLinkedQty: getLinkedQty,
+    getLinkedChildSelection: getLinkedChildSelection,
+    getTargetUnits: getTargetUnits,
+    getLinkedTargetCents: getLinkedTargetCents,
+    getEffectivePriceCents: getEffectivePriceCents,
+    linkedSummaryText: linkedSummaryText
   };
 })();

@@ -607,4 +607,24 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
     expect(css).toContain('.pk-search-input');
   });
+
+  it('syncs linked projects to Android: multi-link, quantity, child selection, nested pricing and order picker totals', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    for (const fn of ['buildLinkIndex', 'getEffectivePriceCents', 'getLinkedTargetCents', 'getTargetUnits', 'getLinkedQty', 'linkedSummaryText']) {
+      expect(dataJs, fn).toContain(fn);
+    }
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-data.js'), 'utf8')).toBe(dataJs);
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    for (const marker of ['renderLinkSection', 'applyLinkFieldsToNode', 'pf-link-section', 'link-toggle', 'link-child', 'link-qty', 'pf-allow-linked-qty', 'pf-allow-linked-child']) {
+      expect(priceJs, marker).toContain(marker);
+    }
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-price.js'), 'utf8')).toBe(priceJs);
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    expect(orderJs).toContain('buildLinkIndex');
+    expect(orderJs).toContain('关联合计');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-order.js'), 'utf8')).toBe(orderJs);
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.pf-link-section');
+    expect(css).toContain('.pf-link-picker');
+  });
 });
