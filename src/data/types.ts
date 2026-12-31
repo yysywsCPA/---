@@ -198,6 +198,10 @@ export interface AppMeta {
 export interface AppSettings {
   /** 页面左上角与浏览器标签页显示的项目标题 */
   appTitle: string;
+  /** 自定义背景颜色（#RRGGBB）；为空表示使用默认渐变背景 */
+  bgColor?: string;
+  /** 自定义背景图片（压缩后的 data URL）；设置后优先于背景颜色显示 */
+  bgImage?: string;
 }
 
 export interface AppData {

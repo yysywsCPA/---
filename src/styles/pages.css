@@ -4191,3 +4191,101 @@
     overflow: visible;
   }
 }
+
+/* ============ 外观设置：背景颜色 / 背景图片 ============ */
+.appearance-panel .appearance-row,
+.appearance-panel .appearance-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.appearance-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.appearance-current {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.appearance-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.appearance-swatch {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 11px;
+  border: 2px solid var(--soft-border);
+  cursor: pointer;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.appearance-swatch:hover {
+  border-color: var(--accent);
+}
+
+.appearance-swatch.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.appearance-swatch-default {
+  width: auto;
+  padding: 0 12px;
+  background: linear-gradient(135deg, #e9f0fb 0%, #f2f4fb 45%, #e8eef8 100%);
+}
+
+.appearance-color-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.appearance-color-picker input[type='color'] {
+  width: 44px;
+  height: 34px;
+  padding: 2px;
+  border-radius: 10px;
+  border: 1px solid var(--soft-border);
+  background: #fff;
+  cursor: pointer;
+}
+
+.appearance-image-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.appearance-preview {
+  width: 128px;
+  height: 72px;
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid var(--soft-border);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.appearance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

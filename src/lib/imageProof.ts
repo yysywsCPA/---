@@ -57,3 +57,34 @@ export async function readProofImageFiles(files: FileList | File[]): Promise<str
   }
   return out;
 }
+
+const MAX_BG_DIMENSION = 1920;
+
+/** 将用户选择的背景图片压缩为 data URL（最大 1920px、JPEG 质量 0.82），便于保存在本地数据中。 */
+export async function fileToBackgroundDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error(`仅支持图片文件：${file.name}`);
+  const raw = await readAsDataUrl(file);
+  if (!raw) throw new Error(`读取图片失败：${file.name}`);
+  const img = await loadImage(raw);
+  let width = img.naturalWidth || img.width || 1;
+  let height = img.naturalHeight || img.height || 1;
+  if (Math.max(width, height) > MAX_BG_DIMENSION) {
+    const scale = MAX_BG_DIMENSION / Math.max(width, height);
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return raw;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(img, 0, 0, width, height);
+  try {
+    const compressed = canvas.toDataURL('image/jpeg', 0.82);
+    return compressed && compressed.startsWith('data:image/') ? compressed : raw;
+  } catch {
+    return raw;
+  }
+}

@@ -10,6 +10,7 @@ import { getPendingOrders } from '@/domain/selectors';
 import { cx } from '@/lib/cls';
 import { APP_TITLE_MAX_LENGTH } from '@/data/appInfo';
 import { readSyncConfig, syncNow } from '@/domain/sync';
+import { getAppearanceStyle } from '@/domain/appearance';
 
 const NAV: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/home', label: '首页', icon: 'home' },
@@ -190,6 +191,8 @@ export function AppShell() {
   const isOrderForm = location.pathname === '/orders/new' || /^\/orders\/[^/]+\/edit$/.test(location.pathname);
   const pendingOrders = useMemo(() => getPendingOrders(orders).length, [orders]);
   const appTitle = useAppStore((s) => s.settings.appTitle);
+  const settings = useAppStore((s) => s.settings);
+  const bgStyle = useMemo(() => getAppearanceStyle(settings), [settings]);
 
   useEffect(() => {
     document.title = `${meta.title} · ${appTitle}`;
@@ -228,7 +231,7 @@ export function AppShell() {
   if (loadIssue) {
     return (
       <>
-        <div className="app-bg" aria-hidden="true" />
+        <div className="app-bg" aria-hidden="true" style={bgStyle} />
         <RecoveryScreen />
       </>
     );
@@ -236,7 +239,7 @@ export function AppShell() {
 
   return (
     <>
-      <div className="app-bg" aria-hidden="true" />
+      <div className="app-bg" aria-hidden="true" style={bgStyle} />
       <div className="app-shell">
         <aside className="sidebar" aria-label="主导航">
           <div className="brand">

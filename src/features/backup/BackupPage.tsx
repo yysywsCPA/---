@@ -10,6 +10,7 @@ import { downloadText } from '@/lib/download';
 import { formatDateTime } from '@/lib/date';
 import { formatBytes } from '@/lib/format';
 import { SyncPanel } from './SyncPanel';
+import { AppearancePanel } from './AppearancePanel';
 
 export function BackupPage() {
   const platforms = useAppStore((s) => s.platforms);
@@ -177,6 +178,7 @@ export function BackupPage() {
           </ul>
         </GlassCard>
       </div>
+      <AppearancePanel />
       <SyncPanel />
     </>
   );

@@ -169,6 +169,17 @@ export const metaSchema = z.object({
 
 export const settingsSchema = z.object({
   appTitle: z.string().min(1).max(30).default(DEFAULT_APP_TITLE),
+  bgColor: z
+    .string()
+    .regex(/^(#[0-9a-fA-F]{6})?$/, '背景颜色格式不正确')
+    .optional()
+    .default(''),
+  bgImage: z
+    .string()
+    .max(3_000_000)
+    .refine((v) => v === '' || /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v), '背景图片格式不正确')
+    .optional()
+    .default(''),
 });
 
 export const appDataSchema = z.object({
@@ -179,7 +190,7 @@ export const appDataSchema = z.object({
   items: z.array(priceItemSchema),
   orders: z.array(orderSchema),
   meta: metaSchema,
-  settings: settingsSchema.default({ appTitle: DEFAULT_APP_TITLE }),
+  settings: settingsSchema.default({ appTitle: DEFAULT_APP_TITLE, bgColor: '', bgImage: '' }),
 });
 
 export const backupFileSchema = z.object({

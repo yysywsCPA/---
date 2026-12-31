@@ -37,6 +37,7 @@ import { APP_TITLE_MAX_LENGTH, DEFAULT_APP_TITLE } from '@/data/appInfo';
 import { addDaysIso, DEFAULT_HOSTING_DAYS, isHostingOrder, MAX_HOSTING_DAYS, startOfDayIso } from '@/domain/hosting';
 import { MAX_PROOF_IMAGES } from '@/lib/imageProof';
 import { expireTimedPriceItems, normalizeItemTags } from '@/domain/priceTags';
+import { validateAppearance, type AppearancePatch } from '@/domain/appearance';
 
 export type SaveState = 'saved' | 'error';
 
@@ -127,7 +128,7 @@ const emptyData = (): AppData => ({
   items: [],
   orders: [],
   meta: { schemaVersion: 1, lastBackupAt: null },
-  settings: { appTitle: DEFAULT_APP_TITLE },
+    settings: { appTitle: DEFAULT_APP_TITLE, bgColor: '', bgImage: '' },
 });
 
 function isValidHttpUrl(value: string): boolean {
@@ -259,6 +260,8 @@ export interface AppStore extends AppData {
   retrySave: () => boolean;
   syncFromStorage: () => void;
   setAppTitle: (title: string) => { ok: true } | { ok: false; error: string };
+  /** 修改背景颜色 / 背景图片（传空字符串表示恢复默认） */
+  setAppearance: (patch: AppearancePatch) => { ok: true } | { ok: false; error: string };
 
   addPlatform: (input: PlatformInput) => ActionResult<ID>;
   updatePlatform: (id: ID, patch: Partial<PlatformInput>) => ActionResult;
@@ -511,6 +514,19 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const state = get();
       if (state.settings.appTitle === trimmed) return { ok: true };
       commit({ settings: { ...state.settings, appTitle: trimmed } });
+      return { ok: true };
+    },
+
+    setAppearance: (patch) => {
+      const state = get();
+      const nextColor = (patch.bgColor !== undefined ? patch.bgColor : state.settings.bgColor ?? '').trim();
+      const nextImage = patch.bgImage !== undefined ? patch.bgImage : state.settings.bgImage ?? '';
+      const err = validateAppearance({ bgColor: nextColor, bgImage: nextImage });
+      if (err) return { ok: false, error: err };
+      const bgColor = nextColor ? nextColor.toLowerCase() : '';
+      const bgImage = nextImage || '';
+      if ((state.settings.bgColor ?? '') === bgColor && (state.settings.bgImage ?? '') === bgImage) return { ok: true };
+      commit({ settings: { ...state.settings, bgColor, bgImage } });
       return { ok: true };
     },
 
