@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/appStore';
 import { confirmDialog, toast } from '@/store/uiStore';
 import { Badge, Button, EmptyState, GlassCard } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { getPendingOrders, ordersExcerpt } from '@/domain/selectors';
+import { getOrderItemProgress, getPendingOrders, ordersExcerpt } from '@/domain/selectors';
 import { formatCents } from '@/domain/money';
 import { formatDateTime } from '@/lib/date';
 import { getTodayHostingReminders } from '@/domain/hosting';
@@ -59,7 +59,9 @@ function HomeTasks() {
       ) : (
         <>
           <div className="home-task-list home-list-scroll" data-testid="home-tasks-scroll">
-            {shown.map((o) => (
+            {shown.map((o) => {
+              const progress = getOrderItemProgress(o);
+              return (
               <div key={o.id} className="home-task-row">
                 <button type="button" className="home-row-main" onClick={() => navigate(`/orders/${o.id}`)}>
                   <div className="home-task-top">
@@ -69,7 +71,23 @@ function HomeTasks() {
                     <span className="home-task-amount mono-num">{formatCents(o.total)}</span>
                   </div>
                   <div className="home-task-excerpt">{ordersExcerpt(o)}</div>
-                  <div className="home-task-time">下单时间：{formatDateTime(o.orderedAt)}</div>
+                  <div className="home-task-meta">
+                    <span className="home-task-time">下单时间：{formatDateTime(o.orderedAt)}</span>
+                    <div
+                      className="home-task-progress"
+                      role="progressbar"
+                      aria-label={`订单完成进度 ${o.customerName}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={progress.percent}
+                      title={`已完成 ${progress.done}/${progress.total} 项`}
+                    >
+                      <div className="home-task-progress-fill" style={{ width: `${progress.percent}%` }} />
+                    </div>
+                    <span className="home-task-progress-text">
+                      已完成 {progress.done}/{progress.total} 项 · {progress.percent}%
+                    </span>
+                  </div>
                 </button>
                 <div className="home-task-actions">
                   <Button size="sm" onClick={() => navigate(`/orders/${o.id}`)}>
@@ -80,7 +98,8 @@ function HomeTasks() {
                   </Button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
           {pending.length > shown.length && (
             <div className="home-more">

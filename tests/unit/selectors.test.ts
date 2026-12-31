@@ -8,6 +8,7 @@ import {
   filterOrders,
   getDataStats,
   getHomeMessages,
+  getOrderItemProgress,
   getPendingOrders,
   groupMessagesByPlatform,
   messageTitle,
@@ -159,5 +160,21 @@ describe('order selectors', () => {
     });
     expect(ordersExcerpt(o)).toBe('A×2个、B×1月 等 3 项');
     expect(ordersExcerpt(order({ items: [] }))).toBe('无明细');
+  });
+
+  it('order item progress counts completed items and rounds percentage', () => {
+    expect(getOrderItemProgress(order({ items: [] }))).toEqual({ done: 0, total: 0, percent: 0 });
+    const none = order({
+      items: [makeItem({ id: 'a', completed: false }), makeItem({ id: 'b', completed: false }), makeItem({ id: 'c' })],
+    });
+    expect(getOrderItemProgress(none)).toEqual({ done: 0, total: 3, percent: 0 });
+    const one = order({
+      items: [makeItem({ id: 'a', completed: true }), makeItem({ id: 'b', completed: false }), makeItem({ id: 'c' })],
+    });
+    expect(getOrderItemProgress(one)).toEqual({ done: 1, total: 3, percent: 33 });
+    const all = order({
+      items: [makeItem({ id: 'a', completed: true }), makeItem({ id: 'b', completed: true })],
+    });
+    expect(getOrderItemProgress(all)).toEqual({ done: 2, total: 2, percent: 100 });
   });
 });

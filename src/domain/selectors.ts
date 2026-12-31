@@ -170,6 +170,19 @@ export function countOrdersByStatus(orders: Order[], status: OrderStatus): numbe
   return orders.filter((o) => o.status === status).length;
 }
 
+export interface OrderItemProgress {
+  done: number;
+  total: number;
+  percent: number;
+}
+
+/** 订单明细完成进度：已完成项目数 / 总项目数与百分比（0–100，四舍五入）。 */
+export function getOrderItemProgress(order: Pick<Order, 'items'>): OrderItemProgress {
+  const total = order.items.length;
+  const done = order.items.filter((it) => it.completed).length;
+  return { done, total, percent: total > 0 ? Math.round((done / total) * 100) : 0 };
+}
+
 export function findMessage(messages: Message[], id: ID | null | undefined): Message | undefined {
   return id ? messages.find((m) => m.id === id) : undefined;
 }
