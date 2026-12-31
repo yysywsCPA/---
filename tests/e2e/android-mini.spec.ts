@@ -1815,3 +1815,80 @@ test('android mini: price sub-items auto-sum, me switch and order-new picker wor
   await expect(page.locator('#f-subtotal')).toHaveText('¥273.00');
   await expect(page.locator('#f-total')).toHaveText('273.00');
 });
+
+test('android mini: each order item can be repriced for this order only and the price list stays unchanged', async ({ page }) => {
+  await open(page, 'order-new.html');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+  await expect(page.locator('.price-edit-hint')).toContainText('不会改动价目表价格');
+
+  // 1) 修改顶层项目「精托」单价 128 → 100：行小计、明细合计与实收合计实时更新
+  const jingtuRow = page.locator('#pick-list .pick-item[data-id="jingtu"]');
+  const jingtuPrice = page.getByLabel('精托 单价');
+  await expect(jingtuPrice).toHaveValue('128.00');
+  await expect(jingtuRow.locator('[data-role="item-amount"]')).toHaveText('128.00');
+  await jingtuPrice.fill('100');
+  await expect(jingtuRow.locator('[data-role="item-amount"]')).toHaveText('100.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥160.00');
+  await expect(page.locator('#f-total')).toHaveText('160.00');
+  await jingtuPrice.blur();
+  await expect(jingtuPrice).toHaveValue('100.00');
+
+  // 2) 修改子项「主线·第一章矿脉」单价 25 → 40：父组合项合计同步为 40 + 35 = 75
+  const childRow = page.locator('#pick-list .pick-item--child[data-id="task-main-1"]');
+  await page.getByLabel('主线·第一章矿脉 单价').fill('40');
+  await expect(childRow.locator('[data-role="item-amount"]')).toHaveText('40.00');
+  await expect(page.locator('#pick-list .pick-group[data-parent-id="main"] .pick-parent-sum')).toContainText('75.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥175.00');
+
+  // 3) 调整数量时保留自定义单价：精托 ×2 = 200，合计 200 + 40 + 35 = 275
+  await jingtuRow.locator('[data-step="1"]').click();
+  await expect(page.getByLabel('精托 单价')).toHaveValue('100.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥275.00');
+  await expect(page.locator('#f-total')).toHaveText('275.00');
+
+  // 4) 重新打开价目表选择器并确认：已改价项目的单价保持，不被价目表原价覆盖
+  await page.locator('#open-picker').click();
+  await expect(page.locator('#picker-sheet')).toBeVisible();
+  await expect(page.locator('#pk-total')).toHaveText('275.00');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥275.00');
+  await expect(page.getByLabel('精托 单价')).toHaveValue('100.00');
+
+  // 5) 保存订单：订单详情记录改后的单价与小计
+  await page.locator('#customer').fill('改价测试');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已保存为待完成');
+  await page.waitForURL(/orders\.html$/);
+  await page.locator('.order-card', { hasText: '改价测试' }).locator('.oc-link').click();
+  await expect(page).toHaveURL(/order-detail\.html\?id=/);
+  await expect(page.locator('.line-item', { hasText: '精托' })).toContainText('× 2 月');
+  await expect(page.locator('.line-item', { hasText: '精托' })).toContainText('单价 ¥100.00');
+  await expect(page.locator('.line-item', { hasText: '精托' })).toContainText('200.00');
+  await expect(page.locator('.line-item', { hasText: '主线·第一章矿脉' })).toContainText('单价 ¥40.00');
+  await expect(page.locator('.sum-row--total')).toContainText('¥275.00');
+
+  // 6) 价目表价格完全不受影响：精托仍为 128，主线任务合计仍为 60
+  await page.goto(base + 'price.html');
+  const priceRow = page.locator('.price-item', { hasText: '精托' }).first();
+  await expect(priceRow).toContainText('128');
+  await expect(page.locator('.price-item--parent', { hasText: '主线任务' }).locator('[data-sum]')).toHaveText('60');
+
+  // 7) 再次编辑该订单：回显订单内改后的单价，再改价只更新订单
+  await page.goto(base + 'orders.html');
+  await page.locator('.order-card', { hasText: '改价测试' }).locator('.oc-link').click();
+  await page.locator('#edit-order-btn').click();
+  await expect(page).toHaveURL(/order-new\.html\?id=/);
+  await expect(page.getByLabel('精托 单价')).toHaveValue('100.00');
+  await expect(page.getByLabel('主线·第一章矿脉 单价')).toHaveValue('40.00');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥275.00');
+  await page.getByLabel('精托 单价').fill('90');
+  await page.getByLabel('精托 单价').blur();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥255.00');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已更新');
+  await page.waitForURL(/order-detail\.html\?id=/);
+  await expect(page.locator('.line-item', { hasText: '精托' })).toContainText('单价 ¥90.00');
+  await expect(page.locator('.sum-row--total')).toContainText('¥255.00');
+  await page.goto(base + 'price.html');
+  await expect(page.locator('.price-item', { hasText: '精托' }).first()).toContainText('128');
+});

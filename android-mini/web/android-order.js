@@ -177,17 +177,69 @@
       '</div>';
   }
 
+  /** 本订单内单个项目的实际单价（分）：优先使用订单内单独修改的单价，否则取价目表价格；不写回价目表。 */
+  function effectiveUnitCents(id, leaf) {
+    if (newView && newView.priceOverrides && Object.prototype.hasOwnProperty.call(newView.priceOverrides, id)) {
+      return Math.max(0, Math.round(Number(newView.priceOverrides[id]) || 0));
+    }
+    return toCents(leaf && leaf.price);
+  }
+
   function subtotalCents(selected, leaves, customItems) {
     var cents = 0;
     Object.keys(selected || {}).forEach(function (id) {
       var leaf = leaves[id];
       if (!leaf) return;
-      cents += toCents(leaf.price) * (selected[id] || 0);
+      cents += effectiveUnitCents(id, leaf) * (selected[id] || 0);
     });
     (customItems || []).forEach(function (it) {
       cents += Math.max(0, Math.round(Number(it.amount) || 0));
     });
     return cents;
+  }
+
+  /** 只更新金额文字（不重绘输入框，避免修改单价时输入框失焦）。 */
+  function syncMainAmounts() {
+    if (!newView) return;
+    var listEl = document.getElementById('pick-list');
+    if (!listEl) return;
+    Array.prototype.slice.call(listEl.querySelectorAll('.pick-item[data-id]')).forEach(function (row) {
+      var id = row.getAttribute('data-id');
+      var leaf = newView.leaves[id];
+      if (!leaf) return;
+      var qty = newView.selected[id] || 0;
+      var amtEl = row.querySelector('[data-role="item-amount"]');
+      if (amtEl) amtEl.textContent = D.moneyPlain(effectiveUnitCents(id, leaf) * qty);
+    });
+    Array.prototype.slice.call(listEl.querySelectorAll('.pick-item--custom[data-custom-idx]')).forEach(function (row) {
+      var idx = parseInt(row.getAttribute('data-custom-idx'), 10);
+      var it = newView.customItems && newView.customItems[idx];
+      if (!it) return;
+      var amtEl = row.querySelector('[data-role="item-amount"]');
+      if (amtEl) amtEl.textContent = D.moneyPlain(Math.max(0, Math.round(Number(it.amount) || 0)));
+    });
+    Array.prototype.slice.call(listEl.querySelectorAll('.pick-group[data-parent-id]')).forEach(function (groupEl) {
+      var sum = 0;
+      Array.prototype.slice.call(groupEl.querySelectorAll('.pick-children .pick-item[data-id]')).forEach(function (row) {
+        var id = row.getAttribute('data-id');
+        var leaf = newView.leaves[id];
+        if (!leaf) return;
+        sum += effectiveUnitCents(id, leaf) * (newView.selected[id] || 0);
+      });
+      var val = groupEl.querySelector('.pick-parent-sum .ps-val');
+      if (val) val.innerHTML = '<span class="yen">¥</span>' + D.moneyPlain(sum);
+    });
+  }
+
+  /** 订单内单个项目的单价编辑行：只修改本订单价格，不影响价目表。 */
+  function priceEditHtml(opts) {
+    return '<div class="item-price-row">' +
+      '<label class="item-price-lbl">单价 ¥' +
+      '<input class="item-price-input" type="text" inputmode="decimal" autocomplete="off" data-role="' + opts.role + '" ' + opts.attr +
+      ' value="' + D.moneyPlain(opts.cents) + '" aria-label="' + esc(opts.name) + ' 单价">' +
+      '</label>' +
+      '<span class="item-amount">小计 ¥<span data-role="item-amount">' + D.moneyPlain(opts.amountCents) + '</span></span>' +
+      '</div>';
   }
 
   function feeValues() {
@@ -225,7 +277,7 @@
           var picked = item.children.filter(function (leaf) { return (selected[leaf.id] || 0) > 0; });
           if (!picked.length) return;
           count += picked.length;
-          var sumCents = picked.reduce(function (acc, leaf) { return acc + toCents(leaf.price) * (selected[leaf.id] || 0); }, 0);
+          var sumCents = picked.reduce(function (acc, leaf) { return acc + effectiveUnitCents(leaf.id, leaf) * (selected[leaf.id] || 0); }, 0);
           var collapsed = !!newView.collapsed[item.id];
           html += '<div class="pick-group" data-parent-id="' + esc(item.id) + '">' +
             '<div class="pick-item pick-item--parent">' +
@@ -240,10 +292,12 @@
             '<div class="pick-children"' + (collapsed ? ' hidden' : '') + '>';
           picked.forEach(function (leaf) {
             var qty = selected[leaf.id] || 0;
+            var unitCents = effectiveUnitCents(leaf.id, leaf);
             html += '<div class="pick-item pick-item--child" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
               '<div class="pick-info">' +
               '<div class="pick-name">' + esc(leaf.name) + '</div>' +
               '<div class="pick-meta">' + esc(item.name) + ' · ¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</div>' +
+              priceEditHtml({ role: 'item-price', attr: 'data-id="' + esc(leaf.id) + '"', name: leaf.name, cents: unitCents, amountCents: unitCents * qty }) +
               '</div>' +
               newStepperHtml(leaf.name, qty, 1, true) +
               '</div>';
@@ -254,10 +308,12 @@
           var qtyN = selected[leaf.id] || 0;
           if (!qtyN) return;
           count += 1;
+          var topUnitCents = effectiveUnitCents(leaf.id, leaf);
           html += '<div class="pick-item" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
             '<div class="pick-info">' +
             '<div class="pick-name">' + esc(leaf.name) + '</div>' +
             '<div class="pick-meta">' + esc(leaf.meta || '') + (leaf.meta ? ' · ' : '') + '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</div>' +
+            priceEditHtml({ role: 'item-price', attr: 'data-id="' + esc(leaf.id) + '"', name: leaf.name, cents: topUnitCents, amountCents: topUnitCents * qtyN }) +
             '</div>' +
             newStepperHtml(leaf.name, qtyN, 1, true) +
             '</div>';
@@ -266,11 +322,15 @@
     });
     (newView.customItems || []).forEach(function (it, idx) {
       count += 1;
+      var cUnit = Math.max(0, Math.round(Number(it.unitPrice) || 0));
+      var cQty = Number(it.qty) > 0 ? Number(it.qty) : 1;
+      var cAmount = Math.max(0, Math.round(Number(it.amount) || 0));
       html += '<div class="pick-item pick-item--custom" data-custom-idx="' + idx + '">' +
         '<div class="pick-info">' +
         '<div class="pick-name">' + esc(it.name) + '<span class="kind-badge">历史项目</span></div>' +
-        '<div class="pick-meta">' + (it.groupName ? esc(it.groupName) + ' · ' : '') + '¥' + D.moneyPlain(it.unitPrice || 0) + ' / ' + esc(it.unit || '') +
-        ' · 数量 ' + esc(it.qty) + '</div>' +
+        '<div class="pick-meta">' + (it.groupName ? esc(it.groupName) + ' · ' : '') + '¥' + D.moneyPlain(cUnit) + ' / ' + esc(it.unit || '') +
+        ' · 数量 ' + esc(cQty) + '</div>' +
+        priceEditHtml({ role: 'custom-price', attr: 'data-custom-idx="' + idx + '"', name: it.name, cents: cUnit, amountCents: cAmount }) +
         '</div>' +
         '<button class="btn btn--ghost" type="button" data-role="remove-custom" data-custom-idx="' + idx + '">移除</button>' +
         '</div>';
@@ -448,8 +508,10 @@
     Array.prototype.slice.call(body.querySelectorAll('.pk-parent')).forEach(function (parentEl) {
       var sum = 0;
       Array.prototype.slice.call(parentEl.querySelectorAll('.pk-row')).forEach(function (row) {
-        var qty = draft[row.getAttribute('data-id')] || 0;
-        sum += toCents(parseFloat(row.getAttribute('data-price')) || 0) * qty;
+        var rid = row.getAttribute('data-id');
+        var qty = draft[rid] || 0;
+        var leaf = newView.leaves[rid];
+        sum += (leaf ? effectiveUnitCents(rid, leaf) : toCents(parseFloat(row.getAttribute('data-price')) || 0)) * qty;
       });
       var sumEl = parentEl.querySelector('[data-parent-sum]');
       if (sumEl) {
@@ -521,7 +583,7 @@
       var leaf = leaves[id];
       var qty = selected[id] || 0;
       if (!leaf || qty <= 0) return;
-      var unitPrice = toCents(leaf.price);
+      var unitPrice = effectiveUnitCents(id, leaf);
       items.push({
         name: leaf.name,
         groupName: leaf.groupTitle || '',
@@ -722,6 +784,7 @@
       saved: false,
       editingId: existingOrder ? existingOrder.id : null,
       customItems: [],
+      priceOverrides: {},
       hosting: { days: 30, start: D.dateInputFromDate(new Date()), end: D.addDaysToDateInput(D.dateInputFromDate(new Date()), 30) },
       dataRef: data
     };
@@ -742,7 +805,7 @@
         if (!leaf && byName[it.name] && byName[it.name].length === 1) leaf = byName[it.name][0];
         if (leaf) {
           // 编辑已有订单时保留订单中记录的价格快照与单位
-          leaf.price = Math.max(0, Number(it.unitPrice) || 0) / 100;
+          newView.priceOverrides[leaf.id] = Math.max(0, Math.round(Number(it.unitPrice) || 0));
           if (it.unit) leaf.unit = it.unit;
           newView.selected[leaf.id] = (newView.selected[leaf.id] || 0) + (Number(it.qty) > 0 ? Number(it.qty) : 1);
         } else {
@@ -811,6 +874,7 @@
         newView.catalog = built.catalog;
         newView.leaves = built.leaves;
         newView.selected = defaultSelection(built.leaves, key);
+        newView.priceOverrides = {};
         newView.pickerCollapsed = {};
         renderNewMain();
         showToast('已切换到「' + D.gameByKey(key).name + '」价目表', 1600);
@@ -889,6 +953,9 @@
       }
       if (t.closest('#pk-confirm')) {
         newView.selected = copySelection(newView.draft);
+        Object.keys(newView.priceOverrides || {}).forEach(function (id) {
+          if (!((newView.selected[id] || 0) > 0)) delete newView.priceOverrides[id];
+        });
         closePicker();
         renderNewMain();
         var hasAny = Object.keys(newView.selected).some(function (k) { return (newView.selected[k] || 0) > 0; });
@@ -915,6 +982,42 @@
     var discountEl = document.getElementById('f-discount');
     if (feeEl) feeEl.addEventListener('input', recalcNewTotals);
     if (discountEl) discountEl.addEventListener('input', recalcNewTotals);
+    // 订单内单独修改项目单价：只写入本订单价格覆盖，不修改价目表
+    document.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute || !newView) return;
+      var role = t.getAttribute('data-role');
+      if (role === 'item-price') {
+        var pid = t.getAttribute('data-id');
+        if (!pid || !newView.leaves[pid]) return;
+        newView.priceOverrides[pid] = toCents(parseYuan(t.value));
+        syncMainAmounts();
+        recalcNewTotals();
+        return;
+      }
+      if (role === 'custom-price') {
+        var ci = parseInt(t.getAttribute('data-custom-idx'), 10);
+        var cit = newView.customItems && newView.customItems[ci];
+        if (!cit) return;
+        cit.unitPrice = toCents(parseYuan(t.value));
+        cit.amount = cit.unitPrice * (Number(cit.qty) > 0 ? Number(cit.qty) : 1);
+        syncMainAmounts();
+        recalcNewTotals();
+      }
+    });
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute || !newView) return;
+      var role = t.getAttribute('data-role');
+      if (role === 'item-price') {
+        var pid = t.getAttribute('data-id');
+        if (pid && newView.leaves[pid]) t.value = D.moneyPlain(effectiveUnitCents(pid, newView.leaves[pid]));
+      } else if (role === 'custom-price') {
+        var ci = parseInt(t.getAttribute('data-custom-idx'), 10);
+        var cit = newView.customItems && newView.customItems[ci];
+        if (cit) t.value = D.moneyPlain(Math.max(0, Math.round(Number(cit.unitPrice) || 0)));
+      }
+    });
   }
 
   function ensureCredentialFields() {

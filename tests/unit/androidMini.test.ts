@@ -499,4 +499,29 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(activity).toContain('canGoBack');
     expect(fs.existsSync(path.join(ROOT, 'scripts', 'build-android-mini.mjs'))).toBe(true);
   });
+
+  it('lets each order item be repriced inside the order only without changing the price list', () => {
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    expect(orderJs).toContain('effectiveUnitCents');
+    expect(orderJs).toContain('priceOverrides');
+    expect(orderJs).toContain('syncMainAmounts');
+    expect(orderJs).toContain('priceEditHtml');
+    expect(orderJs).toContain('item-price-input');
+    expect(orderJs).toContain('custom-price');
+    // 保存订单只写入订单数据，不写价目表
+    const saveSection = orderJs.slice(orderJs.indexOf('function saveNewOrder'), orderJs.indexOf('function initNewOrder'));
+    expect(saveSection).toContain('effectiveUnitCents(id, leaf)');
+    expect(saveSection).not.toContain('writePriceData');
+    // 源文件位于 android-mini/web，构建时原样复制
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-order.js'), 'utf8')).toBe(orderJs);
+
+    const orderNew = readScreen('order-new.html');
+    expect(orderNew).toContain('price-edit-hint');
+    expect(orderNew).toContain('可单独修改每个项目的单价，只影响本订单，不会改动价目表价格');
+
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.item-price-input');
+    expect(css).toContain('.item-price-row');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
+  });
 });
