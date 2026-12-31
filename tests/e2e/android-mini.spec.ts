@@ -130,10 +130,19 @@ test.beforeAll(async () => {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
-  const addr = server.address();
-  const port = typeof addr === 'object' && addr ? addr.port : 0;
-  base = `http://127.0.0.1:${port}/`;
+  // Chrome 会拦截部分端口（ERR_UNSAFE_PORT，如 6667）；随机分配端口后若命中则重新分配
+  const unsafePorts = new Set([2049, 3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080]);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    if (port && !unsafePorts.has(port)) {
+      base = `http://127.0.0.1:${port}/`;
+      return;
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  throw new Error('无法为安卓端测试服务器分配可用端口');
 });
 
 test.afterAll(async () => {
