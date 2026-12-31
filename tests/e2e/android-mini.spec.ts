@@ -2171,3 +2171,54 @@ test('android mini: price items support type tags and timed tags (auto disable, 
   await page.locator('.group', { hasText: '任务' }).getByRole('button', { name: '展开已到期项目（1）' }).click();
   await expect(page.locator('.group', { hasText: '任务' }).locator('.price-item--parent', { hasText: '支线任务' })).toContainText('已停用');
 });
+
+test('android mini: order-new price picker can search by item name, group title or sub-item name and keeps selections', async ({ page }) => {
+  await open(page, 'order-new.html');
+  await page.locator('#open-picker').click();
+  const search = page.getByLabel('搜索价目项目');
+  await expect(search).toBeVisible();
+  const pkBody = page.locator('#pk-body');
+
+  // 按项目名称搜索
+  await search.fill('普托');
+  await expect(pkBody.locator('.pk-row')).toHaveCount(1);
+  await expect(pkBody.locator('.pk-row')).toContainText('普托');
+  await expect(pkBody).not.toContainText('精托');
+  await expect(pkBody.locator('.pk-group-title')).toHaveText('托管养护');
+
+  // 按分组名称搜索
+  await search.fill('地图收集');
+  await expect(pkBody.locator('.pk-parent')).toHaveCount(2);
+  await expect(pkBody).toContainText('四号谷地');
+  await expect(pkBody).toContainText('武陵');
+  await expect(pkBody).not.toContainText('托管养护');
+
+  // 按子项名称搜索：只显示命中的子项
+  await search.fill('主矿区');
+  await expect(pkBody.locator('.pk-parent')).toHaveCount(1);
+  await expect(pkBody.locator('.pk-parent[data-parent-id="sihaogudi"]')).toBeVisible();
+  await expect(pkBody.locator('.pk-row')).toHaveCount(1);
+  await expect(pkBody.locator('.pk-row')).toContainText('四号谷地·主矿区');
+
+  // 无匹配提示
+  await search.fill('不存在的项目xyz');
+  await expect(pkBody.locator('.pk-row, .pk-parent')).toHaveCount(0);
+  await expect(pkBody.locator('.pk-empty')).toContainText('没有匹配「不存在的项目xyz」的项目');
+
+  // 搜索期间已选数量保留：选普托 +1，清空搜索后精托默认 1 份仍在，合计 188 + 68 = 256
+  await search.fill('普托');
+  await pkBody.locator('.pk-row[data-id="putuo"] [data-step="1"]').click();
+  await expect(page.locator('#pk-total')).toHaveText('256.00');
+  await search.fill('');
+  await expect(pkBody.locator('.pk-row[data-id="putuo"] .num')).toHaveText('1');
+  await expect(pkBody.locator('.pk-row[data-id="jingtu"] .num')).toHaveText('1');
+  await expect(page.locator('#pk-total')).toHaveText('256.00');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥256.00');
+
+  // 重新打开选择器时搜索框自动清空并显示完整列表
+  await page.locator('#open-picker').click();
+  await expect(search).toHaveValue('');
+  await expect(pkBody.locator('.pk-row[data-id="jingtu"]')).toHaveCount(1);
+  await expect(pkBody.locator('.pk-parent[data-parent-id="sihaogudi"]')).toHaveCount(1);
+});

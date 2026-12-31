@@ -504,6 +504,19 @@
     }
   }
 
+  function pickerNodeText(node) {
+    if (!node) return '';
+    var parts = [node.name || '', node.meta || '', node.groupTitle || '', node.parentName || '', node.kindLabel || '', node.childLabel || ''];
+    var cat = D.getCategoryTag ? D.getCategoryTag(node) : null;
+    if (cat && cat.label) parts.push(cat.label);
+    return parts.join(' ').toLowerCase();
+  }
+
+  function pickerMatchesKeyword(node, kw) {
+    if (!kw) return true;
+    return pickerNodeText(node).indexOf(kw) >= 0;
+  }
+
   function renderPicker() {
     if (!newView) return;
     var body = document.getElementById('pk-body');
@@ -513,27 +526,36 @@
       body.innerHTML = '<div class="pk-empty">' + (cleared ? '价目表数据已清空，可先在价目表中添加项目' : '当前游戏暂无可选项目，请先在价目表中添加项目') + '</div>';
       return;
     }
+    var kw = String(newView.pickerKeyword || '').trim().toLowerCase();
     var html = '';
+    var shown = 0;
     newView.catalog.forEach(function (group) {
-      html += '<div class="pk-group"><div class="pk-group-title">' + esc(group.title) + '</div>';
+      var groupMatch = !!kw && String(group.title || '').toLowerCase().indexOf(kw) >= 0;
+      var groupHtml = '';
       group.items.forEach(function (item) {
         if (item.children) {
-          var collapsed = !!newView.pickerCollapsed[item.id];
-          html += '<div class="pk-parent" data-parent-id="' + esc(item.id) + '">' +
+          var parentMatched = !kw || groupMatch || pickerMatchesKeyword(item, kw);
+          var childrenToShow = parentMatched
+            ? item.children
+            : item.children.filter(function (leaf) { return pickerMatchesKeyword(leaf, kw); });
+          if (!parentMatched && childrenToShow.length === 0) return;
+          var collapsed = !kw && !!newView.pickerCollapsed[item.id];
+          shown += 1;
+          groupHtml += '<div class="pk-parent" data-parent-id="' + esc(item.id) + '">' +
             '<div class="pk-parent-head-row">' +
             '<button class="pk-parent-head" type="button" aria-expanded="' + (!collapsed) + '">' +
             '<span class="pk-caret">' + ICONS.chevronDown + '</span>' +
             '<span class="pk-info">' +
             '<span class="pk-name">' + esc(item.name) + (D.tagBadgesHtml ? D.tagBadgesHtml(item) : '') + '<span class="kind-badge">' + esc(item.kindLabel) + '</span></span>' +
-            '<span class="pk-meta">' + item.children.length + ' 个' + esc(item.childLabel) + ' · 子项自动合计</span>' +
+            '<span class="pk-meta">' + childrenToShow.length + ' 个' + esc(item.childLabel) + ' · 子项自动合计</span>' +
             '</span>' +
             '<span class="pk-sum-wrap"><span class="pk-sum-lbl">已选</span><span class="pk-sum is-zero" data-parent-sum>¥0.00</span></span>' +
             '</button>' +
             '<button class="pk-select-all" type="button" data-role="pk-select-all" data-parent-id="' + esc(item.id) + '">全选</button>' +
             '</div>' +
             '<div class="pk-children"' + (collapsed ? ' hidden' : '') + '>';
-          item.children.forEach(function (leaf) {
-            html += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
+          childrenToShow.forEach(function (leaf) {
+            groupHtml += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
               '<span class="pk-info">' +
               '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
               '<span class="pk-row-meta">¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + (D.tagBadgesHtml ? D.tagBadgesHtml(leaf) : '') + '</span>' +
@@ -541,10 +563,12 @@
               newStepperHtml(leaf.name, 0, 0, true, dailyMaxQty(leaf.id)) +
               '</div>';
           });
-          html += '</div></div>';
+          groupHtml += '</div></div>';
         } else {
           var leaf = item.leaf;
-          html += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
+          if (!(!kw || groupMatch || pickerMatchesKeyword(leaf, kw))) return;
+          shown += 1;
+          groupHtml += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
             '<span class="pk-info">' +
             '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
             '<span class="pk-row-meta">' + esc(leaf.meta || (leaf.free ? '免费' : '')) + (leaf.meta || leaf.free ? ' · ' : '') + (leaf.free ? '免费' : '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit)) + (D.tagBadgesHtml ? D.tagBadgesHtml(leaf) : '') + '</span>' +
@@ -553,8 +577,9 @@
             '</div>';
         }
       });
-      html += '</div>';
+      if (groupHtml) html += '<div class="pk-group"><div class="pk-group-title">' + esc(group.title) + '</div>' + groupHtml + '</div>';
     });
+    if (!shown) html = '<div class="pk-empty">没有匹配「' + esc(String(newView.pickerKeyword || '').trim()) + '」的项目</div>';
     body.innerHTML = html;
   }
 
@@ -613,6 +638,9 @@
     var sheet = document.getElementById('picker-sheet');
     if (!sheet) return;
     newView.draft = copySelection(newView.selected);
+    newView.pickerKeyword = '';
+    var pkSearchEl = document.getElementById('pk-search');
+    if (pkSearchEl) pkSearchEl.value = '';
     renderPicker();
     syncPicker();
     sheet.hidden = false;
@@ -857,6 +885,7 @@
       draft: {},
       collapsed: {},
       pickerCollapsed: {},
+      pickerKeyword: '',
       saved: false,
       editingId: existingOrder ? existingOrder.id : null,
       customItems: [],
@@ -1095,6 +1124,15 @@
     var discountEl = document.getElementById('f-discount');
     if (feeEl) feeEl.addEventListener('input', recalcNewTotals);
     if (discountEl) discountEl.addEventListener('input', recalcNewTotals);
+    var pkSearchInput = document.getElementById('pk-search');
+    if (pkSearchInput) {
+      pkSearchInput.addEventListener('input', function () {
+        if (!newView) return;
+        newView.pickerKeyword = pkSearchInput.value || '';
+        renderPicker();
+        syncPicker();
+      });
+    }
     // 订单内单独修改项目单价：只写入本订单价格覆盖，不修改价目表
     document.addEventListener('input', function (e) {
       var t = e.target;

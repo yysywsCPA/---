@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -593,5 +593,18 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
     const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
     expect(js).toContain('expireTimedPriceData');
+  });
+
+  it('adds keyword search to the Android order item picker (name / group / type tag / sub-item)', () => {
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    expect(orderJs).toContain('pickerMatchesKeyword');
+    expect(orderJs).toContain('pickerKeyword');
+    expect(orderJs).toContain('没有匹配');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-order.js'), 'utf8')).toBe(orderJs);
+    const html = readScreen('order-new.html');
+    expect(html).toContain('id="pk-search"');
+    expect(html).toContain('搜索价目项目');
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.pk-search-input');
   });
 });
