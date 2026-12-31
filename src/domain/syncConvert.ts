@@ -1,5 +1,5 @@
 import type { AppData, GameCategory, Order, OrderItem, PriceGroup, PriceItem } from '@/data/types';
-import type { PriceItemTag } from '@/data/types';
+import type { LinkedItemOverride, PriceItemTag } from '@/data/types';
 import { normalizeItemTags } from './priceTags';
 import { syncDerivedPrices } from './priceTree';
 
@@ -32,6 +32,7 @@ interface AndroidPriceParent {
   linkedItemIds?: string[];
   linkedItemQuantities?: Record<string, number>;
   linkedItemChildIds?: Record<string, string[]>;
+  linkedItemOverrides?: Record<string, unknown>;
   allowLinkedQuantity?: boolean;
   allowLinkedChildSelection?: boolean;
 }
@@ -48,6 +49,7 @@ interface AndroidPriceItem {
   linkedItemIds?: string[];
   linkedItemQuantities?: Record<string, number>;
   linkedItemChildIds?: Record<string, string[]>;
+  linkedItemOverrides?: Record<string, unknown>;
   allowLinkedQuantity?: boolean;
   allowLinkedChildSelection?: boolean;
 }
@@ -144,6 +146,7 @@ function mapAndroidLinkedFields(
     linkedItemIds?: string[];
     linkedItemQuantities?: Record<string, number>;
     linkedItemChildIds?: Record<string, string[]>;
+    linkedItemOverrides?: Record<string, unknown>;
     allowLinkedQuantity?: boolean;
     allowLinkedChildSelection?: boolean;
   },
@@ -174,6 +177,26 @@ function mapAndroidLinkedFields(
       }
     }
     out.linkedItemChildIds = ch;
+  }
+  if (src.linkedItemOverrides && typeof src.linkedItemOverrides === 'object') {
+    const ov: Record<string, LinkedItemOverride> = {};
+    for (const [id, raw] of Object.entries(src.linkedItemOverrides)) {
+      if (!ids.includes(id) || !raw || typeof raw !== 'object') continue;
+      const o = raw as { priceType?: unknown; price?: unknown; minPrice?: unknown; maxPrice?: unknown; unit?: unknown };
+      const item: LinkedItemOverride = {};
+      if (o.priceType === 'fixed' || o.priceType === 'range' || o.priceType === 'free') {
+        item.priceType = o.priceType;
+        if (o.priceType === 'fixed') item.price = toCents(o.price);
+        else if (o.priceType === 'range') {
+          const min = toCents(o.minPrice);
+          item.minPrice = min;
+          item.maxPrice = Math.max(min, toCents(o.maxPrice));
+        }
+      }
+      if (typeof o.unit === 'string' && o.unit.trim()) item.unit = o.unit.trim().slice(0, 10);
+      if (item.priceType !== undefined || item.unit !== undefined) ov[`android-i-${defKey}-${id}`] = item;
+    }
+    if (Object.keys(ov).length > 0) out.linkedItemOverrides = ov;
   }
   return out;
 }

@@ -626,6 +626,15 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
     expect(css).toContain('.pf-link-section');
     expect(css).toContain('.pf-link-picker');
+    // 关联项目在当前项目内的独立价格 / 单位设置
+    expect(dataJs).toContain('linkedItemOverrides');
+    expect(dataJs).toContain('getLinkedOverride');
+    expect(dataJs).toContain('linkedOverrideUnit');
+    expect(priceJs).toContain('link-override-price');
+    expect(priceJs).toContain('link-override-unit');
+    expect(priceJs).toContain('linkedItemOverrides');
+    expect(orderJs).toContain('linkedOverrideUnit');
+    expect(css).toContain('.pf-link-override');
   });
 
   it('maps PC tags, enabled state, linked settings and arbitrary bundles when converting PC sync codes to Android', () => {
@@ -635,6 +644,7 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     }
     expect(syncJs).toContain('linkedItemQuantities');
     expect(syncJs).toContain('linkedItemChildIds');
+    expect(syncJs).toContain('linkedItemOverrides');
     expect(syncJs).toContain('enabled: c.enabled !== false');
     expect(syncJs).toContain('enabled: p.enabled !== false');
     expect(syncJs).toContain('enabled: it.enabled !== false');

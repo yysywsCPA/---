@@ -2321,6 +2321,17 @@ test('android mini: PC sync code preserves linked projects, type tags and disabl
     await modal.getByTestId('item-link-options').locator('.item-link-option', { hasText: '托管 · 精托' }).locator('.item-link-option-main input[type=checkbox]').check();
     await modal.getByRole('button', { name: '保存' }).click();
     await expect(modal).toBeHidden();
+    // 展开普托：在关联项目行设置本次关联的自定义价格 88 / 套（不改精托本身）
+    await hostCard.locator('.price-item-row', { hasText: '普托' }).getByRole('button', { name: '展开子项 普托' }).click();
+    const pcLinkedRow = hostCard.locator('.price-linked-target-row', { hasText: '精托' });
+    await pcLinkedRow.getByRole('button', { name: '关联设置' }).click();
+    modal = pc.locator('.modal-card');
+    await modal.getByRole('button', { name: '自定义价格' }).click();
+    await modal.locator('#link-override-price').fill('88');
+    await modal.locator('#link-override-unit').fill('套');
+    await modal.getByRole('button', { name: '保存' }).click();
+    await expect(modal).toBeHidden();
+    await expect(hostCard.locator('.price-item-row:not(.child-row)').filter({ has: pc.locator('.price-item-name', { hasText: /^精托$/ }) }).locator('.price-item-price')).toContainText('¥128.00 / 月');
     // 全托：停用
     await hostCard.locator('.price-item-row', { hasText: '全托' }).getByRole('switch', { name: '启用项目 全托' }).click();
     await expect(hostCard.locator('.price-item-row', { hasText: '全托' })).toContainText('已停用');
@@ -2347,9 +2358,13 @@ test('android mini: PC sync code preserves linked projects, type tags and disabl
     const hostGroup = page.locator('.group', { hasText: '托管' });
     await hostGroup.locator('.group-head').click();
     const putuoRow = hostGroup.locator('.price-item', { hasText: '普托' });
-    await expect(putuoRow.locator('[data-linked-price]')).toHaveText('128');
+    await expect(putuoRow.locator('[data-linked-price]')).toHaveText('88');
     await expect(putuoRow).toContainText('关联：精托');
-    await expect(hostGroup.locator('.price-item').filter({ has: page.locator('.pi-name', { hasText: '精托' }) })).toContainText('类型：月卡');
+    await expect(putuoRow).toContainText('自定义价 ¥88 / 套');
+    const jingtuRowAfterSync = hostGroup.locator('.price-item').filter({ has: page.locator('.pi-name', { hasText: '精托' }) });
+    await expect(jingtuRowAfterSync).toContainText('类型：月卡');
+    await expect(jingtuRowAfterSync).toContainText('¥128');
+    await expect(jingtuRowAfterSync).not.toContainText('自定义');
     const quantuoRow = hostGroup.locator('.price-item', { hasText: '全托' });
     await expect(quantuoRow).toContainText('已停用');
     await expect(quantuoRow.locator('.price-enable-check')).not.toBeChecked();
@@ -2358,7 +2373,8 @@ test('android mini: PC sync code preserves linked projects, type tags and disabl
     await page.goto(base + 'order-new.html');
     await page.locator('#open-picker').click();
     await page.getByLabel('搜索价目项目').fill('普托');
-    await expect(page.locator('.pk-row[data-id]', { hasText: '普托' })).toContainText('128.00');
+    await expect(page.locator('.pk-row[data-id]', { hasText: '普托' })).toContainText('88.00');
+    await expect(page.locator('.pk-row[data-id]', { hasText: '普托' })).toContainText('/ 套');
     await expect(page.locator('.pk-row[data-id]', { hasText: '普托' })).toContainText('关联合计');
     await page.getByLabel('搜索价目项目').fill('全托');
     await expect(page.locator('.pk-body')).toContainText('没有匹配');
@@ -2411,4 +2427,72 @@ test('android mini: perf — collapsing/expanding and quantity steppers update i
   await expect(jingtuRow).toHaveAttribute('data-marker', 'keep-row');
   await expect(jingtuRow.locator('.stepper .num')).toHaveText('1');
   await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
+});
+
+test('android mini: linked project custom price / unit in the link editor stays local to the link and does not change the target project', async ({ page }) => {
+  await open(page, 'price.html');
+  const hostGroup = page.locator('.group', { hasText: '托管养护' });
+  await hostGroup.locator('.group-head').click();
+
+  // 编辑普托：关联精托，并设置本次关联的自定义单价 88、单位 套
+  await page.getByRole('button', { name: '编辑项目普托' }).click();
+  await page.locator('[data-role="link-toggle"][data-target-id="jingtu"]').check();
+  const priceInput = page.getByLabel('关联 精托 自定义单价');
+  const unitInput = page.getByLabel('关联 精托 自定义单位');
+  await expect(priceInput).toBeVisible();
+  await expect(priceInput).toHaveAttribute('placeholder', '跟随 ¥128');
+  await priceInput.fill('88');
+  await unitInput.fill('套');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「普托」');
+
+  // 普托（关联方）使用自定义价格 / 单位；精托在托管养护分组中的设置保持 128 / 月
+  const putuoRow = hostGroup.locator('.price-item', { hasText: '普托' });
+  await expect(putuoRow.locator('[data-linked-price]')).toHaveText('88');
+  await expect(putuoRow).toContainText('自定义价 ¥88 / 套');
+  const jingtuRow = hostGroup.locator('.price-item').filter({ has: page.locator('.pi-name', { hasText: '精托' }) });
+  await expect(jingtuRow).toContainText('¥128');
+  await expect(jingtuRow).not.toContainText('自定义');
+
+  // 刷新后仍保留；再次打开编辑弹窗回显自定义设置
+  await page.reload();
+  await page.locator('.group', { hasText: '托管养护' }).locator('.group-head').click();
+  const putuoAfter = page.locator('.group', { hasText: '托管养护' }).locator('.price-item', { hasText: '普托' });
+  await expect(putuoAfter.locator('[data-linked-price]')).toHaveText('88');
+  await page.getByRole('button', { name: '编辑项目普托' }).click();
+  await expect(page.getByLabel('关联 精托 自定义单价')).toHaveValue('88');
+  await expect(page.getByLabel('关联 精托 自定义单位')).toHaveValue('套');
+  await page.locator('[data-pf-cancel]').click();
+
+  // 订单选择器按关联自定义价格 88 / 套 计价；精托本身仍为 128 / 月
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await page.getByLabel('搜索价目项目').fill('普托');
+  const pkPutuo = page.locator('.pk-row[data-id="putuo"]');
+  await expect(pkPutuo).toContainText('88.00');
+  await expect(pkPutuo).toContainText('/ 套');
+  await pkPutuo.locator('[data-step="1"]').click();
+  await expect(page.locator('#pk-total')).toHaveText('276.00');
+  await page.locator('#pk-confirm').click();
+  await expect(page.locator('#f-subtotal')).toHaveText('¥276.00');
+  await page.locator('#customer').fill('关联改价安卓');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已保存为待完成');
+  await page.waitForURL(/orders\.html$/);
+  await page.locator('.order-card', { hasText: '关联改价安卓' }).locator('.oc-link').click();
+  const line = page.locator('.line-item', { hasText: '普托' });
+  await expect(line).toContainText('单价 ¥88.00');
+  await expect(line).toContainText('套');
+
+  // 清空自定义单价与单位后恢复跟随精托 128 / 月
+  await open(page, 'price.html');
+  await page.locator('.group', { hasText: '托管养护' }).locator('.group-head').click();
+  await page.getByRole('button', { name: '编辑项目普托' }).click();
+  await page.getByLabel('关联 精托 自定义单价').fill('');
+  await page.getByLabel('关联 精托 自定义单位').fill('');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「普托」');
+  const putuoReset = page.locator('.group', { hasText: '托管养护' }).locator('.price-item', { hasText: '普托' });
+  await expect(putuoReset.locator('[data-linked-price]')).toHaveText('128');
+  await expect(putuoReset).not.toContainText('自定义');
 });

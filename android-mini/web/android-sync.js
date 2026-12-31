@@ -567,6 +567,28 @@
           });
           out.linkedItemChildIds = ch;
         }
+        if (src.linkedItemOverrides && typeof src.linkedItemOverrides === 'object') {
+          var ov = {};
+          Object.keys(src.linkedItemOverrides).forEach(function (id) {
+            if (ids.indexOf(id) < 0) return;
+            var o = src.linkedItemOverrides[id];
+            if (!o || typeof o !== 'object') return;
+            var outO = {};
+            if (o.priceType === 'fixed' || o.priceType === 'range' || o.priceType === 'free') {
+              outO.priceType = o.priceType;
+              if (o.priceType === 'fixed') outO.price = yuanFromCents(Number(o.price) || 0);
+              else if (o.priceType === 'range') {
+                outO.minPrice = yuanFromCents(Number(o.minPrice) || 0);
+                outO.maxPrice = yuanFromCents(Number(o.maxPrice) || 0);
+              } else {
+                outO.price = '0';
+              }
+            }
+            if (typeof o.unit === 'string' && o.unit.trim()) outO.unit = o.unit.trim().slice(0, 10);
+            if (outO.priceType || outO.unit) ov['pc-' + key + '-' + id] = outO;
+          });
+          if (Object.keys(ov).length) out.linkedItemOverrides = ov;
+        }
       }
       if (src.allowLinkedQuantity) out.allowLinkedQuantity = true;
       if (src.allowLinkedChildSelection) out.allowLinkedChildSelection = true;

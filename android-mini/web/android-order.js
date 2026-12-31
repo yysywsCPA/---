@@ -109,7 +109,9 @@
           if (D.getLinkedIds(parent).length > 0) {
             // 关联了其他代肝项目的组合项：按关联合计后的有效价格作为单个可选项目
             var linkedParentPrice = parseFloat(D.centsToPrice(D.getEffectivePriceCents(linkIndex, parent))) || 0;
-            var linkedParentUnit = parent.childUnit || (group.kind === 'map' ? '张' : '个');
+            var parentLinkedIds = D.getLinkedIds(parent);
+            var parentOverrideUnit = parentLinkedIds.length === 1 && D.linkedOverrideUnit ? D.linkedOverrideUnit(parent, parentLinkedIds[0]) : '';
+            var linkedParentUnit = parentOverrideUnit || parent.childUnit || (group.kind === 'map' ? '张' : '个');
             var linkedParentLeaf = {
               id: parent.id,
               name: parent.name,
@@ -157,6 +159,8 @@
           if (item.enabled === false) return;
           var unit = typeof item.unit === 'string' ? item.unit : item.unitDefault || (item.free ? '份' : '个');
           var linkedItem = D.getLinkedIds(item).length > 0;
+          var itemLinkedIds = linkedItem ? D.getLinkedIds(item) : [];
+          var itemOverrideUnit = itemLinkedIds.length === 1 && D.linkedOverrideUnit ? D.linkedOverrideUnit(item, itemLinkedIds[0]) : '';
           var unitPrice = linkedItem
             ? parseFloat(D.centsToPrice(D.getEffectivePriceCents(linkIndex, item))) || 0
             : (item.free ? 0 : parseFloat(item.price) || 0);
@@ -164,7 +168,7 @@
             id: item.id,
             name: item.name,
             price: unitPrice,
-            unit: unit,
+            unit: itemOverrideUnit || unit,
             parentId: null,
             parentName: '',
             groupTitle: group.title,

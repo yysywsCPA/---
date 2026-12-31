@@ -12,9 +12,11 @@ import {
   getLinkedContentGroups,
   getItemMapName,
   getLinkedItemIds,
+  getLinkedOverride,
   getLinkedTargetCents,
   getLinkedTargets,
   getMapOptions,
+  linkedOverrideHasPrice,
   linkedTargetNames,
   MAX_LINKED_QUANTITY,
   priceLabelWithItems,
@@ -26,7 +28,7 @@ import {
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
 import { formatTagTime, getCategoryTag, getTimedTag, isTimedExpired } from '@/domain/priceTags';
-import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
+import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, LinkedItemSettingsModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
 
@@ -138,6 +140,11 @@ export function PricePage() {
     parent: PriceItem | null;
   }>({ open: false, groupId: null, item: null, parent: null });
   const [hintModal, setHintModal] = useState<{ open: boolean; target: HintTarget | null }>({ open: false, target: null });
+  const [linkSettingsModal, setLinkSettingsModal] = useState<{ open: boolean; sourceId: string | null; targetId: string | null }>({
+    open: false,
+    sourceId: null,
+    targetId: null,
+  });
 
   const selectGame = (id: string) => {
     setSelectedId(id);
@@ -725,8 +732,11 @@ export function PricePage() {
                                     ))}
                                     {sortedLinkedTargets.map((target) => {
                                       const content = targetContentFor(target, childSortMode);
+                                      const linkOverride = getLinkedOverride(item, target.id);
+                                      const overrideHasPrice = linkedOverrideHasPrice(linkOverride);
                                       const targetIsBundle =
-                                        content.directChildren.length > 0 || content.linkedGroups.length > 0;
+                                        !overrideHasPrice &&
+                                        (content.directChildren.length > 0 || content.linkedGroups.length > 0);
                                       const linkedKey = `linked:${item.id}:${target.id}`;
                                       const targetExpanded = !!expanded[linkedKey];
                                       const hasStoredSelection = Object.prototype.hasOwnProperty.call(
@@ -740,6 +750,15 @@ export function PricePage() {
                                       const qty = resolveLinkedQuantity(target, item.linkedItemQuantities);
                                       const targetTotal = getLinkedTargetCents(item, target, items);
                                       const targetGroupName = groups.find((g) => g.id === target.groupId)?.name ?? '';
+                                      const displayUnit =
+                                        linkOverride?.unit !== undefined ? linkOverride.unit : target.unit;
+                                      const priceText = overrideHasPrice
+                                        ? linkOverride!.priceType === 'free'
+                                          ? '免费'
+                                          : linkOverride!.priceType === 'range'
+                                            ? `${formatCents(linkOverride!.minPrice ?? 0)}–${formatCents(linkOverride!.maxPrice ?? 0)}`
+                                            : formatCents(targetTotal)
+                                        : formatCents(targetTotal);
                                       return (
                                         <Fragment key={`linked-${target.id}`}>
                                           <div
@@ -773,6 +792,10 @@ export function PricePage() {
                                                   </Badge>
                                                 )}
                                                 {qty > 1 && <Badge tone="amber">数量 ×{qty}</Badge>}
+                                                {overrideHasPrice && <Badge tone="amber">自定义价格</Badge>}
+                                                {linkOverride?.unit !== undefined && (
+                                                  <Badge tone="blue">自定义单位：{linkOverride.unit}</Badge>
+                                                )}
                                                 {!target.enabled && <Badge tone="amber">已停用</Badge>}
                                               </div>
                                               {(target.description || target.note) && (
@@ -782,8 +805,8 @@ export function PricePage() {
                                               )}
                                             </div>
                                             <div className="price-item-price mono-num">
-                                              {formatCents(targetTotal)}
-                                              {target.unit && <span className="price-unit"> / {target.unit}</span>}
+                                              {priceText}
+                                              {displayUnit && <span className="price-unit"> / {displayUnit}</span>}
                                             </div>
                                             <div className="price-item-controls">
                                               {target.allowLinkedQuantity && (
@@ -804,9 +827,9 @@ export function PricePage() {
                                               )}
                                               <IconButton
                                                 icon="edit"
-                                                label="编辑项目"
+                                                label="关联设置"
                                                 onClick={() =>
-                                                  setItemModal({ open: true, groupId: target.groupId, item: target, parent: null })
+                                                  setLinkSettingsModal({ open: true, sourceId: item.id, targetId: target.id })
                                                 }
                                               />
                                             </div>
@@ -886,6 +909,12 @@ export function PricePage() {
         open={hintModal.open}
         target={hintModal.target}
         onClose={() => setHintModal({ open: false, target: null })}
+      />
+      <LinkedItemSettingsModal
+        open={linkSettingsModal.open}
+        source={linkSettingsModal.sourceId ? items.find((i) => i.id === linkSettingsModal.sourceId) ?? null : null}
+        target={linkSettingsModal.targetId ? items.find((i) => i.id === linkSettingsModal.targetId) ?? null : null}
+        onClose={() => setLinkSettingsModal({ open: false, sourceId: null, targetId: null })}
       />
     </>
   );

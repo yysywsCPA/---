@@ -76,6 +76,18 @@ export const priceItemSchema = z.object({
   linkedItemIds: z.array(z.string().min(1)).optional(),
   linkedItemId: z.string().min(1).nullable().optional(),
   linkedItemQuantities: z.record(z.string(), z.number().int().min(1).max(999)).optional(),
+  linkedItemOverrides: z
+    .record(
+      z.string(),
+      z.object({
+        priceType: z.enum(['fixed', 'range', 'free']).optional(),
+        price: centsSchema.nullable().optional(),
+        minPrice: centsSchema.nullable().optional(),
+        maxPrice: centsSchema.nullable().optional(),
+        unit: z.string().max(10).optional(),
+      }),
+    )
+    .optional(),
   allowLinkedQuantity: z.boolean().optional(),
   linkedItemChildIds: z.record(z.string(), z.array(z.string().min(1))).optional(),
   allowLinkedChildSelection: z.boolean().optional(),
@@ -279,6 +291,9 @@ export function checkIntegrity(data: AppData): string | null {
     for (const [qtyItemId, qty] of Object.entries(it.linkedItemQuantities ?? {})) {
       if (!Number.isInteger(qty) || qty < 1 || qty > 999) return `价目项目「${it.name}」的关联数量需为 1–999 的整数`;
       if (!linkedIds.includes(qtyItemId)) return `价目项目「${it.name}」为未关联的项目设置了数量`;
+    }
+    for (const overrideItemId of Object.keys(it.linkedItemOverrides ?? {})) {
+      if (!linkedIds.includes(overrideItemId)) return `价目项目「${it.name}」为未关联的项目设置了自定义价格或单位`;
     }
     for (const [targetId, childIds] of Object.entries(it.linkedItemChildIds ?? {})) {
       if (!linkedIds.includes(targetId)) return `价目项目「${it.name}」为未关联的项目选择了子项目`;

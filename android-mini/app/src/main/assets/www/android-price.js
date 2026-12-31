@@ -655,6 +655,15 @@
       keyword: '',
       sort: 'group'
     };
+    var existingOverrides = linkNode && linkNode.linkedItemOverrides ? JSON.parse(JSON.stringify(linkNode.linkedItemOverrides)) : {};
+    var overrideInputs = {};
+    Object.keys(existingOverrides).forEach(function (oid) {
+      var ov = existingOverrides[oid] || {};
+      var priceVal = ov.priceType === 'fixed' ? String(ov.price || '') : ov.priceType === 'free' ? '0' : ov.priceType === 'range' ? String(ov.minPrice || '') : '';
+      overrideInputs[oid] = { price: priceVal, unit: typeof ov.unit === 'string' ? ov.unit : '' };
+    });
+    formState.linked.overrides = existingOverrides;
+    formState.linked.overrideInputs = overrideInputs;
     formState.allowLinkedQuantity = linkNode ? !!linkNode.allowLinkedQuantity : false;
     formState.allowLinkedChildSelection = linkNode ? !!linkNode.allowLinkedChildSelection : false;
     var linkSection = document.getElementById('pf-link-section');
@@ -809,6 +818,13 @@
           ? '<label class="pf-link-qty">数量<input type="number" min="1" max="999" step="1" data-role="link-qty" data-target-id="' + D.esc(id) + '" value="' + D.getLinkedQty(target, lk) + '" aria-label="关联 ' + D.esc(target.name) + ' 数量"></label>'
           : '') +
         '</div>';
+      if (checked) {
+        var ovInp = (lk.overrideInputs && lk.overrideInputs[id]) || { price: '', unit: '' };
+        html += '<div class="pf-link-override-row">' +
+          '<label class="pf-link-override">自定义单价<input type="text" inputmode="decimal" autocomplete="off" data-role="link-override-price" data-target-id="' + D.esc(id) + '" value="' + D.esc(ovInp.price || '') + '" placeholder="跟随 ¥' + D.esc(priceText) + '" aria-label="关联 ' + D.esc(target.name) + ' 自定义单价"></label>' +
+          '<label class="pf-link-override">单位<input type="text" maxlength="10" autocomplete="off" data-role="link-override-unit" data-target-id="' + D.esc(id) + '" value="' + D.esc(ovInp.unit || '') + '" placeholder="' + (unitText ? '跟随 ' + D.esc(unitText) : '跟随') + '" aria-label="关联 ' + D.esc(target.name) + ' 自定义单位"></label>' +
+          '</div>';
+      }
       if (hasContent && expanded) {
         var count = leaves.filter(function (l) { return selectedChildIds.indexOf(l.id) >= 0; }).length;
         html += '<div class="pf-link-children">' +
@@ -843,6 +859,22 @@
       if (Array.isArray(lk.childIds[id])) childIds[id] = lk.childIds[id].slice();
     });
     node.linkedItemChildIds = childIds;
+    var overrides = {};
+    var inputs = lk.overrideInputs || {};
+    ids.forEach(function (id) {
+      var inp = inputs[id];
+      if (!inp) return;
+      var priceRaw = String(inp.price === undefined || inp.price === null ? '' : inp.price).trim();
+      var unitVal = String(inp.unit === undefined || inp.unit === null ? '' : inp.unit).trim().slice(0, 10);
+      var o = {};
+      if (priceRaw !== '') {
+        o.priceType = 'fixed';
+        o.price = D.centsToPrice(D.priceToCents(priceRaw));
+      }
+      if (unitVal) o.unit = unitVal;
+      if (o.priceType || o.unit) overrides[id] = o;
+    });
+    node.linkedItemOverrides = overrides;
     node.allowLinkedQuantity = !!formState.allowLinkedQuantity;
     node.allowLinkedChildSelection = !!formState.allowLinkedChildSelection;
   }
@@ -1328,6 +1360,13 @@
       if (t.id === 'pf-link-search' && formState && formState.linked) {
         formState.linked.keyword = t.value || '';
         renderLinkSection();
+      } else if (t.getAttribute && (t.getAttribute('data-role') === 'link-override-price' || t.getAttribute('data-role') === 'link-override-unit') && formState && formState.linked) {
+        var ovId = t.getAttribute('data-target-id');
+        if (!formState.linked.overrideInputs) formState.linked.overrideInputs = {};
+        var ovInpCur = formState.linked.overrideInputs[ovId] || { price: '', unit: '' };
+        if (t.getAttribute('data-role') === 'link-override-price') ovInpCur.price = t.value || '';
+        else ovInpCur.unit = t.value || '';
+        formState.linked.overrideInputs[ovId] = ovInpCur;
       } else if (t.getAttribute && t.getAttribute('data-role') === 'link-qty' && formState && formState.linked) {
         formState.linked.quantities[t.getAttribute('data-target-id')] = Math.max(1, Math.min(999, Math.round(Number(t.value) || 1)));
         updateLinkSummary();
@@ -1357,6 +1396,8 @@
         var lk = formState.linked;
         if (t.checked) {
           if (lk.ids.indexOf(linkId) < 0) lk.ids.push(linkId);
+          if (!lk.overrideInputs) lk.overrideInputs = {};
+          if (!lk.overrideInputs[linkId]) lk.overrideInputs[linkId] = { price: '', unit: '' };
           var dataT = loadPriceData();
           var idxT = D.buildLinkIndex(dataT, view.game);
           var targetT = idxT[linkId] ? idxT[linkId].node : null;
@@ -1367,6 +1408,8 @@
           lk.ids = lk.ids.filter(function (id) { return id !== linkId; });
           delete lk.childIds[linkId];
           delete lk.quantities[linkId];
+          if (lk.overrideInputs) delete lk.overrideInputs[linkId];
+          if (lk.overrides) delete lk.overrides[linkId];
         }
         renderLinkSection();
         return;

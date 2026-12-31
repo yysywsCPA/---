@@ -1,4 +1,4 @@
-import type { PriceGroup, PriceItem } from '@/data/types';
+import type { LinkedItemOverride, PriceGroup, PriceItem } from '@/data/types';
 import { formatCents } from './money';
 
 type Sortable = { id: string; sort: number; name: string };
@@ -246,6 +246,55 @@ export function normalizeLinkedItemChildIds(
   return out;
 }
 
+/** 关联项目在当前项目内的独立设置（自定义价格 / 单位）；只影响当前关联。 */
+export function getLinkedOverride(
+  source: Pick<PriceItem, 'linkedItemOverrides'> | null | undefined,
+  targetId: string,
+): LinkedItemOverride | undefined {
+  const o = source?.linkedItemOverrides?.[targetId];
+  return o && typeof o === 'object' ? o : undefined;
+}
+
+export function linkedOverrideHasPrice(o: LinkedItemOverride | undefined): boolean {
+  return !!o && o.priceType !== undefined;
+}
+
+export function linkedOverridePriceCents(o: LinkedItemOverride): number {
+  if (o.priceType === 'free') return 0;
+  if (o.priceType === 'range') return Math.max(0, o.minPrice ?? 0);
+  return Math.max(0, o.price ?? 0);
+}
+
+/** 规范化关联项目的独立设置：只保留当前关联的项目，过滤无效值，空设置直接移除。 */
+export function normalizeLinkedItemOverrides(
+  ids: string[],
+  overrides: Record<string, LinkedItemOverride> | null | undefined,
+): Record<string, LinkedItemOverride> {
+  const out: Record<string, LinkedItemOverride> = {};
+  for (const id of ids) {
+    const raw = overrides?.[id];
+    if (!raw || typeof raw !== 'object') continue;
+    const o: LinkedItemOverride = {};
+    if (raw.priceType === 'fixed' || raw.priceType === 'range' || raw.priceType === 'free') {
+      o.priceType = raw.priceType;
+      if (raw.priceType === 'range') {
+        const min = Math.max(0, Math.round(Number(raw.minPrice) || 0));
+        const max = Math.max(min, Math.round(Number(raw.maxPrice) || 0));
+        o.minPrice = min;
+        o.maxPrice = max;
+      } else if (raw.priceType === 'fixed') {
+        o.price = Math.max(0, Math.round(Number(raw.price) || 0));
+      }
+    }
+    if (typeof raw.unit === 'string') {
+      const u = raw.unit.trim().slice(0, 10);
+      if (u) o.unit = u;
+    }
+    if (o.priceType !== undefined || o.unit !== undefined) out[id] = o;
+  }
+  return out;
+}
+
 /** Whether a linked target exposes selectable content (direct sub-items or nested linked content). */
 export function targetHasSelectableContent(target: PriceItem, allItems: PriceItem[]): boolean {
   const direct = getChildItems(allItems, target.id).some((c) => c.enabled);
@@ -362,7 +411,10 @@ export function flattenLinkedGroupLeaves(groups: LinkedContentGroup[]): PriceIte
 
 /** Expand a linked sub-item into its linked target projects and their selectable child contents. */
 export function getLinkedContentGroups(
-  child: Pick<PriceItem, 'linkedItemIds' | 'linkedItemId' | 'linkedItemChildIds' | 'linkedItemQuantities'>,
+  child: Pick<
+    PriceItem,
+    'linkedItemIds' | 'linkedItemId' | 'linkedItemChildIds' | 'linkedItemQuantities' | 'linkedItemOverrides'
+  >,
   allItems: PriceItem[],
   groups: PriceGroup[],
   depth = 0,
@@ -375,6 +427,31 @@ export function getLinkedContentGroups(
     const nextVisited = new Set(visited);
     nextVisited.add(target.id);
     const targetDepth = depth + 1;
+    const override = getLinkedOverride(child, target.id);
+    if (linkedOverrideHasPrice(override)) {
+      // 关联项目在当前项目内设置了自定义价格：按单个可选项目处理，不再展开其子项
+      const synthetic: PriceItem = {
+        ...target,
+        priceType: override!.priceType!,
+        price: override!.priceType === 'fixed' ? override!.price ?? 0 : null,
+        minPrice: override!.priceType === 'range' ? override!.minPrice ?? 0 : null,
+        maxPrice: override!.priceType === 'range' ? override!.maxPrice ?? 0 : null,
+        unit: override!.unit !== undefined ? override!.unit : target.unit,
+        autoPrice: null,
+        linkedItemIds: [],
+        linkedItemId: null,
+        linkedItemChildIds: undefined,
+        linkedItemOverrides: undefined,
+      };
+      out.push({
+        target,
+        groupName: groupById.get(target.groupId)?.name ?? '',
+        isBundle: false,
+        items: [synthetic],
+        quantity: resolveLinkedQuantity(target, child.linkedItemQuantities),
+      });
+      continue;
+    }
     const children = getChildItems(allItems, target.id).filter((c) => c.enabled);
     const selectedChildIds = getLinkedChildSelectionIds(child, target);
     const selectedSet = selectedChildIds ? new Set(selectedChildIds) : null;
@@ -437,13 +514,18 @@ function contentTargetLeaves(
 }
 
 export function getLinkedTargetCents(
-  source: Pick<PriceItem, 'linkedItemQuantities' | 'linkedItemChildIds'>,
+  source: Pick<PriceItem, 'linkedItemQuantities' | 'linkedItemChildIds' | 'linkedItemOverrides'>,
   target: PriceItem,
   allItems: PriceItem[],
   visited: Set<string> = new Set(),
 ): number {
   if (visited.has(target.id)) return 0;
   const qty = resolveLinkedQuantity(target, source.linkedItemQuantities);
+  const override = getLinkedOverride(source, target.id);
+  if (linkedOverrideHasPrice(override)) {
+    // 当前关联内自定义价格：只影响本项目，不修改被关联项目在所属分组的设置
+    return linkedOverridePriceCents(override!) * qty;
+  }
   const selectedIds = getLinkedChildSelectionIds(source, target);
   const leaves = contentTargetLeaves(target, allItems, new Set(visited), 1, selectedIds);
   const nextVisited = new Set(visited);

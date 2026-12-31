@@ -103,6 +103,8 @@ export interface PriceItem {
   linkedItemId?: ID | null;
   /** 关联数量：键为被关联项目 id，值为关联个数（仅被关联项目开启 allowLinkedQuantity 时生效，默认 1） */
   linkedItemQuantities?: Record<ID, number>;
+  /** 关联项目在本项目内的独立设置（自定义价格 / 单位）；只影响当前关联，不修改被关联项目在原分组的设置 */
+  linkedItemOverrides?: Record<ID, LinkedItemOverride>;
   /** 其他项目的子项关联本项目时，是否允许自由设置本项目的关联数量 */
   allowLinkedQuantity?: boolean;
   /** 关联子项目选择：键为被关联项目 id，值为所选的子项目 id 列表（仅被关联项目开启 allowLinkedChildSelection 时生效） */
@@ -123,6 +125,16 @@ export interface PriceItem {
   sort: number;
   createdAt: ISODate;
   updatedAt: ISODate;
+}
+
+export interface LinkedItemOverride {
+  /** 自定义价格类型；未设置表示跟随被关联项目的当前价格 */
+  priceType?: PriceType;
+  price?: Cents | null;
+  minPrice?: Cents | null;
+  maxPrice?: Cents | null;
+  /** 自定义单位；未设置表示跟随被关联项目的单位 */
+  unit?: string;
 }
 
 export interface OrderItem {

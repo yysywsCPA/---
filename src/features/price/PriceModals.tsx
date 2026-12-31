@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
-import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/types';
+﻿import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
+import type { GameCategory, LinkedItemOverride, PriceGroup, PriceItem, PriceType } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
 import {
   CATEGORY_TAG_MAX_LENGTH,
@@ -18,10 +18,12 @@ import {
   flattenLinkedGroupLeaves,
   getLinkedContentLeafIds,
   getLinkedContentGroups,
+  getLinkedOverride,
   getItemMapName,
   getLinkedItemIds,
   getLinkedTargetCents,
   getLinkTargetOptions,
+  linkedOverrideHasPrice,
   MAX_LINKED_QUANTITY,
   priceLabelWithItems,
   resolveLinkedQuantity,
@@ -1137,6 +1139,185 @@ export function HintFormModal({
           </Field>
         )}
         <div className="hint-box">提示文字会随本地数据一起保存与备份；项目 / 子项目的包含内容说明与备注会显示在名称下方，留空即清除该提示。</div>
+        {error && (
+          <div className="field-error" role="alert">
+            {error}
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+// ---------- Linked target per-link settings (price / unit override) ----------
+export function LinkedItemSettingsModal({
+  open,
+  onClose,
+  source,
+  target,
+}: {
+  open: boolean;
+  onClose: () => void;
+  source: PriceItem | null;
+  target: PriceItem | null;
+}) {
+  const updateItem = useAppStore((s) => s.updateItem);
+  const [mode, setMode] = useState<'follow' | 'custom'>('follow');
+  const [priceType, setPriceType] = useState<PriceType>('fixed');
+  const [price, setPrice] = useState<Cents | null>(null);
+  const [minPrice, setMinPrice] = useState<Cents | null>(null);
+  const [maxPrice, setMaxPrice] = useState<Cents | null>(null);
+  const [unit, setUnit] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !source || !target) return;
+    const o = getLinkedOverride(source, target.id);
+    if (o && linkedOverrideHasPrice(o)) {
+      setMode('custom');
+      setPriceType(o.priceType ?? 'fixed');
+      setPrice(o.price ?? null);
+      setMinPrice(o.minPrice ?? null);
+      setMaxPrice(o.maxPrice ?? null);
+    } else {
+      setMode('follow');
+      setPriceType('fixed');
+      setPrice(null);
+      setMinPrice(null);
+      setMaxPrice(null);
+    }
+    setUnit(o?.unit ?? '');
+    setError(null);
+  }, [open, source, target]);
+
+  if (!source || !target) return null;
+
+  const saveOverride = (override: LinkedItemOverride | null) => {
+    const next = { ...(source.linkedItemOverrides ?? {}) };
+    if (override) next[target.id] = override;
+    else delete next[target.id];
+    const res = updateItem(source.id, { linkedItemOverrides: next });
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    toast.success('关联项目设置已保存');
+    onClose();
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const override: LinkedItemOverride = {};
+    if (mode === 'custom') {
+      override.priceType = priceType;
+      if (priceType === 'fixed') {
+        if (price === null || price < 0) {
+          setError('请填写有效的固定价格');
+          return;
+        }
+        override.price = price;
+        override.minPrice = null;
+        override.maxPrice = null;
+      } else if (priceType === 'range') {
+        if (minPrice === null || maxPrice === null) {
+          setError('请填写最低价和最高价');
+          return;
+        }
+        if (minPrice > maxPrice) {
+          setError('最低价不能高于最高价');
+          return;
+        }
+        override.minPrice = minPrice;
+        override.maxPrice = maxPrice;
+        override.price = null;
+      } else {
+        override.price = null;
+        override.minPrice = null;
+        override.maxPrice = null;
+      }
+    }
+    const u = unit.trim().slice(0, 10);
+    if (u) override.unit = u;
+    if (override.priceType === undefined && override.unit === undefined) {
+      saveOverride(null);
+      return;
+    }
+    saveOverride(override);
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`关联项目设置 · ${target.name}`}
+      size="sm"
+      footer={
+        <>
+          <Button onClick={() => saveOverride(null)}>恢复跟随默认</Button>
+          <Button onClick={onClose}>取消</Button>
+          <Button variant="primary" type="submit" form="linked-override-form">
+            保存
+          </Button>
+        </>
+      }
+    >
+      <form id="linked-override-form" className="stack" onSubmit={submit}>
+        <div className="hint-box" data-testid="linked-override-hint">
+          这里的价格与单位只作用于「{source.name}」中的这次关联，不会修改「{target.name}」在所属分组里的设置。
+        </div>
+        <Field label="价格" hint={`被关联项目当前价格：${priceLabelWithItems(target, [])}${target.unit ? ` / ${target.unit}` : ''}`}>
+          <SegmentedControl
+            ariaLabel="关联项目价格方式"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'follow', label: '跟随被关联项目' },
+              { value: 'custom', label: '自定义价格' },
+            ]}
+          />
+        </Field>
+        {mode === 'custom' && (
+          <>
+            <Field label="价格类型" required>
+              <SegmentedControl
+                ariaLabel="关联项目价格类型"
+                value={priceType}
+                onChange={setPriceType}
+                options={[
+                  { value: 'fixed', label: '固定价' },
+                  { value: 'range', label: '范围价' },
+                  { value: 'free', label: '免费' },
+                ]}
+              />
+            </Field>
+            {priceType === 'fixed' && (
+              <Field label="自定义单价（元）" required htmlFor="link-override-price">
+                <MoneyInput id="link-override-price" ariaLabel="关联项目自定义单价" value={price} onChange={setPrice} allowEmpty={false} placeholder="0.00" />
+              </Field>
+            )}
+            {priceType === 'range' && (
+              <div className="form-grid-2">
+                <Field label="最低价（元）" required htmlFor="link-override-min">
+                  <MoneyInput id="link-override-min" ariaLabel="关联项目自定义最低价" value={minPrice} onChange={setMinPrice} allowEmpty={false} placeholder="0.00" />
+                </Field>
+                <Field label="最高价（元）" required htmlFor="link-override-max">
+                  <MoneyInput id="link-override-max" ariaLabel="关联项目自定义最高价" value={maxPrice} onChange={setMaxPrice} allowEmpty={false} placeholder="0.00" />
+                </Field>
+              </div>
+            )}
+            {priceType === 'free' && <div className="hint-box">免费：这次关联按 ¥0.00 计算。</div>}
+          </>
+        )}
+        <Field label="单位" htmlFor="link-override-unit" hint={`留空表示跟随被关联项目的单位（当前：${target.unit || '无单位'}）`}>
+          <TextInput
+            id="link-override-unit"
+            aria-label="关联项目自定义单位"
+            value={unit}
+            maxLength={10}
+            placeholder={target.unit ? `跟随：${target.unit}` : '跟随被关联项目'}
+            onChange={(e) => setUnit(e.target.value)}
+          />
+        </Field>
         {error && (
           <div className="field-error" role="alert">
             {error}

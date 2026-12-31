@@ -81,7 +81,7 @@ test('price list: linked target appears in the project sub-items panel with sele
   await expect(packRow).not.toContainText('关联：');
 
   // editing the linked target 主线任务: it can link other projects, but not the project that already links it
-  await linkedTargetRow.getByRole('button', { name: '编辑项目' }).click();
+  await taskCard.locator('.price-item-row', { hasText: '主线任务' }).getByRole('button', { name: '编辑项目' }).click();
   modal = page.locator('.modal-card');
   await expect(modal.getByTestId('item-link-options')).toBeVisible();
   await expect(

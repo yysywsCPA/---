@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore } from '@/store/appStore';
 import { importManualSyncCode } from '@/domain/sync';
 
@@ -240,6 +240,10 @@ describe('cross-platform sync code: browser imports Android daigan-mini-sync cod
             linkedItemIds: ['jingtu', 'sihaogudi'],
             linkedItemQuantities: { jingtu: 2 },
             linkedItemChildIds: { sihaogudi: ['map-mine'] },
+            linkedItemOverrides: {
+              jingtu: { priceType: 'fixed', price: '88', unit: '套' },
+              sihaogudi: { unit: '份' },
+            },
           },
           { id: 'off', name: '停用项目', meta: '', price: '10', unit: '次', unitDefault: '次', free: false, enabled: false },
         ],
@@ -292,8 +296,12 @@ describe('cross-platform sync code: browser imports Android daigan-mini-sync cod
     expect(putuo.linkedItemIds).toEqual(['android-i-endfield-jingtu', 'android-i-endfield-sihaogudi']);
     expect(putuo.linkedItemQuantities).toEqual({ 'android-i-endfield-jingtu': 2 });
     expect(putuo.linkedItemChildIds).toEqual({ 'android-i-endfield-sihaogudi': ['android-i-endfield-map-mine'] });
-    // 关联后的普托价格 = 精托 128×2 + 四号谷地仅主矿区 40 = 296
-    expect(putuo.price).toBe(29600);
+    // 关联内独立设置随同步码保留：精托自定义 88 / 套 ×2，四号谷地只自定义单位（价格仍按所选子项 40）
+    expect(putuo.linkedItemOverrides).toEqual({
+      'android-i-endfield-jingtu': { priceType: 'fixed', price: 8800, unit: '套' },
+      'android-i-endfield-sihaogudi': { unit: '份' },
+    });
+    expect(putuo.price).toBe(21600);
 
     const off = state.items.find((it) => it.groupId === care.id && it.name === '停用项目')!;
     expect(off.enabled).toBe(false);

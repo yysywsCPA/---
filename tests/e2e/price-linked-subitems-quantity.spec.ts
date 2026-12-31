@@ -57,7 +57,7 @@ test('price list: the linked target row in the project sub-items panel reflects 
   await expect(packRow.locator('.price-item-price')).toContainText('¥400.00');
 
   // closing the target's quantity switch is reflected in the sub-items row too
-  await linkedTargetRow.getByRole('button', { name: '编辑项目' }).click();
+  await hostCard.locator('.price-item-row', { hasText: '普托' }).getByRole('button', { name: '编辑项目' }).click();
   modal = page.locator('.modal-card');
   await expect(modal.getByRole('switch', { name: '关联时允许设置数量' })).toHaveAttribute('aria-checked', 'true');
   await modal.getByRole('switch', { name: '关联时允许设置数量' }).click();

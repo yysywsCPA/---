@@ -4,6 +4,7 @@ import type {
   Cents,
   GameCategory,
   ID,
+  LinkedItemOverride,
   Message,
   Order,
   OrderItem,
@@ -27,6 +28,7 @@ import {
   MAX_LINK_NEST_DEPTH,
   normalizeLinkedItemChildIds,
   normalizeLinkedItemQuantities,
+  normalizeLinkedItemOverrides,
 } from '@/domain/priceTree';
 import { normalizeOrder, validateOrderDraft } from '@/domain/orderCalc';
 import { buildBackup, backupFilename, parseBackupText, serializeBackup, validateAppData, type BackupFile } from '@/domain/backup';
@@ -84,6 +86,7 @@ export interface ItemInput {
   linkedItemId?: ID | null;
   linkedItemIds?: ID[];
   linkedItemQuantities?: Record<ID, number>;
+  linkedItemOverrides?: Record<ID, LinkedItemOverride>;
   allowLinkedQuantity?: boolean;
   linkedItemChildIds?: Record<ID, ID[]>;
   allowLinkedChildSelection?: boolean;
@@ -918,6 +921,9 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const linkedItemChildIds = linkedItemIds.length
         ? normalizeLinkedItemChildIds(linkedItemIds, input.linkedItemChildIds, state.items)
         : {};
+      const linkedItemOverrides = linkedItemIds.length
+        ? normalizeLinkedItemOverrides(linkedItemIds, input.linkedItemOverrides)
+        : {};
       const siblings = state.items.filter((i) => i.groupId === input.groupId && (i.parentId ?? null) === parentId);
       if (isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = input.mapId ?? null;
@@ -945,6 +951,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         linkedItemId: null,
         linkedItemIds,
         linkedItemQuantities,
+        linkedItemOverrides,
         allowLinkedQuantity: !parentId && !!input.allowLinkedQuantity,
         linkedItemChildIds,
         allowLinkedChildSelection: !parentId && !!input.allowLinkedChildSelection,
@@ -1018,6 +1025,11 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const linkedItemChildIds = linkedItemIds.length
         ? normalizeLinkedItemChildIds(linkedItemIds, rawChildSelections, state.items)
         : {};
+      const rawOverrides =
+        patch.linkedItemOverrides !== undefined ? patch.linkedItemOverrides : (current.linkedItemOverrides ?? {});
+      const linkedItemOverrides = linkedItemIds.length
+        ? normalizeLinkedItemOverrides(linkedItemIds, rawOverrides)
+        : {};
       const siblings = state.items.filter((i) => i.groupId === groupId && (i.parentId ?? null) === parentId && i.id !== id);
       if (patch.name !== undefined && isNameTaken(siblings, name)) return { ok: false, error: '该分组下已存在同名项目' };
       const mapId = patch.mapId !== undefined ? patch.mapId : (current.mapId ?? null);
@@ -1056,6 +1068,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
         linkedItemId: null,
         linkedItemIds,
         linkedItemQuantities,
+        linkedItemOverrides,
         allowLinkedQuantity:
           patch.allowLinkedQuantity !== undefined ? patch.allowLinkedQuantity : (current.allowLinkedQuantity ?? false),
         linkedItemChildIds,

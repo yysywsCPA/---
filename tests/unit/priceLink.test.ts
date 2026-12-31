@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+﻿import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore } from '@/store/appStore';
 import {
   buildPriceIndex,
@@ -9,6 +9,8 @@ import {
   getLinkedChildSelectionIds,
   getLinkedContentGroups,
   getLinkedItemIds,
+  getLinkedOverride,
+  getLinkedTargetCents,
   getLinkedTargets,
   getLinkTargetOptions,
   getMaxLinkDepth,
@@ -16,6 +18,7 @@ import {
   MAX_LINK_NEST_DEPTH,
   linkedTargetNames,
   normalizeLinkedItemChildIds,
+  normalizeLinkedItemOverrides,
   normalizeLinkedItemQuantities,
   priceLabelWithItems,
   resolveLinkedQuantity,
@@ -380,7 +383,84 @@ describe('priceTree multi-linked sub-item pricing', () => {
     });
   });
 
+  it('keeps per-link price / unit overrides local to the link without changing the linked project itself', () => {
+    reset();
+    const store = () => useAppStore.getState();
+    const scene = setupScene();
+    // 给地图收集 · 四号谷地（枢纽区 60 + 供能高地 20 = 80 / 图）增加一个子项
+    const extra = store().addItem(
+      baseItemInput(scene.gameId, scene.mapGroupId, { name: '供能高地', priceType: 'fixed', price: 2000, unit: '图', parentId: scene.sgId }),
+    );
+    if (!extra.ok) throw new Error(extra.error);
+    const target = store().items.find((i) => i.id === scene.putuoId)!;
+    expect(target).toMatchObject({ price: 10000, unit: '月' });
+
+    // 新项目关联普托与四号谷地：普托自定义价格 88 / 套；四号谷地只自定义单位「份」（价格仍按子项合计）
+    const src = store().addItem(
+      baseItemInput(scene.gameId, scene.packGroupId, {
+        name: '关联自定义套餐',
+        linkedItemIds: [scene.putuoId, scene.sgId],
+        linkedItemOverrides: {
+          [scene.putuoId]: { priceType: 'fixed', price: 8800, unit: '套' },
+          [scene.sgId]: { unit: '份' },
+        },
+      }),
+    );
+    if (!src.ok) throw new Error(src.error);
+    const source = store().items.find((i) => i.id === src.id)!;
+    expect(getLinkedOverride(source, scene.putuoId)).toEqual({ priceType: 'fixed', price: 8800, unit: '套' });
+    // 关联内价格：普托 88（覆盖 100）+ 四号谷地 80（子项合计）= 168
+    expect(getLinkedTargetCents(source, target, store().items)).toBe(8800);
+    expect(getEffectivePrice(source, store().items)).toBe(16800);
+    expect(priceLabelWithItems(source, store().items)).toBe('¥168.00');
+
+    // 被关联项目在所属分组的设置未被修改
+    const targetAfter = store().items.find((i) => i.id === scene.putuoId)!;
+    expect(targetAfter.price).toBe(10000);
+    expect(targetAfter.unit).toBe('月');
+    expect(targetAfter.linkedItemOverrides ?? {}).toEqual({});
+    const bundleAfter = store().items.find((i) => i.id === scene.sgId)!;
+    expect(bundleAfter.unit).toBe('图');
+    expect(bundleAfter.price).toBe(8000);
+
+    // 内容组：有自定义价格的关联按单个项目处理（使用覆盖后的价格与单位）；仅覆盖单位的仍展开子项
+    const groups = [
+      { id: scene.packGroupId, gameId: scene.gameId, name: '开荒套餐', sort: 2, enabled: true, note: '', createdAt: '', updatedAt: '' },
+      { id: scene.mapGroupId, gameId: scene.gameId, name: '地图收集', sort: 3, enabled: true, note: '', createdAt: '', updatedAt: '' },
+    ];
+    const content = getLinkedContentGroups(source, store().items, groups);
+    expect(content).toHaveLength(2);
+    expect(content[0].isBundle).toBe(false);
+    expect(content[0].items[0]).toMatchObject({ id: scene.putuoId, priceType: 'fixed', price: 8800, unit: '套' });
+    expect(content[1].isBundle).toBe(true);
+    expect(content[1].items.map((i) => i.id)).toEqual([scene.sgChildId, extra.id]);
+
+    // 修改被关联项目原价不会影响自定义价格的关联；取消自定义价格后恢复跟随
+    expect(store().updateItem(scene.putuoId, { price: 12000 }).ok).toBe(true);
+    const source2 = store().items.find((i) => i.id === src.id)!;
+    expect(getEffectivePrice(source2, store().items)).toBe(16800);
+    expect(store().updateItem(src.id, { linkedItemOverrides: { [scene.putuoId]: { unit: '套' } } }).ok).toBe(true);
+    const source3 = store().items.find((i) => i.id === src.id)!;
+    expect(getEffectivePrice(source3, store().items)).toBe(20000);
+
+    // 规范化：仅保留已关联项目、去除空设置、单位去空白并截断
+    expect(
+      normalizeLinkedItemOverrides(
+        [scene.putuoId],
+        {
+          [scene.putuoId]: { unit: '  套  ' },
+          [scene.sgId]: { unit: '份' },
+          nope: { unit: 'x' },
+        } as never,
+      ),
+    ).toEqual({ [scene.putuoId]: { unit: '套' } });
+    expect(normalizeLinkedItemOverrides([scene.putuoId], { [scene.putuoId]: { unit: '   ' } })).toEqual({});
+    expect(
+      normalizeLinkedItemOverrides([scene.sgId], { [scene.sgId]: { priceType: 'range', minPrice: 5000, maxPrice: 1000 } }),
+    ).toEqual({ [scene.sgId]: { priceType: 'range', minPrice: 5000, maxPrice: 5000 } });
+  });
   it('expands nested linked projects up to 3 levels with free leaf selection and enforces the depth limit', () => {
+    reset();
     const store = () => useAppStore.getState();
     const scene = setupScene();
     const c = store().addItem(

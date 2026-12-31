@@ -1038,6 +1038,30 @@
     return Array.isArray(arr) ? arr : null;
   }
 
+  /** 关联项目在当前项目内的独立设置（自定义价格 / 单位），只影响当前关联。 */
+  function getLinkedOverride(source, targetId) {
+    var map = source && source.linkedItemOverrides;
+    if (!map || typeof map !== 'object') return null;
+    var o = map[targetId];
+    return o && typeof o === 'object' ? o : null;
+  }
+
+  function hasOverridePrice(o) {
+    return !!o && (o.priceType === 'fixed' || o.priceType === 'range' || o.priceType === 'free');
+  }
+
+  function overridePriceCents(o) {
+    if (!o) return 0;
+    if (o.priceType === 'free') return 0;
+    if (o.priceType === 'range') return priceToCents(o.minPrice);
+    return priceToCents(o.price);
+  }
+
+  function linkedOverrideUnit(source, targetId) {
+    var o = getLinkedOverride(source, targetId);
+    return o && typeof o.unit === 'string' && o.unit.trim() ? o.unit.trim() : '';
+  }
+
   function nodeOwnPriceCents(node) {
     if (!node || node.free) return 0;
     return priceToCents(node.price);
@@ -1083,6 +1107,8 @@
     if (!target || !isEnabledNode(target)) return 0;
     if (visited && visited[target.id]) return 0;
     var qty = getLinkedQty(target, source);
+    var override = getLinkedOverride(source, target.id);
+    if (hasOverridePrice(override)) return overridePriceCents(override) * qty;
     var selected = getLinkedChildSelection(source, target);
     var units = getTargetUnits(index, target, 1, visited || {}, selected);
     var base = units.reduce(function (s, u) { return s + u.cents * u.multiplier; }, 0);
@@ -1130,6 +1156,19 @@
       var qty = getLinkedQty(target, node);
       var label = target.name || id;
       if (qty > 1) label += ' ×' + qty;
+      var override = getLinkedOverride(node, id);
+      if (override) {
+        if (hasOverridePrice(override)) {
+          var ovText = override.priceType === 'free'
+            ? '免费'
+            : override.priceType === 'range'
+              ? '¥' + (override.minPrice || '0') + '–' + (override.maxPrice || '0')
+              : '¥' + (override.price || '0');
+          label += '（自定义价 ' + ovText + (override.unit ? ' / ' + override.unit : '') + '）';
+        } else if (typeof override.unit === 'string' && override.unit.trim()) {
+          label += '（自定义单位 ' + override.unit.trim() + '）';
+        }
+      }
       var selected = getLinkedChildSelection(node, target);
       if (selected !== null) {
         var leafIds = [];
@@ -1218,6 +1257,10 @@
     buildLinkIndex: buildLinkIndex,
     getLinkedQty: getLinkedQty,
     getLinkedChildSelection: getLinkedChildSelection,
+    getLinkedOverride: getLinkedOverride,
+    hasOverridePrice: hasOverridePrice,
+    overridePriceCents: overridePriceCents,
+    linkedOverrideUnit: linkedOverrideUnit,
     getTargetUnits: getTargetUnits,
     getLinkedTargetCents: getLinkedTargetCents,
     getEffectivePriceCents: getEffectivePriceCents,
