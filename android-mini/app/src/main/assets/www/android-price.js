@@ -110,6 +110,10 @@
   }
 
   function savePriceData(data) {
+    if (D.savePriceDataSoon) {
+      D.savePriceDataSoon(data);
+      return;
+    }
     D.updateStore(function (store) {
       D.writePriceData(store, data);
     });
@@ -369,6 +373,22 @@
     var parentRow = list.previousElementSibling;
     var sumEl = parentRow ? parentRow.querySelector('[data-sum]') : null;
     if (sumEl) sumEl.textContent = fmtPrice(sum);
+  }
+
+  /** 子项价格变化后只刷新各项目 / 组合项的价格文字（含关联项目合计），不重建整个价目表 DOM。 */
+  function refreshComputedPrices() {
+    if (!isPricePage() || !D.buildLinkIndex) return;
+    var data = loadPriceData();
+    var index = D.buildLinkIndex(data, view.game);
+    Array.prototype.slice.call(document.querySelectorAll('.price-item')).forEach(function (row) {
+      var id = row.getAttribute('data-item-id') || row.getAttribute('data-parent-id');
+      if (!id || !index[id]) return;
+      var node = index[id].node;
+      var linkedEl = row.querySelector('[data-linked-price]');
+      if (linkedEl) linkedEl.textContent = D.centsToPrice(D.getEffectivePriceCents(index, node));
+      var sumEl = row.querySelector('[data-sum]');
+      if (sumEl) sumEl.textContent = D.centsToPrice(D.getEffectivePriceCents(index, node));
+    });
   }
 
   function onUnitInput(input, feedback) {
@@ -1242,6 +1262,14 @@
       var groupHead = t.closest('[data-role="toggle-group"]');
       if (groupHead) {
         var gid = groupHead.getAttribute('data-group-id');
+        var groupEl = groupHead.closest('.group');
+        if (groupEl) {
+          var willCollapse = !groupEl.classList.contains('is-collapsed');
+          groupEl.classList.toggle('is-collapsed', willCollapse);
+          groupHead.setAttribute('aria-expanded', String(!willCollapse));
+          collapseState['g:' + gid] = willCollapse;
+          return;
+        }
         var g = findGroup(loadPriceData()[view.game] || [], gid);
         if (!g) return;
         collapseState['g:' + gid] = !isCollapsed('g:' + gid, g.collapsed);
@@ -1264,9 +1292,19 @@
       }
       var parentToggle = t.closest('[data-role="toggle-parent"]');
       if (parentToggle) {
+        var parentIdT = parentToggle.getAttribute('data-parent-id');
+        var parentRowEl = parentToggle.closest('.price-item--parent');
+        var subListEl = parentRowEl ? parentRowEl.nextElementSibling : null;
+        if (parentRowEl && subListEl && subListEl.classList.contains('sub-list')) {
+          var willCollapseP = !subListEl.hidden;
+          subListEl.hidden = willCollapseP;
+          parentToggle.setAttribute('aria-expanded', String(!willCollapseP));
+          collapseState['p:' + parentIdT] = willCollapseP;
+          return;
+        }
         var data = loadPriceData();
         var group2 = findGroup(data[view.game] || [], parentToggle.getAttribute('data-group-id'));
-        var parent2 = findParent(group2, parentToggle.getAttribute('data-parent-id'));
+        var parent2 = findParent(group2, parentIdT);
         if (!parent2) return;
         collapseState['p:' + parent2.id] = !isCollapsed('p:' + parent2.id, parent2.collapsed);
         render();
@@ -1380,7 +1418,7 @@
       if (t.classList.contains('sub-unit-input') || t.classList.contains('unit-input')) {
         onUnitInput(t, true);
       } else if (t.classList.contains('sub-price')) {
-        render();
+        refreshComputedPrices();
       } else if (t.id === 'pf-free') {
         var priceField = document.getElementById('pf-price-field');
         if (priceField) {

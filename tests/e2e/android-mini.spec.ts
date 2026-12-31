@@ -1036,8 +1036,9 @@ test('cross sync: browser and Android exchange data through manual sync codes', 
     await expect(page.locator('.group-title', { hasText: '托管' })).toBeVisible();
     await expect(page.locator('.group-title', { hasText: '地图收集' })).toBeVisible();
     await expect(page.locator('.group-title', { hasText: '常驻活动' })).toBeVisible();
-    // 转换后的地图大区可展开看到子项
-    await page.locator('.group', { hasText: '地图收集' }).locator('.price-item--parent').first().locator('.pi-toggle').click();
+    // 转换后的地图大区可展开看到子项（默认已展开，若处于收起状态则点击展开）
+    const firstToggle = page.locator('.group', { hasText: '地图收集' }).locator('.price-item--parent').first().locator('.pi-toggle');
+    if ((await firstToggle.getAttribute('aria-expanded')) === 'false') await firstToggle.click();
     await expect(page.locator('.sub-item').first()).toBeVisible();
 
     // 安卓端修改用户名后生成同步码，浏览器端导入
@@ -2364,4 +2365,50 @@ test('android mini: PC sync code preserves linked projects, type tags and disabl
   } finally {
     await pcCtx.close();
   }
+});
+
+test('android mini: perf — collapsing/expanding and quantity steppers update in place without rebuilding the list, and price edits persist', async ({ page }) => {
+  // 1) 价目表折叠/展开不重建整个列表（DOM 标记保留）
+  await open(page, 'price.html');
+  await page.locator('.group .group-body').first().evaluate((el) => { (el as HTMLElement).dataset.marker = 'keep-group'; });
+  const firstGroupHead = page.locator('.group .group-head').first();
+  const firstGroup = page.locator('.group').first();
+  const wasCollapsed = await firstGroup.evaluate((el) => el.classList.contains('is-collapsed'));
+  await firstGroupHead.click();
+  if (wasCollapsed) await expect(firstGroup).not.toHaveClass(/is-collapsed/);
+  else await expect(firstGroup).toHaveClass(/is-collapsed/);
+  await firstGroupHead.click();
+  if (wasCollapsed) await expect(firstGroup).toHaveClass(/is-collapsed/);
+  else await expect(firstGroup).not.toHaveClass(/is-collapsed/);
+  await expect(page.locator('.group .group-body').first()).toHaveAttribute('data-marker', 'keep-group');
+
+  await page.locator('.sub-list').first().evaluate((el) => { (el as HTMLElement).dataset.marker = 'keep-subs'; });
+  const parentToggle = page.locator('.price-item--parent').first().locator('.pi-toggle');
+  await parentToggle.click();
+  await expect(page.locator('.sub-list').first()).toBeHidden();
+  await parentToggle.click();
+  await expect(page.locator('.sub-list').first()).toBeVisible();
+  await expect(page.locator('.sub-list').first()).toHaveAttribute('data-marker', 'keep-subs');
+
+  // 2) 子项价格连续输入只刷新价格文字，不重建 DOM；刷新后数据保留（防抖保存 + 页面隐藏时落盘）
+  const priceInput = page.locator('.sub-list').first().locator('.sub-price').first();
+  await priceInput.evaluate((el) => { (el as HTMLElement).dataset.marker = 'keep-input'; });
+  await priceInput.fill('55');
+  await expect(page.locator('.price-item--parent').first().locator('[data-sum]')).toHaveText('105');
+  await expect(priceInput).toHaveAttribute('data-marker', 'keep-input');
+  await page.reload();
+  await expect(page.locator('.sub-list').first().locator('.sub-price').first()).toHaveValue('55');
+
+  // 3) 新建订单数量步进器原地更新，不重建已选列表（DOM 标记保留）
+  await page.goto(base + 'order-new.html');
+  const jingtuRow = page.locator('.pick-item[data-id="jingtu"]');
+  await jingtuRow.evaluate((el) => { (el as HTMLElement).dataset.marker = 'keep-row'; });
+  await jingtuRow.locator('[data-step="1"]').click();
+  await expect(jingtuRow).toHaveAttribute('data-marker', 'keep-row');
+  await expect(jingtuRow.locator('.stepper .num')).toHaveText('2');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥316.00');
+  await jingtuRow.locator('[data-step="-1"]').click();
+  await expect(jingtuRow).toHaveAttribute('data-marker', 'keep-row');
+  await expect(jingtuRow.locator('.stepper .num')).toHaveText('1');
+  await expect(page.locator('#f-subtotal')).toHaveText('¥188.00');
 });

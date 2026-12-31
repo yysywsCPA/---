@@ -261,6 +261,8 @@
       if (amtEl) amtEl.textContent = D.moneyPlain(effectiveUnitCents(id, leaf) * qty);
       var numEl = row.querySelector('.stepper .num');
       if (numEl) numEl.textContent = String(qty);
+      var daysEl = row.querySelector('[data-role="daily-days"]');
+      if (daysEl && document.activeElement !== daysEl) daysEl.value = String(qty);
       var minusBtn = row.querySelector('[data-step="-1"]');
       var plusBtn = row.querySelector('[data-step="1"]');
       if (minusBtn) minusBtn.disabled = qty <= 1;
@@ -1081,7 +1083,9 @@
           var mcur = newView.selected[mid] || 0;
           var mnext = Math.max(1, Math.min(dailyMaxQty(mid), mcur + parseInt(stepBtn.getAttribute('data-step'), 10)));
           newView.selected[mid] = mnext;
-          renderNewMain();
+          // 只更新当前行与合计，避免每次加减数量都重建整个已选列表
+          syncMainAmounts();
+          recalcNewTotals();
           return;
         }
       }

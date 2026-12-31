@@ -639,4 +639,21 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(syncJs).toContain('enabled: p.enabled !== false');
     expect(syncJs).toContain('enabled: it.enabled !== false');
   });
+
+  it('optimizes Android runtime: cached store parsing, debounced price saves, in-place collapse and stepper updates', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    for (const marker of ['_storeCache', 'savePriceDataSoon', 'flushStore', 'pagehide', 'beforeunload']) {
+      expect(dataJs, marker).toContain(marker);
+    }
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-data.js'), 'utf8')).toBe(dataJs);
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    for (const marker of ['refreshComputedPrices', 'classList.toggle(\'is-collapsed\'', 'subListEl.hidden', 'savePriceDataSoon']) {
+      expect(priceJs, marker).toContain(marker);
+    }
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-price.js'), 'utf8')).toBe(priceJs);
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    expect(orderJs).toContain('只更新当前行与合计');
+    expect(orderJs).toContain('syncMainAmounts();');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-order.js'), 'utf8')).toBe(orderJs);
+  });
 });

@@ -59,11 +59,20 @@
     });
   }
 
+  // 解析缓存：避免每次读取都重新 JSON.parse 整个本地数据（订单 / 凭证图片较大时明显卡顿）
+  var _storeCache = { raw: null, value: null };
+  var _saveTimer = null;
+  var _dirty = false;
+
   function loadStore() {
     try {
       var raw = localStorage.getItem(STORE_KEY);
+      if (_storeCache.value && raw === _storeCache.raw) return _storeCache.value;
       var obj = raw ? JSON.parse(raw) : {};
-      return obj && typeof obj === 'object' ? obj : {};
+      if (!obj || typeof obj !== 'object') obj = {};
+      _storeCache.raw = raw;
+      _storeCache.value = obj;
+      return obj;
     } catch (e) {
       return {};
     }
@@ -71,9 +80,46 @@
 
   function saveStore(store) {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(store));
+      var raw = JSON.stringify(store);
+      localStorage.setItem(STORE_KEY, raw);
+      _storeCache.raw = raw;
+      _storeCache.value = store;
     } catch (e) {
       // 忽略存储失败（隐私模式等）
+    }
+  }
+
+  function flushStore() {
+    if (_saveTimer) {
+      clearTimeout(_saveTimer);
+      _saveTimer = null;
+    }
+    if (!_dirty) return;
+    _dirty = false;
+    if (_storeCache.value) saveStore(_storeCache.value);
+  }
+
+  /** 价目表连续输入时先写入内存缓存并合并保存，避免每次按键都序列化整个本地数据。 */
+  function savePriceDataSoon(data) {
+    var store = loadStore();
+    writePriceData(store, data);
+    store.dataUpdatedAt = new Date().toISOString();
+    _dirty = true;
+    if (_saveTimer) clearTimeout(_saveTimer);
+    _saveTimer = setTimeout(function () {
+      _saveTimer = null;
+      flushStore();
+    }, 180);
+  }
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pagehide', flushStore);
+    window.addEventListener('beforeunload', flushStore);
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') flushStore();
+      });
+      document.addEventListener('change', flushStore);
     }
   }
 
@@ -1109,6 +1155,8 @@
     esc: esc,
     loadStore: loadStore,
     saveStore: saveStore,
+    flushStore: flushStore,
+    savePriceDataSoon: savePriceDataSoon,
     updateStore: updateStore,
     ensureCleared: ensureCleared,
     seedOrders: seedOrders,
