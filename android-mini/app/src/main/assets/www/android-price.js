@@ -5,6 +5,7 @@
 
   var view = { game: 'endfield' };
   var collapseState = {};
+  var expiryTimer = null;
 
   var ICONS = {
     chevronDown: '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>',
@@ -36,6 +37,12 @@
     return Number.isInteger(n) ? String(n) : n.toFixed(2);
   }
 
+  function localDateTimeValue(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + D.pad2(d.getMonth() + 1) + '-' + D.pad2(d.getDate()) + 'T' + D.pad2(d.getHours()) + ':' + D.pad2(d.getMinutes()) + ':' + D.pad2(d.getSeconds());
+  }
+
   function sumChildren(children) {
     var sum = 0;
     (children || []).forEach(function (c) {
@@ -47,6 +54,20 @@
 
   function isEnabled(node) {
     return !node || node.enabled !== false;
+  }
+
+  function isExpiredTagNode(node, now) {
+    return !!(D.getTimedTag && D.getTimedTag(node)) && D.isTimedExpiredNode(node, now);
+  }
+
+  function splitExpiredNodes(list, now) {
+    var active = [];
+    var expired = [];
+    (list || []).forEach(function (node) {
+      if (isExpiredTagNode(node, now)) expired.push(node);
+      else active.push(node);
+    });
+    return { active: active, expired: expired };
   }
 
   function findGroup(groups, id) {
@@ -126,7 +147,7 @@
     }
     return '<div class="price-item' + (enabled ? '' : ' is-disabled') + '" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
       '<input class="price-enable-check" type="checkbox" ' + (enabled ? 'checked ' : '') + 'aria-label="启用项目 ' + D.esc(item.name) + '" data-role="toggle-enabled" data-kind="item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
-      '<div class="pi-main"><div class="pi-name">' + D.esc(item.name) + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + '</div><div class="pi-meta">' + D.esc(item.meta || '') + '</div></div>' +
+      '<div class="pi-main"><div class="pi-name">' + D.esc(item.name) + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + D.tagBadgesHtml(item) + '</div><div class="pi-meta">' + D.esc(item.meta || '') + '</div></div>' +
       priceHtml +
       '<button class="icon-btn" type="button" aria-label="编辑项目' + D.esc(item.name) + '" data-role="edit-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' + ICONS.pencil + '</button>' +
       '<button class="icon-btn price-del-btn" type="button" aria-label="删除项目' + D.esc(item.name) + '" data-role="del-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' + ICONS.trash + '</button>' +
@@ -144,6 +165,7 @@
       '<input class="sub-price" type="digit" value="' + D.esc(child.price || '0') + '" aria-label="' + D.esc(child.name) + ' 价格" data-role="sub-price">' +
       unitEditHtml('sub-unit-input', childUnitValue, unitDefault, child.name + ' 单位') +
       '</div>' +
+      (D.getCategoryTag(child) ? '<span class="price-tag-badge price-tag-category">类型：' + D.esc(D.getCategoryTag(child).label) + '</span>' : '') +
       '<button class="icon-btn" type="button" aria-label="编辑子项' + D.esc(child.name) + '" data-role="edit-child" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '" data-id="' + D.esc(child.id) + '">' + ICONS.pencil + '</button>' +
       '<button class="icon-btn sub-del" type="button" aria-label="删除' + D.esc(child.name) + '" data-role="sub-del">' + ICONS.trash + '</button>' +
       '</div>';
@@ -167,7 +189,7 @@
       ICONS.chevronDown + '</button>' +
       '<input class="price-enable-check" type="checkbox" ' + (enabled ? 'checked ' : '') + 'aria-label="启用组合项 ' + D.esc(parent.name) + '" data-role="toggle-enabled" data-kind="parent" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' +
       '<div class="pi-main">' +
-      '<div class="pi-name">' + D.esc(parent.name) + '<span class="kind-badge">' + D.esc(parent.kindLabel || '组合项') + '</span>' + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + '</div>' +
+      '<div class="pi-name">' + D.esc(parent.name) + '<span class="kind-badge">' + D.esc(parent.kindLabel || '组合项') + '</span>' + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + D.tagBadgesHtml(parent) + '</div>' +
       '<div class="pi-meta"><span data-count>' + children.filter(isEnabled).length + '</span> 个' + D.esc(childLabel) + ' · 自动合计</div>' +
       '</div>' +
       '<div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>' + fmtPrice(sumChildren(children)) + '</span></div>' +
@@ -179,14 +201,31 @@
   function groupHtml(group) {
     var collapsed = isCollapsed('g:' + group.id, group.collapsed);
     var body = '';
+    var now = Date.now();
     if (group.kind) {
-      body = (group.parents || []).map(function (parent, pi) {
+      var splitParents = splitExpiredNodes(group.parents || [], now);
+      body = splitParents.active.map(function (parent, pi) {
         return parentHtml(group, parent, pi);
       }).join('');
+      if (splitParents.expired.length) {
+        var expOpenP = !!collapseState['e:' + group.id];
+        body += '<button class="expired-toggle" type="button" data-role="toggle-expired" data-group-id="' + D.esc(group.id) + '" aria-expanded="' + expOpenP + '">' + (expOpenP ? '收起' : '展开') + '已到期项目（' + splitParents.expired.length + '）</button>';
+        if (expOpenP) {
+          body += splitParents.expired.map(function (parent, pi) { return parentHtml(group, parent, pi); }).join('');
+        }
+      }
     } else {
-      body = (group.items || []).map(function (item) {
+      var splitItems = splitExpiredNodes(group.items || [], now);
+      body = splitItems.active.map(function (item) {
         return normalItemHtml(group, item);
       }).join('');
+      if (splitItems.expired.length) {
+        var expOpenI = !!collapseState['e:' + group.id];
+        body += '<button class="expired-toggle" type="button" data-role="toggle-expired" data-group-id="' + D.esc(group.id) + '" aria-expanded="' + expOpenI + '">' + (expOpenI ? '收起' : '展开') + '已到期项目（' + splitItems.expired.length + '）</button>';
+        if (expOpenI) {
+          body += splitItems.expired.map(function (item) { return normalItemHtml(group, item); }).join('');
+        }
+      }
     }
     var metaAttr = group.kind ? ' data-group-meta' : '';
     return '<section class="group' + (collapsed ? ' is-collapsed' : '') + '" data-group-id="' + D.esc(group.id) + '"' +
@@ -211,6 +250,13 @@
 
   function render() {
     if (!isPricePage()) return;
+    if (D.expireTimedPriceData) {
+      try {
+        D.expireTimedPriceData(Date.now());
+      } catch (e) {
+        // 忽略到期处理异常，避免影响价目表渲染
+      }
+    }
     var store = D.loadStore();
     var data = D.getPriceData(store);
     var cleared = D.priceDataCleared(store, data);
@@ -254,6 +300,21 @@
       addGroup.hidden = false;
       addGroup.insertAdjacentHTML('beforebegin', html);
     }
+    scheduleExpiry(data);
+  }
+
+  function scheduleExpiry(data) {
+    if (expiryTimer) {
+      clearTimeout(expiryTimer);
+      expiryTimer = null;
+    }
+    if (!D.nextTimedExpiry) return;
+    var next = D.nextTimedExpiry(data, Date.now());
+    if (next === null) return;
+    expiryTimer = setTimeout(function () {
+      expiryTimer = null;
+      render();
+    }, Math.max(0, next - Date.now() + 50));
   }
 
   /* ==================== 编辑操作 ==================== */
@@ -423,6 +484,11 @@
       '<label class="pf-check" id="pf-free-field"><input type="checkbox" id="pf-free"> 免费项目</label>' +
       '<label class="pf-field" id="pf-meta-field"><span class="pf-label">说明（选填）</span>' +
       '<input class="pf-input" id="pf-meta" type="text" maxlength="30" placeholder="例如：按月 · 每日清体力"></label>' +
+      '<label class="pf-field" id="pf-tag-category-field"><span class="pf-label">类型标签（选填）</span>' +
+      '<input class="pf-input" id="pf-tag-category" type="text" maxlength="20" placeholder="如：主线 / 支线 / 日常 / 周常 / 活动" autocomplete="off"></label>' +
+      '<div class="pf-field" id="pf-tag-timed-field"><span class="pf-label">限时标签</span>' +
+      '<label class="pf-check pf-timed-check"><input type="checkbox" id="pf-tag-timed"> 到期后自动停用并下移折叠</label>' +
+      '<input class="pf-input" id="pf-tag-expires" type="datetime-local" step="1"></div>' +
       '<div class="pf-error" id="pf-error" role="alert"></div>' +
       '</div>' +
       '<div class="sheet-actions">' +
@@ -466,6 +532,7 @@
     var prefillUnit = defaultUnit;
     var prefillMeta = '';
     var prefillFree = false;
+    var prefillTags = [];
     if (isEditGroup) {
       if (!groupNow) return;
       prefillName = groupNow.title || '';
@@ -477,11 +544,13 @@
       prefillUnit = typeof editItem.unit === 'string' ? editItem.unit : editItem.unitDefault || '个';
       prefillMeta = editItem.meta || '';
       prefillFree = !!editItem.free;
+      prefillTags = D.normalizePriceTags(editItem.tags || []);
     } else if (isEditParent) {
       var editParent = findParent(groupNow, formState.parentId);
       if (!editParent) return;
       prefillName = editParent.name || '';
       prefillUnit = editParent.childUnit || defaultUnit;
+      prefillTags = D.normalizePriceTags(editParent.tags || []);
     } else if (isEditChild) {
       var editParentForChild = findParent(groupNow, formState.parentId);
       var editChild = findChild(editParentForChild, formState.childId);
@@ -489,6 +558,7 @@
       prefillName = editChild.name || '';
       prefillPrice = editChild.price !== undefined && editChild.price !== null ? String(editChild.price) : '0';
       prefillUnit = typeof editChild.unit === 'string' ? editChild.unit : editParentForChild.childUnit || defaultUnit;
+      prefillTags = D.normalizePriceTags(editChild.tags || []);
     }
     if (title) {
       title.textContent = mode === 'group'
@@ -514,6 +584,22 @@
     if (unitInput) unitInput.value = prefillUnit;
     if (metaInput) metaInput.value = prefillMeta;
     if (freeInput) freeInput.checked = prefillFree;
+    var tagCategoryField = document.getElementById('pf-tag-category-field');
+    var tagTimedField = document.getElementById('pf-tag-timed-field');
+    var tagCategoryInput = document.getElementById('pf-tag-category');
+    var tagTimedInput = document.getElementById('pf-tag-timed');
+    var tagExpiresInput = document.getElementById('pf-tag-expires');
+    var tagCat = D.getCategoryTag({ tags: prefillTags });
+    var tagTimed = D.getTimedTag({ tags: prefillTags });
+    var allowTimedTag = !isGroupForm && !isEditChild;
+    if (tagCategoryField) tagCategoryField.hidden = isGroupForm;
+    if (tagTimedField) tagTimedField.hidden = !allowTimedTag;
+    if (tagCategoryInput) tagCategoryInput.value = tagCat ? tagCat.label : '';
+    if (tagTimedInput) tagTimedInput.checked = !!tagTimed;
+    if (tagExpiresInput) {
+      tagExpiresInput.value = tagTimed ? localDateTimeValue(tagTimed.expiresAt) : '';
+      tagExpiresInput.hidden = !tagTimed;
+    }
     if (err) err.textContent = '';
     sheet.hidden = false;
     if (nameInput) setTimeout(function () { nameInput.focus(); }, 30);
@@ -567,6 +653,28 @@
     var priceInput = document.getElementById('pf-price');
     var metaInput = document.getElementById('pf-meta');
     var freeInput = document.getElementById('pf-free');
+    var tagCategoryEl = document.getElementById('pf-tag-category');
+    var tagTimedEl = document.getElementById('pf-tag-timed');
+    var tagExpiresEl = document.getElementById('pf-tag-expires');
+    var tagCategoryVal = tagCategoryEl ? String(tagCategoryEl.value || '').trim() : '';
+    var allowTimedTag = mode !== 'edit-child';
+    var tagTimedFieldEl = document.getElementById('pf-tag-timed-field');
+    var tagTimedOn = !!(allowTimedTag && tagTimedEl && tagTimedFieldEl && !tagTimedFieldEl.hidden && tagTimedEl.checked);
+    var tagExpiresIso = '';
+    if (tagTimedOn) {
+      var tagExpiresRaw = tagExpiresEl ? String(tagExpiresEl.value || '') : '';
+      var tagExpiresMs = tagExpiresRaw ? new Date(tagExpiresRaw).getTime() : NaN;
+      if (!isFinite(tagExpiresMs)) {
+        if (err) err.textContent = '请选择限时到期时间';
+        return;
+      }
+      tagExpiresIso = new Date(tagExpiresMs).toISOString();
+    }
+    var formTags = D.normalizePriceTags(
+      (tagCategoryVal ? [{ type: 'category', label: tagCategoryVal }] : []).concat(
+        tagTimedOn ? [{ type: 'timed', expiresAt: tagExpiresIso }] : []
+      )
+    );
     if (mode === 'edit-parent') {
       var updatedParent = false;
       var parentUnit = rawUnit || '个';
@@ -576,6 +684,7 @@
         if (!parent) return false;
         parent.name = name;
         parent.childUnit = parentUnit;
+        parent.tags = formTags;
         updatedParent = true;
       });
       if (!updatedParent) return;
@@ -602,7 +711,8 @@
             childLabel: isMap ? '小地图' : '具体任务',
             childUnit: parentUnitAdd,
             collapsed: false,
-            children: []
+            children: [],
+            tags: formTags
           });
           addedParent = true;
         });
@@ -635,6 +745,7 @@
         child.name = name;
         child.price = String(price);
         child.unit = unit;
+        child.tags = formTags;
         if (typeof child.unitDefault !== 'string') child.unitDefault = unit;
         updatedChild = true;
       });
@@ -655,6 +766,7 @@
         item.free = isFree;
         item.price = isFree ? '' : String(price);
         item.unit = unit;
+        item.tags = formTags;
         if (!item.unitDefault) item.unitDefault = unit;
         updatedItem = true;
       });
@@ -677,7 +789,8 @@
         price: isFree ? '' : String(price),
         unit: unit,
         unitDefault: unit,
-        free: isFree
+        free: isFree,
+        tags: formTags
       });
       saved = true;
     });
@@ -885,6 +998,13 @@
         render();
         return;
       }
+      var expiredToggle = t.closest('[data-role="toggle-expired"]');
+      if (expiredToggle) {
+        var expGid = expiredToggle.getAttribute('data-group-id');
+        collapseState['e:' + expGid] = !collapseState['e:' + expGid];
+        render();
+        return;
+      }
       var parentToggle = t.closest('[data-role="toggle-parent"]');
       if (parentToggle) {
         var data = loadPriceData();
@@ -924,6 +1044,11 @@
       if (!t || !t.classList) return;
       if (t.getAttribute && t.getAttribute('data-role') === 'toggle-enabled') {
         toggleEnabled(t);
+        return;
+      }
+      if (t.id === 'pf-tag-timed') {
+        var expiresInput = document.getElementById('pf-tag-expires');
+        if (expiresInput) expiresInput.hidden = !t.checked;
         return;
       }
       if (t.classList.contains('sub-unit-input') || t.classList.contains('unit-input')) {

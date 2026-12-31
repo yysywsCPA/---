@@ -786,6 +786,157 @@
     return dateInputFromIso(addDaysIso(iso, days));
   }
 
+  /* ==================== 价目标签：类型标签 / 限时标签 ==================== */
+  function normalizePriceTags(tags) {
+    if (!Array.isArray(tags)) return [];
+    var out = [];
+    var hasTimed = false;
+    var hasCategory = false;
+    tags.forEach(function (tag) {
+      if (!tag || typeof tag !== 'object') return;
+      if (tag.type === 'timed') {
+        if (hasTimed) return;
+        var ms = typeof tag.expiresAt === 'string' ? new Date(tag.expiresAt).getTime() : NaN;
+        if (!isFinite(ms)) return;
+        hasTimed = true;
+        out.push({ type: 'timed', expiresAt: new Date(ms).toISOString() });
+      } else if (tag.type === 'category') {
+        if (hasCategory) return;
+        var label = typeof tag.label === 'string' ? tag.label.trim().slice(0, 20) : '';
+        if (!label) return;
+        hasCategory = true;
+        out.push({ type: 'category', label: label });
+      }
+    });
+    return out;
+  }
+
+  function getCategoryTag(node) {
+    var tags = node && Array.isArray(node.tags) ? node.tags : [];
+    for (var i = 0; i < tags.length; i++) {
+      if (tags[i] && tags[i].type === 'category' && tags[i].label) return tags[i];
+    }
+    return null;
+  }
+
+  function getTimedTag(node) {
+    var tags = node && Array.isArray(node.tags) ? node.tags : [];
+    for (var i = 0; i < tags.length; i++) {
+      if (tags[i] && tags[i].type === 'timed' && tags[i].expiresAt) return tags[i];
+    }
+    return null;
+  }
+
+  function isTimedExpiredNode(node, now) {
+    var tag = getTimedTag(node);
+    if (!tag) return false;
+    var ms = new Date(tag.expiresAt).getTime();
+    var ts = typeof now === 'number' ? now : Date.now();
+    return isFinite(ms) && ms <= ts;
+  }
+
+  function formatTagTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso || '');
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  /** 类型标签 / 限时标签徽标 HTML（价目表与订单选择器共用）。 */
+  function tagBadgesHtml(node, now) {
+    var html = '';
+    var cat = getCategoryTag(node);
+    if (cat) html += '<span class="price-tag-badge price-tag-category">类型：' + esc(cat.label) + '</span>';
+    var timed = getTimedTag(node);
+    if (timed) {
+      var expired = isTimedExpiredNode(node, now);
+      html += '<span class="price-tag-badge price-tag-timed' + (expired ? ' is-expired' : '') + '">限时：' + esc(formatTagTime(timed.expiresAt)) + (expired ? '（已到期）' : '') + '</span>';
+    }
+    return html;
+  }
+
+  /** 将到期的限时项目自动停用，并移动到同级列表末尾（保持其余项目原顺序）。 */
+  function expirePriceDataObject(data, now) {
+    var ts = typeof now === 'number' ? now : Date.now();
+    var changed = false;
+    var newlyExpiredIds = [];
+    function expireList(list) {
+      if (!Array.isArray(list) || !list.length) return;
+      var active = [];
+      var expired = [];
+      list.forEach(function (node) {
+        if (node && getTimedTag(node) && isTimedExpiredNode(node, ts)) expired.push(node);
+        else active.push(node);
+      });
+      if (!expired.length) return;
+      expired.forEach(function (node) {
+        if (node.enabled !== false) {
+          node.enabled = false;
+          newlyExpiredIds.push(node.id);
+          changed = true;
+        }
+      });
+      var desired = active.concat(expired);
+      var orderChanged = desired.some(function (n, i) { return n !== list[i]; });
+      if (orderChanged) {
+        changed = true;
+        list.length = 0;
+        desired.forEach(function (n) { list.push(n); });
+      }
+    }
+    GAMES.forEach(function (g) {
+      (data[g.key] || []).forEach(function (group) {
+        if (!group) return;
+        if (group.kind) {
+          expireList(group.parents);
+          (group.parents || []).forEach(function (p) { expireList(p.children); });
+        } else {
+          expireList(group.items);
+        }
+      });
+    });
+    return { changed: changed, newlyExpiredIds: newlyExpiredIds };
+  }
+
+  /** 执行限时到期处理并写回本地存储；返回是否有变化。 */
+  function expireTimedPriceData(now) {
+    var ts = typeof now === 'number' ? now : Date.now();
+    var store = loadStore();
+    var data = getPriceData(store);
+    var res = expirePriceDataObject(data, ts);
+    if (!res.changed) return res;
+    updateStore(function (s) {
+      writePriceData(s, data);
+    });
+    return res;
+  }
+
+  /** 最近的未来限时到期时间戳（毫秒），没有未到期的限时标签时返回 null。 */
+  function nextTimedExpiry(priceData, now) {
+    var ts = typeof now === 'number' ? now : Date.now();
+    var next = null;
+    function scan(list) {
+      (list || []).forEach(function (node) {
+        var tag = node && getTimedTag(node);
+        if (!tag) return;
+        var ms = new Date(tag.expiresAt).getTime();
+        if (!isFinite(ms) || ms <= ts) return;
+        if (next === null || ms < next) next = ms;
+      });
+    }
+    GAMES.forEach(function (g) {
+      (priceData[g.key] || []).forEach(function (group) {
+        if (!group) return;
+        if (group.kind) {
+          scan(group.parents);
+          (group.parents || []).forEach(function (p) { scan(p.children); });
+        } else {
+          scan(group.items);
+        }
+      });
+    });
+    return next;
+  }
+
   window.DaiganData = {
     STORE_KEY: STORE_KEY,
     GAMES: GAMES,
@@ -843,6 +994,15 @@
     dateInputFromDate: dateInputFromDate,
     dateInputFromIso: dateInputFromIso,
     dateInputToIso: dateInputToIso,
-    addDaysToDateInput: addDaysToDateInput
+    addDaysToDateInput: addDaysToDateInput,
+    normalizePriceTags: normalizePriceTags,
+    getCategoryTag: getCategoryTag,
+    getTimedTag: getTimedTag,
+    isTimedExpiredNode: isTimedExpiredNode,
+    formatTagTime: formatTagTime,
+    tagBadgesHtml: tagBadgesHtml,
+    expirePriceDataObject: expirePriceDataObject,
+    expireTimedPriceData: expireTimedPriceData,
+    nextTimedExpiry: nextTimedExpiry
   };
 })();

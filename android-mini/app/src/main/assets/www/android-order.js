@@ -116,7 +116,8 @@
               parentId: parent.id,
               parentName: parent.name,
               childLabel: childLabel,
-              groupTitle: group.title
+              groupTitle: group.title,
+              tags: child.tags
             };
             leaves[child.id] = leaf;
             return leaf;
@@ -127,7 +128,8 @@
             name: parent.name,
             kindLabel: parent.kindLabel || '组合项',
             childLabel: childLabel,
-            children: children
+            children: children,
+            tags: parent.tags
           });
         });
       } else {
@@ -144,7 +146,8 @@
             parentName: '',
             groupTitle: group.title,
             meta: item.meta || '',
-            free: !!item.free
+            free: !!item.free,
+            tags: item.tags
           };
           leaves[item.id] = leaf;
           items.push({ id: item.id, name: item.name, children: null, leaf: leaf });
@@ -521,7 +524,7 @@
             '<button class="pk-parent-head" type="button" aria-expanded="' + (!collapsed) + '">' +
             '<span class="pk-caret">' + ICONS.chevronDown + '</span>' +
             '<span class="pk-info">' +
-            '<span class="pk-name">' + esc(item.name) + '<span class="kind-badge">' + esc(item.kindLabel) + '</span></span>' +
+            '<span class="pk-name">' + esc(item.name) + (D.tagBadgesHtml ? D.tagBadgesHtml(item) : '') + '<span class="kind-badge">' + esc(item.kindLabel) + '</span></span>' +
             '<span class="pk-meta">' + item.children.length + ' 个' + esc(item.childLabel) + ' · 子项自动合计</span>' +
             '</span>' +
             '<span class="pk-sum-wrap"><span class="pk-sum-lbl">已选</span><span class="pk-sum is-zero" data-parent-sum>¥0.00</span></span>' +
@@ -533,7 +536,7 @@
             html += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
               '<span class="pk-info">' +
               '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
-              '<span class="pk-row-meta">¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + '</span>' +
+              '<span class="pk-row-meta">¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + (D.tagBadgesHtml ? D.tagBadgesHtml(leaf) : '') + '</span>' +
               '</span>' +
               newStepperHtml(leaf.name, 0, 0, true, dailyMaxQty(leaf.id)) +
               '</div>';
@@ -544,7 +547,7 @@
           html += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
             '<span class="pk-info">' +
             '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
-            '<span class="pk-row-meta">' + esc(leaf.meta || (leaf.free ? '免费' : '')) + (leaf.meta || leaf.free ? ' · ' : '') + (leaf.free ? '免费' : '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit)) + '</span>' +
+            '<span class="pk-row-meta">' + esc(leaf.meta || (leaf.free ? '免费' : '')) + (leaf.meta || leaf.free ? ' · ' : '') + (leaf.free ? '免费' : '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit)) + (D.tagBadgesHtml ? D.tagBadgesHtml(leaf) : '') + '</span>' +
             '</span>' +
             newStepperHtml(leaf.name, 0, 0, true, dailyMaxQty(leaf.id)) +
             '</div>';

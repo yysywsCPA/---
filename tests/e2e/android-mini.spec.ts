@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+﻿import { test, expect, type Page } from '@playwright/test';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -2095,4 +2095,79 @@ test('android mini: price items, bundles and sub-items can be enabled/disabled a
   await page.goto(base + 'order-new.html');
   await page.locator('#open-picker').click();
   await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"]')).toHaveCount(1);
+});
+
+test('android mini: price items support type tags and timed tags (auto disable, move down and fold when expired)', async ({ page }) => {
+  await open(page, 'price.html');
+
+  // 1) 普通项目类型标签：普托 → 月卡
+  const hostGroup = page.locator('.group', { hasText: '托管养护' });
+  await hostGroup.locator('.group-head').click();
+  await page.getByRole('button', { name: '编辑项目普托' }).click();
+  await expect(page.locator('#pf-tag-category-field')).toBeVisible();
+  await expect(page.locator('#pf-tag-timed-field')).toBeVisible();
+  await page.locator('#pf-tag-category').fill('月卡');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新项目「普托」');
+  const putuoRow = hostGroup.locator('.price-item', { hasText: '普托' });
+  await expect(putuoRow).toContainText('类型：月卡');
+
+  // 2) 子项类型标签：主线·第一章矿脉 → 日常（子项不显示限时标签）
+  const taskGroup = page.locator('.group', { hasText: '任务' });
+  const mainList = page.locator('.sub-list[data-parent-id="main"]');
+  await mainList.locator('.sub-item').filter({ has: page.locator('input.sub-name[value="主线·第一章矿脉"]') }).getByRole('button', { name: '编辑子项主线·第一章矿脉' }).click();
+  await expect(page.locator('#pf-tag-category-field')).toBeVisible();
+  await expect(page.locator('#pf-tag-timed-field')).toBeHidden();
+  await page.locator('#pf-tag-category').fill('日常');
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新子项目「主线·第一章矿脉」');
+  const childRow = mainList.locator('.sub-item').filter({ has: page.locator('input.sub-name[value="主线·第一章矿脉"]') });
+  await expect(childRow).toContainText('类型：日常');
+
+  // 刷新后类型标签保留
+  await page.reload();
+  await page.locator('.group', { hasText: '托管养护' }).locator('.group-head').click();
+  await expect(page.locator('.group', { hasText: '托管养护' }).locator('.price-item', { hasText: '普托' })).toContainText('类型：月卡');
+
+  // 3) 限时标签：给「支线任务」设置 2.5 秒后到期，到期后自动停用、下移并折叠到「已到期项目」
+  const expiry = await page.evaluate(() => {
+    const d = new Date(Date.now() + 2500);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  });
+  const sideRow = page.locator('.group', { hasText: '任务' }).locator('.price-item--parent', { hasText: '支线任务' });
+  await sideRow.getByRole('button', { name: '编辑组合项支线任务' }).click();
+  await page.locator('#pf-tag-timed').check();
+  await expect(page.locator('#pf-tag-expires')).toBeVisible();
+  await page.locator('#pf-tag-expires').fill(expiry);
+  await page.locator('[data-pf-ok]').click();
+  await expect(page.locator('.toast')).toContainText('已更新组合项「支线任务」');
+  await expect(sideRow).toContainText('限时：');
+
+  // 到期后从默认列表消失，出现「展开已到期项目（1）」折叠条
+  await expect(page.locator('.group', { hasText: '任务' }).locator('.price-item--parent', { hasText: '支线任务' })).toHaveCount(0, { timeout: 12000 });
+  const expiredToggle = page.locator('.group', { hasText: '任务' }).getByRole('button', { name: '展开已到期项目（1）' });
+  await expect(expiredToggle).toBeVisible();
+  await expect(expiredToggle).toHaveAttribute('aria-expanded', 'false');
+  await expiredToggle.click();
+  const revealed = page.locator('.group', { hasText: '任务' }).locator('.price-item--parent', { hasText: '支线任务' });
+  await expect(revealed).toBeVisible();
+  await expect(revealed).toContainText('已停用');
+  await expect(revealed).toContainText('（已到期）');
+  await expect(revealed.getByRole('checkbox', { name: '启用组合项 支线任务' })).not.toBeChecked();
+
+  // 4) 订单选择器展示类型标签，且不显示已到期停用的项目
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('.pk-body')).toContainText('类型：月卡');
+  await expect(page.locator('.pk-body')).toContainText('类型：日常');
+  await expect(page.locator('.pk-parent[data-parent-id="side"]')).toHaveCount(0);
+  await expect(page.locator('.pk-parent[data-parent-id="main"]')).toHaveCount(1);
+  await page.locator('#picker-close').click();
+
+  // 5) 刷新后已到期项目仍在折叠区中，默认列表不显示
+  await open(page, 'price.html');
+  await expect(page.locator('.group', { hasText: '任务' }).locator('.price-item--parent', { hasText: '支线任务' })).toHaveCount(0);
+  await page.locator('.group', { hasText: '任务' }).getByRole('button', { name: '展开已到期项目（1）' }).click();
+  await expect(page.locator('.group', { hasText: '任务' }).locator('.price-item--parent', { hasText: '支线任务' })).toContainText('已停用');
 });

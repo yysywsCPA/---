@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -571,5 +571,27 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     const homeJs = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
     expect(homeJs).toContain('mo-progress');
     expect(homeJs).toContain('订单完成进度');
+  });
+
+  it('supports category tags and timed tags on Android price items with auto expiry, move-down and folding', () => {
+    const dataJs = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    for (const fn of ['normalizePriceTags', 'getCategoryTag', 'getTimedTag', 'tagBadgesHtml', 'expirePriceDataObject', 'expireTimedPriceData', 'nextTimedExpiry']) {
+      expect(dataJs, fn).toContain(fn);
+    }
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-data.js'), 'utf8')).toBe(dataJs);
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    for (const marker of ['pf-tag-category', 'pf-tag-timed', 'pf-tag-expires', 'toggle-expired', 'scheduleExpiry', '已到期项目']) {
+      expect(priceJs, marker).toContain(marker);
+    }
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-price.js'), 'utf8')).toBe(priceJs);
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    expect(orderJs).toContain('tagBadgesHtml');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-order.js'), 'utf8')).toBe(orderJs);
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.price-tag-badge');
+    expect(css).toContain('.expired-toggle');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
+    const js = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(js).toContain('expireTimedPriceData');
   });
 });

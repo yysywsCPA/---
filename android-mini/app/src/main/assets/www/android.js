@@ -151,6 +151,14 @@
   wireSettingsEntry();
   applyAppearance();
   applyUsername();
+  // 限时标签到期处理：进入任意页面前先把已到期的项目自动停用并下移
+  if (window.DaiganData && typeof window.DaiganData.expireTimedPriceData === 'function') {
+    try {
+      window.DaiganData.expireTimedPriceData();
+    } catch (e) {
+      // ignore
+    }
+  }
   if (window.DaiganPrice) window.DaiganPrice.init();
   initHome();
   initOrders();
