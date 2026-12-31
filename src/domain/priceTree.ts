@@ -176,12 +176,14 @@ export function getLinkedItemIds(item: Pick<PriceItem, 'linkedItemIds' | 'linked
   return Array.from(new Set(ids.filter(Boolean)));
 }
 
-/** Selected child ids of a linked target, or null when the target does not allow choosing sub-items. */
+/**
+ * 已保存的子项选择（数组）；未保存过子项选择时返回 null（表示包含全部启用子项）。
+ * 只要用户在关联项目里显式勾选过子项，无论被关联项目是否开启“关联时允许选择子项目”，都按保存的选择计算。
+ */
 export function getLinkedChildSelectionIds(
   source: Pick<PriceItem, 'linkedItemChildIds'>,
   target: Pick<PriceItem, 'id' | 'allowLinkedChildSelection'>,
 ): string[] | null {
-  if (!target.allowLinkedChildSelection) return null;
   const ids = source.linkedItemChildIds?.[target.id];
   if (!Array.isArray(ids)) return null;
   return Array.from(new Set(ids));
@@ -232,10 +234,12 @@ export function normalizeLinkedItemChildIds(
   const out: Record<string, string[]> = {};
   for (const id of ids) {
     const target = allItems.find((i) => i.id === id);
-    if (!target || !target.allowLinkedChildSelection) continue;
+    if (!target) continue;
     if (!targetHasSelectableContent(target, allItems)) continue;
     const validIds = new Set(getLinkedContentLeafIds(target, allItems));
     const hasRaw = !!selections && Object.prototype.hasOwnProperty.call(selections, id);
+    // 未显式选择时：开启“关联时允许选择子项目”的项目默认全选；未开启的项目不保存选择（按全部启用子项计算）
+    if (!hasRaw && !target.allowLinkedChildSelection) continue;
     const raw = hasRaw ? (selections?.[id] ?? []) : Array.from(validIds);
     out[id] = Array.from(new Set(raw.filter((cid) => validIds.has(cid))));
   }
@@ -440,7 +444,7 @@ export function getLinkedTargetCents(
 ): number {
   if (visited.has(target.id)) return 0;
   const qty = resolveLinkedQuantity(target, source.linkedItemQuantities);
-  const selectedIds = target.allowLinkedChildSelection ? (source.linkedItemChildIds?.[target.id] ?? null) : null;
+  const selectedIds = getLinkedChildSelectionIds(source, target);
   const leaves = contentTargetLeaves(target, allItems, new Set(visited), 1, selectedIds);
   const nextVisited = new Set(visited);
   nextVisited.add(target.id);

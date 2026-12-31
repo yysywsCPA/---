@@ -1,4 +1,4 @@
-﻿import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
 import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
 import {
@@ -340,7 +340,8 @@ export function ItemFormModal({
       let label = groupName ? `${groupName} / ${target.name}` : target.name;
       if (qty > 1) label += ` ×${qty}`;
       const leafIds = getLinkedContentLeafIds(target, items);
-      if (target.allowLinkedChildSelection && targetHasSelectableContent(target, items) && leafIds.length > 0) {
+      const hasExplicitSelection = Object.prototype.hasOwnProperty.call(linkedChildSelections, target.id);
+      if ((target.allowLinkedChildSelection || hasExplicitSelection) && targetHasSelectableContent(target, items) && leafIds.length > 0) {
         const chosen = linkedChildSelections[target.id] ?? leafIds;
         const chosenSet = new Set(chosen);
         const count = leafIds.filter((id) => chosenSet.has(id)).length;
@@ -383,6 +384,15 @@ export function ItemFormModal({
     }
   };
 
+  /** 勾选子项时如该项目尚未关联，则自动勾选关联它（默认名称 / 单位沿用原逻辑）。 */
+  const linkTargetIfNeeded = (target: PriceItem) => {
+    if (linkedItemIds.includes(target.id)) return;
+    setLinkedItemIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+    setLinkedQuantities((prev) => ({ ...prev, [target.id]: resolveLinkedQuantity(target, prev) }));
+    if (!name.trim()) setName(target.name);
+    if (!unit.trim()) setUnit(target.unit);
+  };
+
   const updateLinkedQuantity = (targetId: string, raw: string) => {
     const num = raw.trim() === '' ? 1 : Number(raw);
     if (!Number.isFinite(num)) return;
@@ -390,11 +400,20 @@ export function ItemFormModal({
     setLinkedQuantities((prev) => ({ ...prev, [targetId]: qty }));
   };
 
-  const toggleLinkedChild = (targetId: string, childId: string) => {
+  const toggleLinkedChild = (target: PriceItem, childId: string) => {
+    if (!linkedItemIds.includes(target.id)) {
+      // 未勾选关联项目时直接勾选子项：自动关联该项目，并且只包含刚勾选的子项
+      linkTargetIfNeeded(target);
+      setLinkedChildSelections((prev) => ({ ...prev, [target.id]: [childId] }));
+      setError(null);
+      return;
+    }
+    const allLeaves = contentForTarget(target).leaves.map((c) => c.id);
     setLinkedChildSelections((prev) => {
-      const current = prev[targetId] ?? [];
+      // 未显式选择过子项时默认包含全部启用子项，再在全部基础上勾选 / 取消
+      const current = Object.prototype.hasOwnProperty.call(prev, target.id) ? prev[target.id] : allLeaves;
       const has = current.includes(childId);
-      return { ...prev, [targetId]: has ? current.filter((id) => id !== childId) : [...current, childId] };
+      return { ...prev, [target.id]: has ? current.filter((id) => id !== childId) : [...current, childId] };
     });
     setError(null);
   };
@@ -415,9 +434,8 @@ export function ItemFormModal({
         <input
           type="checkbox"
           checked={interactive ? selectedChildIds.includes(child.id) : includedAll}
-          disabled={!interactive}
           aria-label={`关联子项目 ${child.name}`}
-          onChange={() => toggleLinkedChild(target.id, child.id)}
+          onChange={() => toggleLinkedChild(target, child.id)}
         />
         <span className="item-link-child-name">
           {prefixGroup ? `${prefixGroup} · ` : ''}
@@ -473,10 +491,13 @@ export function ItemFormModal({
     if (isLinked) {
       for (const id of linkedItemIds) {
         const target = items.find((i) => i.id === id);
-        if (!target || !target.allowLinkedChildSelection) continue;
+        if (!target) continue;
         if (!targetHasSelectableContent(target, items)) continue;
         const leaves = contentForTarget(target).leaves;
         if (leaves.length === 0) continue;
+        const hasRaw = Object.prototype.hasOwnProperty.call(linkedChildSelections, id);
+        // 显式勾选过子项（即使被关联项目未开启“关联时允许选择子项目”）也保存选择；否则仅开启该开关的项目默认全选
+        if (!hasRaw && !target.allowLinkedChildSelection) continue;
         const raw = linkedChildSelections[id];
         linkedItemChildIds[id] = raw ?? leaves.map((c) => c.id);
       }
@@ -679,16 +700,16 @@ export function ItemFormModal({
                   const content = linkContents.get(target.id) ?? contentForTarget(target);
                   const contentLeaves = content.leaves;
                   const hasSelectable = targetHasSelectableContent(target, items);
-                  // 有可查看的子项即可展开预览，无需先勾选关联；勾选且允许选择子项时才可勾选子项
+                  // 有子项即可展开并直接勾选子项（无需先勾选关联项目；勾选子项会自动关联该项目）
                   const canShowChildren = hasSelectable && contentLeaves.length > 0;
-                  const interactiveChildren = checked && !!target.allowLinkedChildSelection && canShowChildren;
+                  const defaultExpanded = checked && !!target.allowLinkedChildSelection && canShowChildren;
                   const childMatched =
                     !!linkKeywordTrimmed &&
                     !target.name.toLowerCase().includes(linkKeywordTrimmed) &&
                     !groupName.toLowerCase().includes(linkKeywordTrimmed) &&
                     contentLeaves.some((leaf) => leaf.name.toLowerCase().includes(linkKeywordTrimmed));
                   const childTargetCollapsed =
-                    childMatched ? false : (collapsedChildTargets[target.id] ?? !interactiveChildren);
+                    childMatched ? false : (collapsedChildTargets[target.id] ?? !defaultExpanded);
                   const selectedChildIds = linkedChildSelections[target.id] ?? contentLeaves.map((c) => c.id);
                   const selectedChildCount = contentLeaves.filter((c) => selectedChildIds.includes(c.id)).length;
                   return (
@@ -746,13 +767,11 @@ export function ItemFormModal({
                       {canShowChildren && !childTargetCollapsed && (
                         <div className="item-link-children" data-testid={`item-link-children-${target.id}`}>
                           <div className="item-link-children-head">
-                            {interactiveChildren
+                            {checked
                               ? `选择要包含的子项目（已选 ${selectedChildCount}/${contentLeaves.length}）`
-                              : checked
-                                ? `包含全部启用子项目（共 ${contentLeaves.length} 个）`
-                                : `子项目预览（共 ${contentLeaves.length} 个，勾选左侧复选框后可选择要包含的子项目）`}
+                              : `子项目预览（共 ${contentLeaves.length} 个，勾选子项后将自动关联该项目）`}
                           </div>
-                          {renderTargetChildren(target, content, selectedChildIds, interactiveChildren, checked)}
+                          {renderTargetChildren(target, content, selectedChildIds, checked, false)}
                         </div>
                       )}
                     </div>
@@ -773,11 +792,7 @@ export function ItemFormModal({
               ) : (
                 linkedTargets.map((target) => {
                   const content = contentForTarget(target);
-                  if (
-                    !target.allowLinkedChildSelection ||
-                    !targetHasSelectableContent(target, items) ||
-                    content.leaves.length === 0
-                  ) {
+                  if (!targetHasSelectableContent(target, items) || content.leaves.length === 0) {
                     return (
                       <div key={target.id} className="muted">
                         {target.name}：包含全部启用子项目

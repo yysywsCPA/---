@@ -241,7 +241,7 @@ export function PricePage() {
     keyPrefix: string,
     nestedDepth: number,
   ) => {
-    const childChecked = topTarget.allowLinkedChildSelection ? selectedSet.has(leaf.id) : true;
+    const childChecked = selectedSet.has(leaf.id);
     return (
       <div
         key={`${keyPrefix}${leaf.id}`}
@@ -255,7 +255,6 @@ export function PricePage() {
           type="checkbox"
           className="linked-leaf-check"
           checked={childChecked}
-          disabled={!topTarget.allowLinkedChildSelection}
           aria-label={`包含子项目 ${leaf.name}`}
           onChange={() => toggleLinkedChild(parent, topTarget, leaf.id, allLeaves)}
         />
@@ -301,6 +300,7 @@ export function PricePage() {
     const groupLeaves = flattenLinkedGroupLeaves([g]);
     const selectedCount = groupLeaves.filter((leaf) => selectedSet.has(leaf.id)).length;
     const groupName = groups.find((gr) => gr.id === g.target.groupId)?.name ?? '';
+    const hasStoredSelection = Object.prototype.hasOwnProperty.call(parent.linkedItemChildIds ?? {}, topTarget.id);
     return (
       <Fragment key={`${pathKey}${g.target.id}`}>
         <div
@@ -320,8 +320,8 @@ export function PricePage() {
             <div className="row row-wrap">
               <span className="price-item-name">{g.target.name}</span>
               <Badge tone="violet">关联项目{groupName ? ` · ${groupName}` : ''}</Badge>
-              <Badge tone={topTarget.allowLinkedChildSelection ? 'blue' : 'neutral'}>
-                {topTarget.allowLinkedChildSelection
+              <Badge tone={topTarget.allowLinkedChildSelection || hasStoredSelection ? 'blue' : 'neutral'}>
+                {topTarget.allowLinkedChildSelection || hasStoredSelection
                   ? `已选 ${selectedCount}/${groupLeaves.length} 子项`
                   : `全部 ${groupLeaves.length} 个子项`}
               </Badge>
@@ -729,9 +729,12 @@ export function PricePage() {
                                         content.directChildren.length > 0 || content.linkedGroups.length > 0;
                                       const linkedKey = `linked:${item.id}:${target.id}`;
                                       const targetExpanded = !!expanded[linkedKey];
-                                      const selectedChildIds = target.allowLinkedChildSelection
-                                        ? (item.linkedItemChildIds?.[target.id] ?? content.leaves.map((c) => c.id))
-                                        : content.leaves.map((c) => c.id);
+                                      const hasStoredSelection = Object.prototype.hasOwnProperty.call(
+                                        item.linkedItemChildIds ?? {},
+                                        target.id,
+                                      );
+                                      const selectedChildIds =
+                                        item.linkedItemChildIds?.[target.id] ?? content.leaves.map((c) => c.id);
                                       const selectedSet = new Set(selectedChildIds);
                                       const selectedCount = content.leaves.filter((c) => selectedSet.has(c.id)).length;
                                       const qty = resolveLinkedQuantity(target, item.linkedItemQuantities);
@@ -763,8 +766,8 @@ export function PricePage() {
                                                   关联项目{targetGroupName ? ` · ${targetGroupName}` : ''}
                                                 </Badge>
                                                 {targetIsBundle && (
-                                                  <Badge tone={target.allowLinkedChildSelection ? 'blue' : 'neutral'}>
-                                                    {target.allowLinkedChildSelection
+                                                  <Badge tone={target.allowLinkedChildSelection || hasStoredSelection ? 'blue' : 'neutral'}>
+                                                    {target.allowLinkedChildSelection || hasStoredSelection
                                                       ? `已选 ${selectedCount}/${content.leaves.length} 子项`
                                                       : `全部 ${content.leaves.length} 个子项`}
                                                   </Badge>

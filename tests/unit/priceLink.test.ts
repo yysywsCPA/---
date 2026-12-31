@@ -306,6 +306,7 @@ describe('priceTree multi-linked sub-item pricing', () => {
       price: 5000,
     });
     const l1 = makePriceItem({ id: 'l1', groupId: 'g-map', parentId: 'lockedBundle', name: '武陵城', price: 5000, sort: 1 });
+    const l2 = makePriceItem({ id: 'l2', groupId: 'g-map', parentId: 'lockedBundle', name: '清波寨', price: 2000, sort: 2 });
     const parent = makePriceItem({ id: 'parent', groupId: 'g-pack', name: '开荒套餐', autoPrice: 'sum-children', price: 0 });
     const child = makePriceItem({
       id: 'child',
@@ -325,15 +326,17 @@ describe('priceTree multi-linked sub-item pricing', () => {
       linkedItemIds: ['lockedBundle'],
       linkedItemChildIds: { lockedBundle: ['l1'] },
     });
-    const items = [bundle, b1, b2, b3, lockedBundle, l1, parent, child, lockedChild];
+    const items = [bundle, b1, b2, b3, lockedBundle, l1, l2, parent, child, lockedChild];
 
     expect(getLinkedChildSelectionIds(child, bundle)).toEqual(['b1']);
-    expect(getLinkedChildSelectionIds(lockedChild, lockedBundle)).toBeNull();
+    // 显式勾选过子项时，即使被关联项目未开启“关联时允许选择子项目”，也按已保存的选择计算
+    expect(getLinkedChildSelectionIds(lockedChild, lockedBundle)).toEqual(['l1']);
     expect(childPriceCents(child, items)).toBe(4000);
     expect(getEffectivePrice(child, items)).toBe(4000);
-    expect(childPriceCents(lockedChild, items)).toBe(5000); // switch off -> selection ignored, full target
+    expect(childPriceCents(lockedChild, items)).toBe(5000); // 仅包含已勾选的 l1（5000），而不是全部子项 7000
+    expect(childPriceCents({ ...lockedChild, linkedItemChildIds: {} }, items)).toBe(7000); // 未显式选择时包含全部启用子项
     expect(linkedTargetNames(child, items)).toBe('四号谷地（已选 1/2 子项）');
-    expect(linkedTargetNames(lockedChild, items)).toBe('武陵');
+    expect(linkedTargetNames(lockedChild, items)).toBe('武陵（已选 1/2 子项）');
     expect(priceLabelWithItems(child, items)).toBe('¥40.00');
     expect(getEffectivePrice(parent, items)).toBe(9000);
     const idx = buildPriceIndex(items);
@@ -371,7 +374,10 @@ describe('priceTree multi-linked sub-item pricing', () => {
       bundle: ['b1'],
     });
     expect(normalizeLinkedItemChildIds(['bundle'], { bundle: [] }, items)).toEqual({ bundle: [] });
-    expect(normalizeLinkedItemChildIds(['lockedBundle'], { lockedBundle: ['l1'] }, items)).toEqual({});
+    expect(normalizeLinkedItemChildIds(['lockedBundle'], undefined, items)).toEqual({});
+    expect(normalizeLinkedItemChildIds(['lockedBundle'], { lockedBundle: ['l1'] }, items)).toEqual({
+      lockedBundle: ['l1'],
+    });
   });
 
   it('expands nested linked projects up to 3 levels with free leaf selection and enforces the depth limit', () => {
