@@ -806,7 +806,7 @@ export function PricePage() {
                                             </div>
                                             <div className="price-item-price mono-num">
                                               {priceText}
-                                              {displayUnit && <span className="price-unit"> / {displayUnit}</span>}
+                                              {displayUnit && qty <= 1 && <span className="price-unit"> / {displayUnit}</span>}
                                             </div>
                                             <div className="price-item-controls">
                                               {target.allowLinkedQuantity && (

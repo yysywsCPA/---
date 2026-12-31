@@ -1,4 +1,4 @@
-﻿import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
 import type { GameCategory, LinkedItemOverride, PriceGroup, PriceItem, PriceType } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
 import {
@@ -1167,6 +1167,7 @@ export function LinkedItemSettingsModal({
   const [price, setPrice] = useState<Cents | null>(null);
   const [minPrice, setMinPrice] = useState<Cents | null>(null);
   const [maxPrice, setMaxPrice] = useState<Cents | null>(null);
+  const [unitMode, setUnitMode] = useState<'follow' | 'custom'>('follow');
   const [unit, setUnit] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -1186,7 +1187,13 @@ export function LinkedItemSettingsModal({
       setMinPrice(null);
       setMaxPrice(null);
     }
-    setUnit(o?.unit ?? '');
+    if (o && o.unit !== undefined) {
+      setUnitMode('custom');
+      setUnit(o.unit);
+    } else {
+      setUnitMode('follow');
+      setUnit('');
+    }
     setError(null);
   }, [open, source, target]);
 
@@ -1236,8 +1243,10 @@ export function LinkedItemSettingsModal({
         override.maxPrice = null;
       }
     }
-    const u = unit.trim().slice(0, 10);
-    if (u) override.unit = u;
+    if (unitMode === 'custom') {
+      // 自定义单位允许留空：表示这次关联不显示单位（仍不影响被关联项目本身的单位）
+      override.unit = unit.trim().slice(0, 10);
+    }
     if (override.priceType === undefined && override.unit === undefined) {
       saveOverride(null);
       return;
@@ -1308,15 +1317,34 @@ export function LinkedItemSettingsModal({
             {priceType === 'free' && <div className="hint-box">免费：这次关联按 ¥0.00 计算。</div>}
           </>
         )}
-        <Field label="单位" htmlFor="link-override-unit" hint={`留空表示跟随被关联项目的单位（当前：${target.unit || '无单位'}）`}>
-          <TextInput
-            id="link-override-unit"
-            aria-label="关联项目自定义单位"
-            value={unit}
-            maxLength={10}
-            placeholder={target.unit ? `跟随：${target.unit}` : '跟随被关联项目'}
-            onChange={(e) => setUnit(e.target.value)}
+        <Field
+          label="单位"
+          htmlFor="link-override-unit"
+          hint={
+            unitMode === 'follow'
+              ? `跟随被关联项目的单位（当前：${target.unit || '无单位'}），不会修改它在所属分组里的单位。`
+              : '自定义单位只作用于当前关联；留空表示不显示单位，不会修改被关联项目在所属分组里的单位。'
+          }
+        >
+          <SegmentedControl
+            ariaLabel="关联项目单位方式"
+            value={unitMode}
+            onChange={setUnitMode}
+            options={[
+              { value: 'follow', label: '跟随被关联项目' },
+              { value: 'custom', label: '自定义单位' },
+            ]}
           />
+          {unitMode === 'custom' && (
+            <TextInput
+              id="link-override-unit"
+              aria-label="关联项目自定义单位"
+              value={unit}
+              maxLength={10}
+              placeholder="留空表示不显示单位"
+              onChange={(e) => setUnit(e.target.value)}
+            />
+          )}
         </Field>
         {error && (
           <div className="field-error" role="alert">

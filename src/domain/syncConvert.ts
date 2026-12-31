@@ -193,7 +193,7 @@ function mapAndroidLinkedFields(
           item.maxPrice = Math.max(min, toCents(o.maxPrice));
         }
       }
-      if (typeof o.unit === 'string' && o.unit.trim()) item.unit = o.unit.trim().slice(0, 10);
+      if (typeof o.unit === 'string') item.unit = o.unit.trim().slice(0, 10);
       if (item.priceType !== undefined || item.unit !== undefined) ov[`android-i-${defKey}-${id}`] = item;
     }
     if (Object.keys(ov).length > 0) out.linkedItemOverrides = ov;

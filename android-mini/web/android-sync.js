@@ -584,7 +584,7 @@
                 outO.price = '0';
               }
             }
-            if (typeof o.unit === 'string' && o.unit.trim()) outO.unit = o.unit.trim().slice(0, 10);
+            if (typeof o.unit === 'string') outO.unit = o.unit.trim().slice(0, 10);
             if (outO.priceType || outO.unit) ov['pc-' + key + '-' + id] = outO;
           });
           if (Object.keys(ov).length) out.linkedItemOverrides = ov;

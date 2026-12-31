@@ -287,8 +287,8 @@ export function normalizeLinkedItemOverrides(
       }
     }
     if (typeof raw.unit === 'string') {
-      const u = raw.unit.trim().slice(0, 10);
-      if (u) o.unit = u;
+      // 保留空字符串：表示这次关联明确不显示单位（与未设置 = 跟随被关联项目单位区分）
+      o.unit = raw.unit.trim().slice(0, 10);
     }
     if (o.priceType !== undefined || o.unit !== undefined) out[id] = o;
   }
@@ -451,6 +451,22 @@ export function getLinkedContentGroups(
         quantity: resolveLinkedQuantity(target, child.linkedItemQuantities),
       });
       continue;
+    }
+    if (override && override.unit !== undefined) {
+      // 仅自定义单位：若被关联项目本身没有子项 / 嵌套关联，则按单个项目应用自定义单位
+      const hasStructure =
+        getChildItems(allItems, target.id).filter((c) => c.enabled).length > 0 ||
+        getLinkedItemIds(target).length > 0;
+      if (!hasStructure) {
+        out.push({
+          target,
+          groupName: groupById.get(target.groupId)?.name ?? '',
+          isBundle: false,
+          items: [{ ...target, unit: override.unit }],
+          quantity: resolveLinkedQuantity(target, child.linkedItemQuantities),
+        });
+        continue;
+      }
     }
     const children = getChildItems(allItems, target.id).filter((c) => c.enabled);
     const selectedChildIds = getLinkedChildSelectionIds(child, target);

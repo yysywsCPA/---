@@ -279,9 +279,15 @@ export function ItemPicker({
           )}
         </span>
         <span className="picker-item-price mono-num">
-          {priceLabelWithItems(leaf, items)}
-          {leaf.unit ? ` / ${leaf.unit}` : ''}
-          {unit.quantity > 1 ? ` ×${unit.quantity}` : ''}
+          {unit.quantity > 1 ? (
+            // 设置数量后展示总价（数量已包含在总价中），不再在总价后附加单位
+            formatCents(unitPriceCents(unit, items))
+          ) : (
+            <>
+              {priceLabelWithItems(leaf, items)}
+              {leaf.unit ? ` / ${leaf.unit}` : ''}
+            </>
+          )}
         </span>
       </label>
     );

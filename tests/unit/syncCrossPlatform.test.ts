@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+﻿import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore } from '@/store/appStore';
 import { importManualSyncCode } from '@/domain/sync';
 
@@ -242,7 +242,7 @@ describe('cross-platform sync code: browser imports Android daigan-mini-sync cod
             linkedItemChildIds: { sihaogudi: ['map-mine'] },
             linkedItemOverrides: {
               jingtu: { priceType: 'fixed', price: '88', unit: '套' },
-              sihaogudi: { unit: '份' },
+              sihaogudi: { unit: '' },
             },
           },
           { id: 'off', name: '停用项目', meta: '', price: '10', unit: '次', unitDefault: '次', free: false, enabled: false },
@@ -299,7 +299,7 @@ describe('cross-platform sync code: browser imports Android daigan-mini-sync cod
     // 关联内独立设置随同步码保留：精托自定义 88 / 套 ×2，四号谷地只自定义单位（价格仍按所选子项 40）
     expect(putuo.linkedItemOverrides).toEqual({
       'android-i-endfield-jingtu': { priceType: 'fixed', price: 8800, unit: '套' },
-      'android-i-endfield-sihaogudi': { unit: '份' },
+      'android-i-endfield-sihaogudi': { unit: '' },
     });
     expect(putuo.price).toBe(21600);
 

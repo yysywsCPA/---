@@ -1059,7 +1059,9 @@
 
   function linkedOverrideUnit(source, targetId) {
     var o = getLinkedOverride(source, targetId);
-    return o && typeof o.unit === 'string' && o.unit.trim() ? o.unit.trim() : '';
+    if (!o || typeof o.unit !== 'string') return null;
+    // 空字符串表示这次关联明确不显示单位；null 表示跟随被关联项目的单位
+    return o.unit.trim().slice(0, 10);
   }
 
   function nodeOwnPriceCents(node) {
@@ -1165,8 +1167,8 @@
               ? '¥' + (override.minPrice || '0') + '–' + (override.maxPrice || '0')
               : '¥' + (override.price || '0');
           label += '（自定义价 ' + ovText + (override.unit ? ' / ' + override.unit : '') + '）';
-        } else if (typeof override.unit === 'string' && override.unit.trim()) {
-          label += '（自定义单位 ' + override.unit.trim() + '）';
+        } else if (typeof override.unit === 'string') {
+          label += override.unit.trim() ? '（自定义单位 ' + override.unit.trim() + '）' : '（无单位）';
         }
       }
       var selected = getLinkedChildSelection(node, target);

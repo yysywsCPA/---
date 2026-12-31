@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+﻿import { test, expect } from '@playwright/test';
 import { navTo } from './helpers';
 
 test('price list: linked projects can set quantity when enabled on the target, and picker/order apply the quantity', async ({ page }) => {
@@ -104,7 +104,7 @@ test('price list: linked projects can set quantity when enabled on the target, a
 
   const putuoLeaf = linkedContent.locator('.picker-linked-leaf', { hasText: '托管 · 普托' });
   await expect(putuoLeaf).toContainText('数量 ×2');
-  await expect(putuoLeaf.locator('.picker-item-price')).toContainText('¥100.00 / 月 ×2');
+  await expect(putuoLeaf.locator('.picker-item-price')).toHaveText('¥200.00');
   await putuoLeaf.locator('input[type=checkbox]').check();
   await expect(foot).toContainText('已选 1 项 · 合计 ¥200.00');
   await expect(packPicker.locator('.picker-item-price')).toContainText('已选 ¥200.00');
@@ -121,7 +121,7 @@ test('price list: linked projects can set quantity when enabled on the target, a
   await sgTarget.getByRole('button', { name: '展开子项 四号谷地' }).click();
   const hubLeaf = linkedContent.locator('.picker-linked-leaf.is-nested', { hasText: '枢纽区' });
   await expect(hubLeaf).toContainText('数量 ×2');
-  await expect(hubLeaf.locator('.picker-item-price')).toContainText('¥40.00 / 图 ×2');
+  await expect(hubLeaf.locator('.picker-item-price')).toHaveText('¥80.00');
   await hubLeaf.locator('input[type=checkbox]').check();
   await expect(foot).toContainText('已选 3 项 · 合计 ¥460.00');
   await expect(sgTarget.locator('.picker-item-price')).toContainText('已选 ¥80.00');

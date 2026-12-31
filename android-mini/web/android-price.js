@@ -143,11 +143,21 @@
     var linked = D.getLinkedIds(item).length > 0;
     var priceHtml;
     if (linked) {
-      var unitDefaultL = item.unitDefault || item.unit || '月';
-      var itemUnitValueL = typeof item.unit === 'string' ? item.unit : unitDefaultL;
+      // 关联项目行只展示关联后的合计价格（数量 > 1 时显示总价、不再附带单位）；单位在关联设置里独立配置，不改本分组项目
+      var linkedIdsI = D.getLinkedIds(item);
+      var linkedDisplayUnit = '';
+      if (linkedIdsI.length === 1 && linkIndex && linkIndex[linkedIdsI[0]]) {
+        var tgtI = linkIndex[linkedIdsI[0]].node;
+        var qtyI = D.getLinkedQty(tgtI, item);
+        if (qtyI <= 1) {
+          var ovUnitI = D.linkedOverrideUnit(item, linkedIdsI[0]);
+          if (ovUnitI !== null) linkedDisplayUnit = ovUnitI;
+          else linkedDisplayUnit = typeof tgtI.unit === 'string' ? tgtI.unit : (tgtI.childUnit || '');
+        }
+      }
       priceHtml = '<div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-linked-price>' +
         D.centsToPrice(D.getEffectivePriceCents(linkIndex || {}, item)) + '</span>' +
-        unitEditHtml('unit-input', itemUnitValueL, unitDefaultL, item.name + ' 单位') + '</div>';
+        (linkedDisplayUnit ? '<span class="price-unit"> / ' + D.esc(linkedDisplayUnit) + '</span>' : '') + '</div>';
     } else if (item.free) {
       priceHtml = '<div class="pi-price pi-price--free">免费</div>';
     } else {
@@ -661,6 +671,7 @@
       var ov = existingOverrides[oid] || {};
       var priceVal = ov.priceType === 'fixed' ? String(ov.price || '') : ov.priceType === 'free' ? '0' : ov.priceType === 'range' ? String(ov.minPrice || '') : '';
       overrideInputs[oid] = { price: priceVal, unit: typeof ov.unit === 'string' ? ov.unit : '' };
+      overrideInputs[oid].followUnit = !(typeof ov.unit === 'string');
     });
     formState.linked.overrides = existingOverrides;
     formState.linked.overrideInputs = overrideInputs;
@@ -727,7 +738,25 @@
 
   function currentLinkSource() {
     var lk = formState && formState.linked ? formState.linked : { ids: [], quantities: {}, childIds: {} };
-    return { linkedItemIds: lk.ids || [], linkedItemQuantities: lk.quantities || {}, linkedItemChildIds: lk.childIds || {} };
+    var overrides = {};
+    (lk.ids || []).forEach(function (id) {
+      var inp = lk.overrideInputs && lk.overrideInputs[id];
+      if (!inp) return;
+      var o = {};
+      var priceRaw = String(inp.price === undefined || inp.price === null ? '' : inp.price).trim();
+      if (priceRaw !== '') {
+        o.priceType = 'fixed';
+        o.price = D.centsToPrice(D.priceToCents(priceRaw));
+      }
+      if (inp.followUnit === false) o.unit = String(inp.unit === undefined || inp.unit === null ? '' : inp.unit).trim().slice(0, 10);
+      if (o.priceType || o.unit !== undefined) overrides[id] = o;
+    });
+    return {
+      linkedItemIds: lk.ids || [],
+      linkedItemQuantities: lk.quantities || {},
+      linkedItemChildIds: lk.childIds || {},
+      linkedItemOverrides: overrides
+    };
   }
 
   function updateLinkSummary() {
@@ -815,14 +844,16 @@
         (target.allowLinkedQuantity ? '<span class="kind-badge">可设数量</span>' : '') + (target.allowLinkedChildSelection ? '<span class="kind-badge">可选子项</span>' : '') +
         '</span><span class="pf-link-price">¥' + D.esc(priceText) + (unitText ? ' / ' + D.esc(unitText) : '') + '</span></span></label>' +
         (checked && target.allowLinkedQuantity
-          ? '<label class="pf-link-qty">数量<input type="number" min="1" max="999" step="1" data-role="link-qty" data-target-id="' + D.esc(id) + '" value="' + D.getLinkedQty(target, lk) + '" aria-label="关联 ' + D.esc(target.name) + ' 数量"></label>'
+          ? '<label class="pf-link-qty">数量<input type="number" min="1" max="999" step="1" data-role="link-qty" data-target-id="' + D.esc(id) + '" value="' + D.getLinkedQty(target, { linkedItemQuantities: lk.quantities }) + '" aria-label="关联 ' + D.esc(target.name) + ' 数量"></label>'
           : '') +
         '</div>';
       if (checked) {
-        var ovInp = (lk.overrideInputs && lk.overrideInputs[id]) || { price: '', unit: '' };
+        var ovInp = (lk.overrideInputs && lk.overrideInputs[id]) || { price: '', unit: '', followUnit: true };
+        var followUnit = ovInp.followUnit !== false;
         html += '<div class="pf-link-override-row">' +
           '<label class="pf-link-override">自定义单价<input type="text" inputmode="decimal" autocomplete="off" data-role="link-override-price" data-target-id="' + D.esc(id) + '" value="' + D.esc(ovInp.price || '') + '" placeholder="跟随 ¥' + D.esc(priceText) + '" aria-label="关联 ' + D.esc(target.name) + ' 自定义单价"></label>' +
-          '<label class="pf-link-override">单位<input type="text" maxlength="10" autocomplete="off" data-role="link-override-unit" data-target-id="' + D.esc(id) + '" value="' + D.esc(ovInp.unit || '') + '" placeholder="' + (unitText ? '跟随 ' + D.esc(unitText) : '跟随') + '" aria-label="关联 ' + D.esc(target.name) + ' 自定义单位"></label>' +
+          '<label class="pf-link-override pf-link-unit-follow"><input type="checkbox" data-role="link-unit-follow" data-target-id="' + D.esc(id) + '" ' + (followUnit ? 'checked ' : '') + 'aria-label="关联 ' + D.esc(target.name) + ' 跟随单位">跟随单位</label>' +
+          (followUnit ? '' : '<label class="pf-link-override">单位<input type="text" maxlength="10" autocomplete="off" data-role="link-override-unit" data-target-id="' + D.esc(id) + '" value="' + D.esc(ovInp.unit || '') + '" placeholder="留空表示不显示单位" aria-label="关联 ' + D.esc(target.name) + ' 自定义单位"></label>') +
           '</div>';
       }
       if (hasContent && expanded) {
@@ -871,7 +902,7 @@
         o.priceType = 'fixed';
         o.price = D.centsToPrice(D.priceToCents(priceRaw));
       }
-      if (unitVal) o.unit = unitVal;
+      if (inp.followUnit === false) o.unit = unitVal;
       if (o.priceType || o.unit) overrides[id] = o;
     });
     node.linkedItemOverrides = overrides;
@@ -1397,7 +1428,7 @@
         if (t.checked) {
           if (lk.ids.indexOf(linkId) < 0) lk.ids.push(linkId);
           if (!lk.overrideInputs) lk.overrideInputs = {};
-          if (!lk.overrideInputs[linkId]) lk.overrideInputs[linkId] = { price: '', unit: '' };
+          if (!lk.overrideInputs[linkId]) lk.overrideInputs[linkId] = { price: '', unit: '', followUnit: true };
           var dataT = loadPriceData();
           var idxT = D.buildLinkIndex(dataT, view.game);
           var targetT = idxT[linkId] ? idxT[linkId].node : null;
@@ -1452,10 +1483,21 @@
         renderLinkSection();
         return;
       }
+      if (t.getAttribute && t.getAttribute('data-role') === 'link-unit-follow' && formState && formState.linked) {
+        var fuId = t.getAttribute('data-target-id');
+        if (!formState.linked.overrideInputs) formState.linked.overrideInputs = {};
+        var fuInp = formState.linked.overrideInputs[fuId] || { price: '', unit: '', followUnit: true };
+        fuInp.followUnit = !!t.checked;
+        if (!t.checked && typeof fuInp.unit !== 'string') fuInp.unit = '';
+        formState.linked.overrideInputs[fuId] = fuInp;
+        renderLinkSection();
+        return;
+      }
       if (t.getAttribute && t.getAttribute('data-role') === 'link-qty' && formState && formState.linked) {
         var qtyId = t.getAttribute('data-target-id');
         formState.linked.quantities[qtyId] = Math.max(1, Math.min(999, Math.round(Number(t.value) || 1)));
-        renderLinkSection();
+        // 只更新合计，不重建关联列表（避免用户接着输入单价 / 单位时输入框被替换）
+        updateLinkSummary();
         return;
       }
       if (t.classList.contains('sub-unit-input') || t.classList.contains('unit-input')) {

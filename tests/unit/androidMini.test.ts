@@ -632,8 +632,11 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(dataJs).toContain('linkedOverrideUnit');
     expect(priceJs).toContain('link-override-price');
     expect(priceJs).toContain('link-override-unit');
+    expect(priceJs).toContain('link-unit-follow');
+    expect(priceJs).toContain('linkedDisplayUnit');
     expect(priceJs).toContain('linkedItemOverrides');
     expect(orderJs).toContain('linkedOverrideUnit');
+    expect(orderJs).toContain('hideUnit');
     expect(css).toContain('.pf-link-override');
   });
 

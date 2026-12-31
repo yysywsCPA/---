@@ -110,8 +110,9 @@
             // 关联了其他代肝项目的组合项：按关联合计后的有效价格作为单个可选项目
             var linkedParentPrice = parseFloat(D.centsToPrice(D.getEffectivePriceCents(linkIndex, parent))) || 0;
             var parentLinkedIds = D.getLinkedIds(parent);
-            var parentOverrideUnit = parentLinkedIds.length === 1 && D.linkedOverrideUnit ? D.linkedOverrideUnit(parent, parentLinkedIds[0]) : '';
-            var linkedParentUnit = parentOverrideUnit || parent.childUnit || (group.kind === 'map' ? '张' : '个');
+            var parentOverrideUnit = parentLinkedIds.length === 1 && D.linkedOverrideUnit ? D.linkedOverrideUnit(parent, parentLinkedIds[0]) : null;
+            var linkedParentUnit = parentOverrideUnit !== null ? parentOverrideUnit : (parent.childUnit || (group.kind === 'map' ? '张' : '个'));
+            var parentLinkedQty = parentLinkedIds.length === 1 ? D.getLinkedQty(linkIndex[parentLinkedIds[0]] ? linkIndex[parentLinkedIds[0]].node : null, parent) : 1;
             var linkedParentLeaf = {
               id: parent.id,
               name: parent.name,
@@ -121,7 +122,8 @@
               parentName: '',
               groupTitle: group.title,
               tags: parent.tags,
-              linked: true
+              linked: true,
+              hideUnit: parentLinkedQty > 1
             };
             leaves[parent.id] = linkedParentLeaf;
             items.push({ id: parent.id, name: parent.name, children: null, leaf: linkedParentLeaf });
@@ -160,7 +162,8 @@
           var unit = typeof item.unit === 'string' ? item.unit : item.unitDefault || (item.free ? '份' : '个');
           var linkedItem = D.getLinkedIds(item).length > 0;
           var itemLinkedIds = linkedItem ? D.getLinkedIds(item) : [];
-          var itemOverrideUnit = itemLinkedIds.length === 1 && D.linkedOverrideUnit ? D.linkedOverrideUnit(item, itemLinkedIds[0]) : '';
+          var itemOverrideUnit = itemLinkedIds.length === 1 && D.linkedOverrideUnit ? D.linkedOverrideUnit(item, itemLinkedIds[0]) : null;
+          var itemLinkedQty = itemLinkedIds.length === 1 ? D.getLinkedQty(linkIndex[itemLinkedIds[0]] ? linkIndex[itemLinkedIds[0]].node : null, item) : 1;
           var unitPrice = linkedItem
             ? parseFloat(D.centsToPrice(D.getEffectivePriceCents(linkIndex, item))) || 0
             : (item.free ? 0 : parseFloat(item.price) || 0);
@@ -168,14 +171,15 @@
             id: item.id,
             name: item.name,
             price: unitPrice,
-            unit: itemOverrideUnit || unit,
+            unit: itemOverrideUnit !== null ? itemOverrideUnit : unit,
             parentId: null,
             parentName: '',
             groupTitle: group.title,
             meta: item.meta || '',
             free: linkedItem ? false : !!item.free,
             tags: item.tags,
-            linked: linkedItem
+            linked: linkedItem,
+            hideUnit: linkedItem && itemLinkedQty > 1
           };
           leaves[item.id] = leaf;
           items.push({ id: item.id, name: item.name, children: null, leaf: leaf });
@@ -378,7 +382,7 @@
             html += '<div class="pick-item pick-item--child" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
               '<div class="pick-info">' +
               '<div class="pick-name">' + esc(leaf.name) + '</div>' +
-              '<div class="pick-meta">' + esc(item.name) + ' · ¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + (leaf.linked ? ' · 关联合计' : '') +
+              '<div class="pick-meta">' + esc(item.name) + ' · ¥' + D.moneyPlain(toCents(leaf.price)) + (leaf.unit && !leaf.hideUnit ? ' / ' + esc(leaf.unit) : '') + (leaf.linked ? ' · 关联合计' : '') +
               dailyMetaSuffix(leaf, unitCents) + '</div>' +
               priceEditHtml({
                 role: 'item-price',
@@ -402,7 +406,7 @@
           html += '<div class="pick-item" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
             '<div class="pick-info">' +
             '<div class="pick-name">' + esc(leaf.name) + '</div>' +
-            '<div class="pick-meta">' + esc(leaf.meta || '') + (leaf.meta ? ' · ' : '') + '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit) + (leaf.linked ? ' · 关联合计' : '') +
+            '<div class="pick-meta">' + esc(leaf.meta || '') + (leaf.meta ? ' · ' : '') + '¥' + D.moneyPlain(toCents(leaf.price)) + (leaf.unit && !leaf.hideUnit ? ' / ' + esc(leaf.unit) : '') + (leaf.linked ? ' · 关联合计' : '') +
             dailyMetaSuffix(leaf, topUnitCents) + '</div>' +
             priceEditHtml({
               role: 'item-price',
@@ -601,7 +605,7 @@
           groupHtml += '<div class="pk-row" data-id="' + esc(leaf.id) + '" data-price="' + leaf.price + '">' +
             '<span class="pk-info">' +
             '<span class="pk-row-name">' + esc(leaf.name) + '</span>' +
-            '<span class="pk-row-meta">' + esc(leaf.meta || (leaf.free ? '免费' : '')) + (leaf.meta || leaf.free ? ' · ' : '') + (leaf.free ? '免费' : '¥' + D.moneyPlain(toCents(leaf.price)) + ' / ' + esc(leaf.unit)) + (leaf.linked ? ' · 关联合计' : '') + (D.tagBadgesHtml ? D.tagBadgesHtml(leaf) : '') + '</span>' +
+            '<span class="pk-row-meta">' + esc(leaf.meta || (leaf.free ? '免费' : '')) + (leaf.meta || leaf.free ? ' · ' : '') + (leaf.free ? '免费' : '¥' + D.moneyPlain(toCents(leaf.price)) + (leaf.unit && !leaf.hideUnit ? ' / ' + esc(leaf.unit) : '')) + (leaf.linked ? ' · 关联合计' : '') + (D.tagBadgesHtml ? D.tagBadgesHtml(leaf) : '') + '</span>' +
             '</span>' +
             newStepperHtml(leaf.name, 0, 0, true, dailyMaxQty(leaf.id)) +
             '</div>';

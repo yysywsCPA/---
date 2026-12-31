@@ -434,6 +434,11 @@ describe('priceTree multi-linked sub-item pricing', () => {
     expect(content[0].items[0]).toMatchObject({ id: scene.putuoId, priceType: 'fixed', price: 8800, unit: '套' });
     expect(content[1].isBundle).toBe(true);
     expect(content[1].items.map((i) => i.id)).toEqual([scene.sgChildId, extra.id]);
+    // 关联内显式删除单位：合成叶子的单位为空，不跟随被关联项目单位
+    const noUnitSource = { ...source, linkedItemOverrides: { [scene.putuoId]: { unit: '' } } };
+    const noUnitContent = getLinkedContentGroups(noUnitSource, store().items, groups);
+    expect(noUnitContent[0].isBundle).toBe(false);
+    expect(noUnitContent[0].items[0].unit).toBe('');
 
     // 修改被关联项目原价不会影响自定义价格的关联；取消自定义价格后恢复跟随
     expect(store().updateItem(scene.putuoId, { price: 12000 }).ok).toBe(true);
@@ -454,7 +459,11 @@ describe('priceTree multi-linked sub-item pricing', () => {
         } as never,
       ),
     ).toEqual({ [scene.putuoId]: { unit: '套' } });
-    expect(normalizeLinkedItemOverrides([scene.putuoId], { [scene.putuoId]: { unit: '   ' } })).toEqual({});
+    // 显式留空表示这次关联不显示单位（与未设置 = 跟随被关联项目区分）
+    expect(normalizeLinkedItemOverrides([scene.putuoId], { [scene.putuoId]: { unit: '   ' } })).toEqual({
+      [scene.putuoId]: { unit: '' },
+    });
+    expect(normalizeLinkedItemOverrides([scene.putuoId], { [scene.putuoId]: {} })).toEqual({});
     expect(
       normalizeLinkedItemOverrides([scene.sgId], { [scene.sgId]: { priceType: 'range', minPrice: 5000, maxPrice: 1000 } }),
     ).toEqual({ [scene.sgId]: { priceType: 'range', minPrice: 5000, maxPrice: 5000 } });
