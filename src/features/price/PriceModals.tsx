@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+﻿import { useLayoutEffect, useMemo, useState, type FormEvent } from 'react';
 import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
 import {
@@ -52,7 +52,7 @@ export function GameFormModal({
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     setName(game?.name ?? '');
     setEnabled(game?.enabled ?? true);
@@ -131,7 +131,7 @@ export function GroupFormModal({
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     setName(group?.name ?? '');
     setEnabled(group?.enabled ?? true);
@@ -245,7 +245,7 @@ export function ItemFormModal({
   const [categoryTag, setCategoryTag] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     setGroupId(parent?.groupId ?? item?.groupId ?? defaultGroupId ?? gameGroups[0]?.id ?? '');
     setName(item?.name ?? '');
@@ -1019,7 +1019,7 @@ export function HintFormModal({
   const [secondary, setSecondary] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !target) return;
     if (target.kind === 'item') {
       setPrimary(target.item.description);
