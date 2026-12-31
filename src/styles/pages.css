@@ -90,6 +90,23 @@
   font-size: 12.5px;
 }
 
+.item-link-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.item-link-search-row .search-input {
+  flex: 1;
+}
+
+.item-link-search-count {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .price-tag-editor {
   display: flex;
   flex-direction: column;

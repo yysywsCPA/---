@@ -3,7 +3,7 @@ import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/type
 import { useAppStore } from '@/store/appStore';
 import { fromLocalDateTimeInput, getTimedTag, normalizeItemTags, toLocalDateTimeInput } from '@/domain/priceTags';
 import { toast } from '@/store/uiStore';
-import { Badge, Button, Field, Modal, MoneyInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
+import { Badge, Button, Field, Modal, MoneyInput, SearchInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import type { Cents } from '@/data/types';
 import {
@@ -226,6 +226,7 @@ export function ItemFormModal({
   const [linkedChildSelections, setLinkedChildSelections] = useState<Record<string, string[]>>({});
   const [collapsedChildTargets, setCollapsedChildTargets] = useState<Record<string, boolean>>({});
   const [linkSortMode, setLinkSortMode] = useState<PriceSortMode>('group');
+  const [linkKeyword, setLinkKeyword] = useState('');
   const [allowLinkedQuantity, setAllowLinkedQuantity] = useState(false);
   const [allowLinkedChildSelection, setAllowLinkedChildSelection] = useState(false);
   const [description, setDescription] = useState('');
@@ -251,6 +252,7 @@ export function ItemFormModal({
     setLinkedChildSelections(item?.linkedItemChildIds ?? {});
     setCollapsedChildTargets({});
     setLinkSortMode('group');
+    setLinkKeyword('');
     setAllowLinkedQuantity(item?.allowLinkedQuantity ?? false);
     setAllowLinkedChildSelection(item?.allowLinkedChildSelection ?? false);
     setDescription(item?.description ?? '');
@@ -302,6 +304,23 @@ export function ItemFormModal({
     }
     return { directChildren, linkedGroups, leaves };
   };
+  // 缓存每个可选关联项目的子项内容：搜索 / 勾选 / 排序时避免重复递归计算
+  const linkContents = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof contentForTarget>>();
+    for (const { item: target } of orderedLinkOptions) map.set(target.id, contentForTarget(target));
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderedLinkOptions, items, groups, linkSortMode]);
+  const linkKeywordTrimmed = linkKeyword.trim().toLowerCase();
+  const visibleLinkOptions = useMemo(() => {
+    if (!linkKeywordTrimmed) return orderedLinkOptions;
+    return orderedLinkOptions.filter(({ item: target, groupName }) => {
+      if (target.name.toLowerCase().includes(linkKeywordTrimmed)) return true;
+      if (groupName.toLowerCase().includes(linkKeywordTrimmed)) return true;
+      const content = linkContents.get(target.id);
+      return !!content && content.leaves.some((leaf) => leaf.name.toLowerCase().includes(linkKeywordTrimmed));
+    });
+  }, [orderedLinkOptions, linkKeywordTrimmed, linkContents]);
   const linkedSource = { linkedItemQuantities: linkedQuantities, linkedItemChildIds: linkedChildSelections };
   const linkedTotal = linkedTargets.reduce((sum, target) => sum + getLinkedTargetCents(linkedSource, target, items), 0);
   const linkedSummary = linkedTargets
@@ -626,21 +645,41 @@ export function ItemFormModal({
                 <option value="numeric">按数字序号</option>
               </Select>
             </div>
+            <div className="item-link-search-row">
+              <SearchInput
+                value={linkKeyword}
+                onChange={setLinkKeyword}
+                placeholder="搜索项目名称 / 分组 / 子项"
+                ariaLabel="搜索关联项目"
+              />
+              {linkKeywordTrimmed && (
+                <span className="muted item-link-search-count" data-testid="item-link-search-count">
+                  {visibleLinkOptions.length} 个匹配
+                </span>
+              )}
+            </div>
             <div className="item-link-picker" data-testid="item-link-options">
               {linkOptions.length === 0 ? (
                 <div className="muted">暂无可关联的顶层代肝项目</div>
+              ) : visibleLinkOptions.length === 0 ? (
+                <div className="muted">没有匹配「{linkKeyword.trim()}」的关联项目</div>
               ) : (
-                orderedLinkOptions.map(({ item: target, groupName }) => {
+                visibleLinkOptions.map(({ item: target, groupName }) => {
                   const checked = linkedItemIds.includes(target.id);
                   const qty = resolveLinkedQuantity(target, linkedQuantities);
-                  const content = contentForTarget(target);
+                  const content = linkContents.get(target.id) ?? contentForTarget(target);
                   const contentLeaves = content.leaves;
                   const hasSelectable = targetHasSelectableContent(target, items);
                   // 有可查看的子项即可展开预览，无需先勾选关联；勾选且允许选择子项时才可勾选子项
                   const canShowChildren = hasSelectable && contentLeaves.length > 0;
                   const interactiveChildren = checked && !!target.allowLinkedChildSelection && canShowChildren;
+                  const childMatched =
+                    !!linkKeywordTrimmed &&
+                    !target.name.toLowerCase().includes(linkKeywordTrimmed) &&
+                    !groupName.toLowerCase().includes(linkKeywordTrimmed) &&
+                    contentLeaves.some((leaf) => leaf.name.toLowerCase().includes(linkKeywordTrimmed));
                   const childTargetCollapsed =
-                    collapsedChildTargets[target.id] ?? !interactiveChildren;
+                    childMatched ? false : (collapsedChildTargets[target.id] ?? !interactiveChildren);
                   const selectedChildIds = linkedChildSelections[target.id] ?? contentLeaves.map((c) => c.id);
                   const selectedChildCount = contentLeaves.filter((c) => selectedChildIds.includes(c.id)).length;
                   return (
