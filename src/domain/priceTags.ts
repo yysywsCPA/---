@@ -36,6 +36,22 @@ export function getCategoryTag(item: Pick<PriceItem, 'tags'> | null | undefined)
   return item?.tags?.find((t): t is CategoryPriceItemTag => t.type === 'category');
 }
 
+/**
+ * 最近的未来限时到期时间戳（毫秒）；没有未到期的限时标签时返回 null。
+ * 用于按到期时间精确调度，替代每秒全量轮询。
+ */
+export function getNextTimedExpiry(items: Array<Pick<PriceItem, 'tags'>>, now: number = Date.now()): number | null {
+  let next: number | null = null;
+  for (const it of items) {
+    const tag = getTimedTag(it);
+    if (!tag) continue;
+    const ms = new Date(tag.expiresAt).getTime();
+    if (!Number.isFinite(ms) || ms <= now) continue;
+    if (next === null || ms < next) next = ms;
+  }
+  return next;
+}
+
 export function isTimedExpired(item: Pick<PriceItem, 'tags'> | null | undefined, now: number = Date.now()): boolean {
   const tag = getTimedTag(item);
   if (!tag) return false;

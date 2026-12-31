@@ -63,9 +63,19 @@ export function PricePage() {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
+    // 仅当存在尚未到期的限时标签时才按秒刷新；否则不创建定时器，避免整页每秒重渲染
+    const nowMs = Date.now();
+    setNow(nowMs);
+    const hasPendingTimed = items.some((it) => {
+      const tag = getTimedTag(it);
+      if (!tag) return false;
+      const ms = new Date(tag.expiresAt).getTime();
+      return Number.isFinite(ms) && ms > nowMs;
+    });
+    if (!hasPendingTimed) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [items]);
 
   useEffect(() => {
     if (gameParam && games.some((g) => g.id === gameParam) && gameParam !== selectedId) setSelectedId(gameParam);

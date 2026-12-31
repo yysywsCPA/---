@@ -99,6 +99,8 @@ export function ItemPicker({
   // 关联子项可展开为其关联项目的内容：组合项展示可自由勾选的启用子项，普通项目展示项目自身
   const linkedViews = useMemo(() => {
     const map = new Map<string, LinkedView>();
+    // 选择器关闭时不计算关联子项展开内容，避免新建/编辑订单输入时做无用的递归计算
+    if (!open) return map;
     for (const it of items) {
       if (getLinkedItemIds(it).length === 0) continue;
       const parentItem = items.find((p) => p.id === it.parentId);
@@ -134,7 +136,7 @@ export function ItemPicker({
     return map;
     // matches depends on kw and items
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, groups, addedIds, kw]);
+  }, [open, items, groups, addedIds, kw]);
 
   const isSelected = (key: string) => Object.prototype.hasOwnProperty.call(selected, key);
 

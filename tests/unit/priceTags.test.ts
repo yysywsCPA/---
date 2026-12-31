@@ -5,6 +5,7 @@ import {
   formatTagTime,
   fromLocalDateTimeInput,
   getCategoryTag,
+  getNextTimedExpiry,
   getTimedTag,
   isTimedExpired,
   normalizeItemTags,
@@ -244,5 +245,22 @@ describe('price item timed tags', () => {
       };
       expect(checkIntegrity(broken)).toContain('类型标签重复');
     }
+  });
+
+  it('finds the next upcoming timed expiry for precise scheduling and ignores expired / invalid / other tags', () => {
+    const now = Date.parse('2030-01-01T00:00:00.000Z');
+    const items = [
+      makePriceItem({ id: 'a', tags: [{ type: 'timed', expiresAt: '2029-12-31T23:59:59.000Z' }] }),
+      makePriceItem({ id: 'b', tags: [{ type: 'category', label: '日常' }] }),
+      makePriceItem({ id: 'c', tags: [{ type: 'timed', expiresAt: '2030-01-02T00:00:00.000Z' }] }),
+      makePriceItem({ id: 'd', tags: [{ type: 'timed', expiresAt: '2030-01-01T12:00:00.000Z' }] }),
+      makePriceItem({ id: 'e' }),
+    ];
+    expect(getNextTimedExpiry(items, now)).toBe(Date.parse('2030-01-01T12:00:00.000Z'));
+    expect(getNextTimedExpiry([], now)).toBeNull();
+    expect(getNextTimedExpiry([makePriceItem({ tags: [{ type: 'timed', expiresAt: 'not-a-date' }] })], now)).toBeNull();
+    expect(getNextTimedExpiry([makePriceItem({ tags: [{ type: 'category', label: '日常' }] })], now)).toBeNull();
+    // 已到期的限时标签不会再次调度
+    expect(getNextTimedExpiry([makePriceItem({ tags: [{ type: 'timed', expiresAt: '2030-01-01T00:00:00.000Z' }] })], now)).toBeNull();
   });
 });
