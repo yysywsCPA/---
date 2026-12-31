@@ -4,12 +4,14 @@ import {
   expireTimedPriceItems,
   formatTagTime,
   fromLocalDateTimeInput,
+  getCategoryTag,
   getTimedTag,
   isTimedExpired,
   normalizeItemTags,
   toLocalDateTimeInput,
 } from '@/domain/priceTags';
 import { parseBackupText } from '@/domain/backup';
+import { checkIntegrity } from '@/data/schema';
 import { makePriceItem } from '../factories';
 
 function reset() {
@@ -148,6 +150,99 @@ describe('price item timed tags', () => {
       expect(parsed.data.items.find((i) => i.id === normal.id)?.tags).toEqual([
         { type: 'timed', expiresAt: '2030-05-01T00:00:00.000Z' },
       ]);
+    }
+  });
+
+  it('normalizes, stores and validates category (task type) tags so different task types can be created freely', () => {
+    // 自由填写的类型名称：去首尾空白、最多 20 字、同类标签只保留第一个
+    expect(
+      normalizeItemTags([
+        { type: 'category', label: '  主线  ' },
+        { type: 'category', label: '支线' },
+        { type: 'category', label: '   ' },
+        { type: 'timed', expiresAt: '2030-01-01T00:00:00.000Z' },
+        { type: 'other' as never, expiresAt: '2030-01-01T00:00:00.000Z' },
+      ]),
+    ).toEqual([
+      { type: 'category', label: '主线' },
+      { type: 'timed', expiresAt: '2030-01-01T00:00:00.000Z' },
+    ]);
+    expect(normalizeItemTags([{ type: 'category', label: '一二三四五六七八九十一二三四五六七八九十多余' }])).toEqual([
+      { type: 'category', label: '一二三四五六七八九十一二三四五六七八九十' },
+    ]);
+
+    const item = makePriceItem({ tags: [{ type: 'category', label: '日常' }] });
+    expect(getCategoryTag(item)).toEqual({ type: 'category', label: '日常' });
+    expect(getTimedTag(item)).toBeUndefined();
+    expect(getCategoryTag(makePriceItem({ tags: [] }))).toBeUndefined();
+
+    const store = () => useAppStore.getState();
+    const game = store().addGame({ name: '类型标签测试游戏' });
+    if (!game.ok) throw new Error(game.error);
+    const group = store().addGroup({ gameId: game.id, name: '任务' });
+    if (!group.ok) throw new Error(group.error);
+    const base = {
+      gameId: game.id,
+      groupId: group.id,
+      priceType: 'fixed' as const,
+      minPrice: null,
+      maxPrice: null,
+      unit: '个',
+      description: '',
+      note: '',
+    };
+    const daily = store().addItem({ ...base, name: '日常任务', price: 100, tags: [{ type: 'category', label: ' 日常 ' }] });
+    const weekly = store().addItem({ ...base, name: '周常任务', price: 200, tags: [{ type: 'category', label: '周常' }] });
+    const child = store().addItem({
+      ...base,
+      name: '每日签到',
+      parentId: daily.ok ? daily.id : null,
+      price: 10,
+      tags: [{ type: 'category', label: '活动' }],
+    });
+    if (!daily.ok || !weekly.ok || !child.ok) throw new Error('add failed');
+    expect(store().items.find((i) => i.id === daily.id)?.tags).toEqual([{ type: 'category', label: '日常' }]);
+    expect(store().items.find((i) => i.id === weekly.id)?.tags).toEqual([{ type: 'category', label: '周常' }]);
+    expect(store().items.find((i) => i.id === child.id)?.tags).toEqual([{ type: 'category', label: '活动' }]);
+
+    // 修改类型标签（可同时保留限时标签），并随备份导出 / 导入
+    expect(
+      store().updateItem(weekly.id, {
+        tags: [
+          { type: 'category', label: '月度' },
+          { type: 'timed', expiresAt: '2030-05-01T00:00:00.000Z' },
+        ],
+      }).ok,
+    ).toBe(true);
+    expect(store().items.find((i) => i.id === weekly.id)?.tags).toEqual([
+      { type: 'category', label: '月度' },
+      { type: 'timed', expiresAt: '2030-05-01T00:00:00.000Z' },
+    ]);
+    // 清空类型标签
+    expect(store().updateItem(daily.id, { tags: [] }).ok).toBe(true);
+    expect(store().items.find((i) => i.id === daily.id)?.tags).toEqual([]);
+
+    const backup = store().exportBackup();
+    expect(backup.ok).toBe(true);
+    if (!backup.ok) return;
+    const parsed = parseBackupText(backup.text);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.items.find((i) => i.id === weekly.id)?.tags).toEqual([
+        { type: 'category', label: '月度' },
+        { type: 'timed', expiresAt: '2030-05-01T00:00:00.000Z' },
+      ]);
+      expect(parsed.data.items.find((i) => i.id === child.id)?.tags).toEqual([{ type: 'category', label: '活动' }]);
+      // 重复的类型标签会被完整性检查拦截
+      const broken = {
+        ...parsed.data,
+        items: parsed.data.items.map((i) =>
+          i.id === child.id
+            ? { ...i, tags: [{ type: 'category' as const, label: '活动' }, { type: 'category' as const, label: '日常' }] }
+            : i,
+        ),
+      };
+      expect(checkIntegrity(broken)).toContain('类型标签重复');
     }
   });
 });

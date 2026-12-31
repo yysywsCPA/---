@@ -25,7 +25,7 @@ import {
   type PriceSortMode,
 } from '@/domain/priceTree';
 import { formatCents } from '@/domain/money';
-import { formatTagTime, getTimedTag, isTimedExpired } from '@/domain/priceTags';
+import { formatTagTime, getCategoryTag, getTimedTag, isTimedExpired } from '@/domain/priceTags';
 import { GameFormModal, GroupFormModal, HintFormModal, ItemFormModal, type HintTarget } from './PriceModals';
 
 const PRICE_TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
@@ -517,6 +517,7 @@ export function PricePage() {
                           {visibleTopItems.map((item, ii) => {
                             const children = priceIndex.childrenByParent.get(item.id) ?? [];
                             const timedTag = getTimedTag(item);
+                            const categoryTag = getCategoryTag(item);
                             const expiredTimed = isTimedExpired(item, now);
                             const isBundle = item.autoPrice === 'sum-children' || children.length > 0;
                             const linkedTargets = getLinkedTargets(item, items);
@@ -554,6 +555,7 @@ export function PricePage() {
                                           {expiredTimed ? '（已到期）' : ''}
                                         </Badge>
                                       )}
+                                      {categoryTag && <Badge tone="green">类型：{categoryTag.label}</Badge>}
                                       {!hasLinkedTargets &&
                                         (isBundle ? (
                                           <Badge tone="violet">组合项 · 子项合计</Badge>
@@ -657,6 +659,9 @@ export function PricePage() {
                                           <div className="price-item-main">
                                             <div className="row row-wrap">
                                               <span className="price-item-name">{child.name}</span>
+                                              {getCategoryTag(child) && (
+                                                <Badge tone="green">类型：{getCategoryTag(child)!.label}</Badge>
+                                              )}
                                               <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>{PRICE_TYPE_LABEL[child.priceType]}</Badge>
                                               {getLinkedItemIds(child).length > 0 && (
                                                 <Badge tone="violet">

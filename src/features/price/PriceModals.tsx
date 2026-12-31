@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { GameCategory, PriceGroup, PriceItem, PriceType } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
-import { fromLocalDateTimeInput, getTimedTag, normalizeItemTags, toLocalDateTimeInput } from '@/domain/priceTags';
+import {
+  CATEGORY_TAG_MAX_LENGTH,
+  fromLocalDateTimeInput,
+  getCategoryTag,
+  getTimedTag,
+  normalizeItemTags,
+  toLocalDateTimeInput,
+} from '@/domain/priceTags';
 import { toast } from '@/store/uiStore';
 import { Badge, Button, Field, Modal, MoneyInput, SearchInput, SegmentedControl, Select, TextArea, TextInput, Toggle } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -26,6 +33,7 @@ import {
 import { formatCents } from '@/domain/money';
 
 const UNIT_SUGGESTIONS = ['月', '个', '进程', '图', '次', '套', '份', '小时'];
+const CATEGORY_TAG_SUGGESTIONS = ['主线', '支线', '角色', '日常', '周常', '活动', '探索', '收集', '其他'];
 
 // ---------- Game ----------
 export function GameFormModal({
@@ -234,6 +242,7 @@ export function ItemFormModal({
   const [enabled, setEnabled] = useState(true);
   const [timedTagEnabled, setTimedTagEnabled] = useState(false);
   const [timedExpiresAt, setTimedExpiresAt] = useState('');
+  const [categoryTag, setCategoryTag] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -261,6 +270,7 @@ export function ItemFormModal({
     const timedTag = getTimedTag(item);
     setTimedTagEnabled(!!timedTag);
     setTimedExpiresAt(toLocalDateTimeInput(timedTag?.expiresAt));
+    setCategoryTag(getCategoryTag(item)?.label ?? '');
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item, defaultGroupId, parent]);
@@ -491,13 +501,12 @@ export function ItemFormModal({
       unit,
       description,
       note,
-      tags: parent
-        ? (item?.tags ?? [])
-        : normalizeItemTags(
-            timedTagEnabled
-              ? [{ type: 'timed' as const, expiresAt: fromLocalDateTimeInput(timedExpiresAt) ?? '' }]
-              : [],
-          ),
+      tags: normalizeItemTags([
+        ...(categoryTag.trim() ? [{ type: 'category' as const, label: categoryTag.trim() }] : []),
+        ...(!parent && timedTagEnabled
+          ? [{ type: 'timed' as const, expiresAt: fromLocalDateTimeInput(timedExpiresAt) ?? '' }]
+          : []),
+      ]),
       enabled,
     };
   };
@@ -916,12 +925,35 @@ export function ItemFormModal({
               <span>{enabled ? '启用（可在新建订单中选择）' : '已停用（不在新建订单中显示）'}</span>
             </label>
           </Field>
-          {!parent && (
-            <Field
-              label="标签"
-              hint="不同标签提供不同功能：限时标签到期后项目会自动停用，并下移到本分组启用项目之后折叠隐藏。"
-            >
-              <div className="price-tag-editor">
+          <Field
+            label="标签"
+            htmlFor="item-tag-category"
+            hint={
+              parent
+                ? '类型标签用于灵活区分任务类型：可直接输入新的类型名称（如主线 / 支线 / 日常 / 周常 / 活动），也可从建议中选择。'
+                : '类型标签用于灵活区分任务类型：可直接输入新的类型名称（如主线 / 支线 / 日常 / 周常 / 活动）；限时标签到期后项目会自动停用，并下移到本分组启用项目之后折叠隐藏。'
+            }
+          >
+            <div className="price-tag-editor">
+              <div className="price-tag-category-row">
+                <span className="price-tag-category-label">类型标签</span>
+                <TextInput
+                  id="item-tag-category"
+                  list="item-tag-category-suggestions"
+                  value={categoryTag}
+                  maxLength={CATEGORY_TAG_MAX_LENGTH}
+                  placeholder="例如：主线 / 支线 / 日常 / 周常 / 活动"
+                  aria-label="类型标签"
+                  onChange={(e) => setCategoryTag(e.target.value)}
+                />
+                <datalist id="item-tag-category-suggestions">
+                  {CATEGORY_TAG_SUGGESTIONS.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </div>
+              {!parent && (
+                <>
                 <label className="price-tag-option">
                   <input
                     type="checkbox"
@@ -944,9 +976,10 @@ export function ItemFormModal({
                     />
                   </label>
                 )}
-              </div>
-            </Field>
-          )}
+                </>
+              )}
+            </div>
+          </Field>
         </div>
         <Field label="包含内容说明" htmlFor="item-desc">
           <TextArea id="item-desc" value={description} rows={2} placeholder="可选：项目包含哪些内容" onChange={(e) => setDescription(e.target.value)} />

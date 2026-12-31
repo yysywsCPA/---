@@ -89,10 +89,16 @@ export const priceItemSchema = z.object({
   note: z.string(),
   tags: z
     .array(
-      z.object({
-        type: z.literal('timed'),
-        expiresAt: iso,
-      }),
+      z.union([
+        z.object({
+          type: z.literal('timed'),
+          expiresAt: iso,
+        }),
+        z.object({
+          type: z.literal('category'),
+          label: z.string().min(1).max(20),
+        }),
+      ]),
     )
     .optional(),
   enabled: z.boolean(),
@@ -271,6 +277,9 @@ export function checkIntegrity(data: AppData): string | null {
     }
     if (it.tags && it.tags.filter((tag) => tag.type === 'timed').length > 1) {
       return `价目项目「${it.name}」的限时标签重复`;
+    }
+    if (it.tags && it.tags.filter((tag) => tag.type === 'category').length > 1) {
+      return `价目项目「${it.name}」的类型标签重复`;
     }
   }
   for (const o of data.orders) {

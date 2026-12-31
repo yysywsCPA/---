@@ -18,6 +18,7 @@ import {
 import { formatCents } from '@/domain/money';
 import { calcSubtotal } from '@/domain/orderCalc';
 import { createOrderItemSnapshot } from '@/domain/orderSnapshot';
+import { getCategoryTag } from '@/domain/priceTags';
 
 const TYPE_LABEL: Record<PriceItem['priceType'], string> = { fixed: '固定价', range: '范围价', free: '免费' };
 
@@ -90,7 +91,9 @@ export function ItemPicker({
     if (!kw) return true;
     if (it.name.toLowerCase().includes(kw)) return true;
     const mapName = getItemMapName(it, items);
-    return !!mapName && mapName.toLowerCase().includes(kw);
+    if (mapName && mapName.toLowerCase().includes(kw)) return true;
+    const category = getCategoryTag(it);
+    return !!category && category.label.toLowerCase().includes(kw);
   };
 
   // 关联子项可展开为其关联项目的内容：组合项展示可自由勾选的启用子项，普通项目展示项目自身
@@ -262,6 +265,7 @@ export function ItemPicker({
             <span className="picker-child-branch">↳</span>
             {options.prefixGroup ? `${options.prefixGroup} · ` : ''}
             {leaf.name}
+            {getCategoryTag(leaf) && <Badge tone="green">类型：{getCategoryTag(leaf)!.label}</Badge>}
             <Badge tone={leaf.priceType === 'free' ? 'green' : leaf.priceType === 'range' ? 'violet' : 'blue'}>
               {TYPE_LABEL[leaf.priceType]}
             </Badge>
@@ -328,6 +332,7 @@ export function ItemPicker({
                   <span className="picker-child-branch">↳</span>
                   {g.groupName ? `${g.groupName} · ` : ''}
                   {g.target.name}
+                  {getCategoryTag(g.target) && <Badge tone="green">类型：{getCategoryTag(g.target)!.label}</Badge>}
                   <Badge tone="violet">组合项 · 可自由选择子项</Badge>
                   {gv.quantity > 1 && <Badge tone="amber">数量 ×{gv.quantity}</Badge>}
                   <span className="muted picker-child-count">
@@ -448,6 +453,7 @@ export function ItemPicker({
                               <span className="picker-item-main">
                                 <span className="picker-item-name">
                                   {it.name}
+                                  {getCategoryTag(it) && <Badge tone="green">类型：{getCategoryTag(it)!.label}</Badge>}
                                   <Badge tone={it.priceType === 'free' ? 'green' : it.priceType === 'range' ? 'violet' : 'blue'}>
                                     {TYPE_LABEL[it.priceType]}
                                   </Badge>
@@ -500,6 +506,7 @@ export function ItemPicker({
                               <span className="picker-item-main">
                                 <span className="picker-item-name">
                                   {it.name}
+                                  {getCategoryTag(it) && <Badge tone="green">类型：{getCategoryTag(it)!.label}</Badge>}
                                   <Badge tone="violet">组合项 · 子项合计</Badge>
                                   {topLinkedView && (
                                     <Badge tone="violet">关联：{linkedTargetNames(it, items)}</Badge>
@@ -553,6 +560,7 @@ export function ItemPicker({
                                           <span className="picker-item-name">
                                             <span className="picker-child-branch">↳</span>
                                             {child.name}
+                                            {getCategoryTag(child) && <Badge tone="green">类型：{getCategoryTag(child)!.label}</Badge>}
                                             <Badge tone={child.priceType === 'free' ? 'green' : 'blue'}>
                                               {TYPE_LABEL[child.priceType]}
                                             </Badge>
@@ -618,6 +626,7 @@ export function ItemPicker({
                                           <span className="picker-item-name">
                                             <span className="picker-child-branch">↳</span>
                                             {child.name}
+                                            {getCategoryTag(child) && <Badge tone="green">类型：{getCategoryTag(child)!.label}</Badge>}
                                             <Badge tone="violet">组合关联</Badge>
                                             <Badge tone="violet">关联：{linkedTargetNames(child, items)}</Badge>
                                             <span className="muted picker-child-count">

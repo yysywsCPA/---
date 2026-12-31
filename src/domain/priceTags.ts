@@ -1,21 +1,39 @@
-import type { PriceItem, PriceItemTag } from '@/data/types';
+import type { CategoryPriceItemTag, PriceItem, PriceItemTag, TimedPriceItemTag } from '@/data/types';
 
-/** 标签规范化：仅保留当前支持的标签类型，并去重 / 规范时间格式。 */
+export const CATEGORY_TAG_MAX_LENGTH = 20;
+
+/** 标签规范化：仅保留当前支持的标签类型，并去重 / 规范时间格式与类型名称。 */
 export function normalizeItemTags(tags: PriceItemTag[] | null | undefined): PriceItemTag[] {
   if (!Array.isArray(tags)) return [];
   const out: PriceItemTag[] = [];
+  let hasTimed = false;
+  let hasCategory = false;
   for (const tag of tags) {
-    if (!tag || tag.type !== 'timed') continue;
-    const ms = typeof tag.expiresAt === 'string' ? new Date(tag.expiresAt).getTime() : NaN;
-    if (!Number.isFinite(ms)) continue;
-    if (out.some((t) => t.type === 'timed')) continue;
-    out.push({ type: 'timed', expiresAt: new Date(ms).toISOString() });
+    if (!tag || typeof tag !== 'object') continue;
+    if (tag.type === 'timed') {
+      if (hasTimed) continue;
+      const ms = typeof tag.expiresAt === 'string' ? new Date(tag.expiresAt).getTime() : NaN;
+      if (!Number.isFinite(ms)) continue;
+      hasTimed = true;
+      out.push({ type: 'timed', expiresAt: new Date(ms).toISOString() });
+    } else if (tag.type === 'category') {
+      if (hasCategory) continue;
+      const label = typeof tag.label === 'string' ? tag.label.trim().slice(0, CATEGORY_TAG_MAX_LENGTH) : '';
+      if (!label) continue;
+      hasCategory = true;
+      out.push({ type: 'category', label });
+    }
   }
   return out;
 }
 
-export function getTimedTag(item: Pick<PriceItem, 'tags'> | null | undefined): PriceItemTag | undefined {
-  return item?.tags?.find((t) => t.type === 'timed');
+export function getTimedTag(item: Pick<PriceItem, 'tags'> | null | undefined): TimedPriceItemTag | undefined {
+  return item?.tags?.find((t): t is TimedPriceItemTag => t.type === 'timed');
+}
+
+/** 读取项目的类型标签（自由填写的任务类型名称）。 */
+export function getCategoryTag(item: Pick<PriceItem, 'tags'> | null | undefined): CategoryPriceItemTag | undefined {
+  return item?.tags?.find((t): t is CategoryPriceItemTag => t.type === 'category');
 }
 
 export function isTimedExpired(item: Pick<PriceItem, 'tags'> | null | undefined, now: number = Date.now()): boolean {

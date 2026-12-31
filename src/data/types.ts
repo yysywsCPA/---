@@ -71,13 +71,21 @@ export interface PriceGroup {
 
 export type PriceType = 'fixed' | 'range' | 'free';
 
-export type PriceItemTagType = 'timed';
+export type PriceItemTagType = 'timed' | 'category';
 
-export interface PriceItemTag {
-  type: PriceItemTagType;
+export interface TimedPriceItemTag {
+  type: 'timed';
   /** 限时标签的到期时间（ISO 字符串） */
   expiresAt: ISODate;
 }
+
+export interface CategoryPriceItemTag {
+  type: 'category';
+  /** 类型标签名称：可自由填写（如 主线 / 支线 / 日常 / 周常 / 活动），用于灵活创建不同任务类型 */
+  label: string;
+}
+
+export type PriceItemTag = TimedPriceItemTag | CategoryPriceItemTag;
 
 export interface PriceItem {
   id: ID;
