@@ -658,3 +658,9 @@ html[data-theme="eye"] .hosting-progress-track { background: rgba(20, 30, 50, 0.
   outline: none;
 }
 .item-days-input:focus { border-color: color-mix(in oklab, var(--color-primary) 60%, transparent); }
+
+/* 首页待完成订单：订单完成进度条 */
+.mo-progress-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.mo-progress { flex: 1 1 auto; min-width: 60px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.mo-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8f7bff, #52c7b8); transition: width 0.2s ease; }
+.mo-progress-text { flex: none; font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -1997,3 +1997,41 @@ test('android mini: yearly items can be billed per day by total price divided by
   await expect(row.locator('[data-role="item-amount"]')).toHaveText('100.00');
   await expect(page.locator('#f-subtotal')).toHaveText('¥288.00');
 });
+
+test('android mini: home pending orders show order item completion progress bar and update after confirming items', async ({ page }) => {
+  await open(page, 'order-new.html');
+  await page.locator('#customer').fill('进度安卓');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已保存为待完成');
+  await page.waitForURL(/orders\.html$/);
+
+  // 首页待完成订单初始进度 0/3
+  await open(page, 'home.html');
+  const mini = page.locator('.mini-order', { hasText: '进度安卓' });
+  await expect(mini).toBeVisible();
+  const bar = mini.getByRole('progressbar', { name: '订单完成进度 进度安卓' });
+  await expect(bar).toHaveAttribute('aria-valuenow', '0');
+  await expect(mini.locator('.mo-progress-text')).toHaveText('已完成 0/3 项 · 0%');
+  await expect(mini.locator('.mo-progress-fill')).toHaveAttribute('style', /width:\s*0%/);
+
+  // 进入详情确认完成 1 项后，首页进度更新为 1/3 = 33%
+  await mini.locator('.mini-link').click();
+  await expect(page).toHaveURL(/order-detail\.html\?id=/);
+  await page.getByRole('checkbox', { name: '确认完成 精托' }).click();
+  await expect(page.getByTestId('order-progress')).toContainText('已完成 1 / 3 项');
+  await page.goto(base + 'home.html');
+  const miniAfter = page.locator('.mini-order', { hasText: '进度安卓' });
+  await expect(miniAfter.getByRole('progressbar', { name: '订单完成进度 进度安卓' })).toHaveAttribute('aria-valuenow', '33');
+  await expect(miniAfter.locator('.mo-progress-text')).toHaveText('已完成 1/3 项 · 33%');
+  await expect(miniAfter.locator('.mo-progress-fill')).toHaveAttribute('style', /width:\s*33%/);
+
+  // 再确认 1 项：2/3 = 67%，刷新后仍保留
+  await miniAfter.locator('.mini-link').click();
+  await page.getByRole('checkbox', { name: '确认完成 主线·第一章矿脉' }).click();
+  await page.goto(base + 'home.html');
+  const miniDone = page.locator('.mini-order', { hasText: '进度安卓' });
+  await expect(miniDone.getByRole('progressbar', { name: '订单完成进度 进度安卓' })).toHaveAttribute('aria-valuenow', '67');
+  await expect(miniDone.locator('.mo-progress-text')).toHaveText('已完成 2/3 项 · 67%');
+  await page.reload();
+  await expect(page.locator('.mini-order', { hasText: '进度安卓' }).locator('.mo-progress-text')).toHaveText('已完成 2/3 项 · 67%');
+});
