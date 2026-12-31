@@ -103,8 +103,9 @@
       var items = [];
       if (group.kind) {
         (group.parents || []).forEach(function (parent) {
+          if (parent.enabled === false) return;
           var childLabel = parent.childLabel || (group.kind === 'map' ? '小地图' : '具体任务');
-          var children = (parent.children || []).map(function (child) {
+          var children = (parent.children || []).filter(function (child) { return child.enabled !== false; }).map(function (child) {
             var unit = typeof child.unit === 'string' ? child.unit : parent.childUnit || (group.kind === 'map' ? '张' : '个');
             var unitPrice = parseFloat(child.price) || 0;
             var leaf = {
@@ -120,6 +121,7 @@
             leaves[child.id] = leaf;
             return leaf;
           });
+          if (!children.length) return;
           items.push({
             id: parent.id,
             name: parent.name,
@@ -130,6 +132,7 @@
         });
       } else {
         (group.items || []).forEach(function (item) {
+          if (item.enabled === false) return;
           var unit = typeof item.unit === 'string' ? item.unit : item.unitDefault || (item.free ? '份' : '个');
           var unitPrice = item.free ? 0 : parseFloat(item.price) || 0;
           var leaf = {

@@ -664,3 +664,35 @@ html[data-theme="eye"] .hosting-progress-track { background: rgba(20, 30, 50, 0.
 .mo-progress { flex: 1 1 auto; min-width: 60px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .mo-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8f7bff, #52c7b8); transition: width 0.2s ease; }
 .mo-progress-text { flex: none; font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 价目表：启用 / 停用勾选 */
+.price-enable-check, .sub-enable-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+.price-disabled-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #7a4a00;
+  background: rgba(255, 196, 87, 0.22);
+  vertical-align: middle;
+}
+.price-item.is-disabled .pi-main,
+.price-item.is-disabled .pi-price,
+.price-item.is-disabled .pi-toggle,
+.price-item.is-disabled .pi-name {
+  opacity: 0.55;
+}
+.sub-item.is-disabled .sub-name,
+.sub-item.is-disabled .sub-price-wrap {
+  opacity: 0.5;
+  text-decoration: line-through;
+}

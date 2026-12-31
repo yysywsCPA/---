@@ -39,9 +39,14 @@
   function sumChildren(children) {
     var sum = 0;
     (children || []).forEach(function (c) {
+      if (c && c.enabled === false) return;
       sum += Math.max(0, parseFloat(c.price) || 0);
     });
     return sum;
+  }
+
+  function isEnabled(node) {
+    return !node || node.enabled !== false;
   }
 
   function findGroup(groups, id) {
@@ -109,6 +114,7 @@
   }
 
   function normalItemHtml(group, item) {
+    var enabled = isEnabled(item);
     var priceHtml;
     if (item.free) {
       priceHtml = '<div class="pi-price pi-price--free">免费</div>';
@@ -118,8 +124,9 @@
       priceHtml = '<div class="pi-price"><span class="yen">¥</span>' + D.esc(item.price || '0') +
         unitEditHtml('unit-input', itemUnitValue, unitDefault, item.name + ' 单位') + '</div>';
     }
-    return '<div class="price-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
-      '<div class="pi-main"><div class="pi-name">' + D.esc(item.name) + '</div><div class="pi-meta">' + D.esc(item.meta || '') + '</div></div>' +
+    return '<div class="price-item' + (enabled ? '' : ' is-disabled') + '" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
+      '<input class="price-enable-check" type="checkbox" ' + (enabled ? 'checked ' : '') + 'aria-label="启用项目 ' + D.esc(item.name) + '" data-role="toggle-enabled" data-kind="item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' +
+      '<div class="pi-main"><div class="pi-name">' + D.esc(item.name) + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + '</div><div class="pi-meta">' + D.esc(item.meta || '') + '</div></div>' +
       priceHtml +
       '<button class="icon-btn" type="button" aria-label="编辑项目' + D.esc(item.name) + '" data-role="edit-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' + ICONS.pencil + '</button>' +
       '<button class="icon-btn price-del-btn" type="button" aria-label="删除项目' + D.esc(item.name) + '" data-role="del-item" data-group-id="' + D.esc(group.id) + '" data-item-id="' + D.esc(item.id) + '">' + ICONS.trash + '</button>' +
@@ -129,7 +136,9 @@
   function subItemHtml(group, parent, child) {
     var unitDefault = parent.childUnit || (group.kind === 'map' ? '张' : '个');
     var childUnitValue = typeof child.unit === 'string' ? child.unit : unitDefault;
-    return '<div class="sub-item" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '" data-id="' + D.esc(child.id) + '">' +
+    var enabled = isEnabled(child);
+    return '<div class="sub-item' + (enabled ? '' : ' is-disabled') + '" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '" data-id="' + D.esc(child.id) + '">' +
+      '<input class="sub-enable-check" type="checkbox" ' + (enabled ? 'checked ' : '') + 'aria-label="启用子项 ' + D.esc(child.name) + '" data-role="toggle-enabled" data-kind="child" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '" data-id="' + D.esc(child.id) + '">' +
       '<input class="sub-name" type="text" value="' + D.esc(child.name) + '" aria-label="' + D.esc(parent.childLabel || '子项') + '名称" data-role="sub-name">' +
       '<div class="sub-price-wrap"><span class="yen">¥</span>' +
       '<input class="sub-price" type="digit" value="' + D.esc(child.price || '0') + '" aria-label="' + D.esc(child.name) + ' 价格" data-role="sub-price">' +
@@ -143,6 +152,7 @@
   function parentHtml(group, parent, pi) {
     var collapsed = isCollapsed('p:' + parent.id, parent.collapsed);
     var children = parent.children || [];
+    var enabled = isEnabled(parent);
     var childLabel = parent.childLabel || (group.kind === 'map' ? '小地图' : '具体任务');
     var subsHtml = '';
     if (!collapsed) {
@@ -152,12 +162,13 @@
         ICONS.plus + '添加' + D.esc(childLabel) + '</button>' +
         '</div>';
     }
-    return '<div class="price-item price-item--parent' + (pi === 0 ? ' price-item--first' : '') + '" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' +
+    return '<div class="price-item price-item--parent' + (pi === 0 ? ' price-item--first' : '') + (enabled ? '' : ' is-disabled') + '" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' +
       '<button class="pi-toggle" type="button" aria-expanded="' + (!collapsed) + '" aria-label="展开或收起' + D.esc(parent.name) + '的' + D.esc(childLabel) + '" data-role="toggle-parent" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' +
       ICONS.chevronDown + '</button>' +
+      '<input class="price-enable-check" type="checkbox" ' + (enabled ? 'checked ' : '') + 'aria-label="启用组合项 ' + D.esc(parent.name) + '" data-role="toggle-enabled" data-kind="parent" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' +
       '<div class="pi-main">' +
-      '<div class="pi-name">' + D.esc(parent.name) + '<span class="kind-badge">' + D.esc(parent.kindLabel || '组合项') + '</span></div>' +
-      '<div class="pi-meta"><span data-count>' + children.length + '</span> 个' + D.esc(childLabel) + ' · 自动合计</div>' +
+      '<div class="pi-name">' + D.esc(parent.name) + '<span class="kind-badge">' + D.esc(parent.kindLabel || '组合项') + '</span>' + (enabled ? '' : '<span class="price-disabled-badge">已停用</span>') + '</div>' +
+      '<div class="pi-meta"><span data-count>' + children.filter(isEnabled).length + '</span> 个' + D.esc(childLabel) + ' · 自动合计</div>' +
       '</div>' +
       '<div class="pi-price pi-price--auto"><span class="auto-lbl">合计</span><span class="yen">¥</span><span data-sum>' + fmtPrice(sumChildren(children)) + '</span></div>' +
       '<button class="icon-btn" type="button" aria-label="编辑组合项' + D.esc(parent.name) + '" data-role="edit-parent" data-group-id="' + D.esc(group.id) + '" data-parent-id="' + D.esc(parent.id) + '">' + ICONS.pencil + '</button>' +
@@ -279,8 +290,10 @@
     var list = input.closest('.sub-list');
     if (!list) return;
     var sum = 0;
-    Array.prototype.slice.call(list.querySelectorAll('.sub-price')).forEach(function (inp) {
-      sum += Math.max(0, parseFloat(inp.value) || 0);
+    Array.prototype.slice.call(list.querySelectorAll('.sub-item')).forEach(function (row) {
+      if (row.classList.contains('is-disabled')) return;
+      var inp = row.querySelector('.sub-price');
+      if (inp) sum += Math.max(0, parseFloat(inp.value) || 0);
     });
     var parentRow = list.previousElementSibling;
     var sumEl = parentRow ? parentRow.querySelector('[data-sum]') : null;
@@ -314,6 +327,37 @@
       }
     });
     if (changed && feedback) showToast(val ? '单位已更新：/' + val : '单位已清除', 1600);
+  }
+
+  /** 启用 / 停用项目、组合项或子项：停用后不参与合计、不出现在新建订单的价目选择器中。 */
+  function toggleEnabled(el) {
+    var kind = el.getAttribute('data-kind');
+    var checked = !!el.checked;
+    var changed = false;
+    withPriceData(function (groups) {
+      var group = findGroup(groups, el.getAttribute('data-group-id'));
+      if (!group) return false;
+      if (kind === 'item') {
+        var item = findItem(group, el.getAttribute('data-item-id'));
+        if (!item) return false;
+        item.enabled = checked;
+        changed = true;
+      } else if (kind === 'parent') {
+        var parent = findParent(group, el.getAttribute('data-parent-id'));
+        if (!parent) return false;
+        parent.enabled = checked;
+        changed = true;
+      } else if (kind === 'child') {
+        var parentForChild = findParent(group, el.getAttribute('data-parent-id'));
+        var child = findChild(parentForChild, el.getAttribute('data-id'));
+        if (!child) return false;
+        child.enabled = checked;
+        changed = true;
+      }
+    });
+    if (!changed) return;
+    render();
+    showToast(checked ? '已启用' : '已停用', 1400);
   }
 
   function deleteSub(subEl) {
@@ -878,6 +922,10 @@
     document.addEventListener('change', function (e) {
       var t = e.target;
       if (!t || !t.classList) return;
+      if (t.getAttribute && t.getAttribute('data-role') === 'toggle-enabled') {
+        toggleEnabled(t);
+        return;
+      }
       if (t.classList.contains('sub-unit-input') || t.classList.contains('unit-input')) {
         onUnitInput(t, true);
       } else if (t.id === 'pf-free') {

@@ -2035,3 +2035,64 @@ test('android mini: home pending orders show order item completion progress bar 
   await page.reload();
   await expect(page.locator('.mini-order', { hasText: '进度安卓' }).locator('.mo-progress-text')).toHaveText('已完成 2/3 项 · 67%');
 });
+
+test('android mini: price items, bundles and sub-items can be enabled/disabled and disabled ones are excluded from totals and order picker', async ({ page }) => {
+  await open(page, 'price.html');
+  const mapGroup = page.locator('.group', { hasText: '地图收集' });
+  const parentRow = mapGroup.locator('.price-item--parent', { hasText: '四号谷地' });
+  await expect(parentRow.locator('[data-sum]')).toHaveText('90');
+
+  // 1) 停用子项「四号谷地·主矿区」(40)：父组合项合计 90 → 50，子项显示已停用
+  const mineCheck = page.getByRole('checkbox', { name: '启用子项 四号谷地·主矿区' });
+  await expect(mineCheck).toBeChecked();
+  await mineCheck.uncheck();
+  await expect(page.locator('.toast')).toContainText('已停用');
+  await expect(parentRow.locator('[data-sum]')).toHaveText('50');
+  const mineRow = page.locator('.sub-item').filter({ has: page.locator('input.sub-name[value="四号谷地·主矿区"]') });
+  await expect(mineRow).toHaveClass(/is-disabled/);
+  await page.reload();
+  await expect(page.locator('.group', { hasText: '地图收集' }).locator('.price-item--parent', { hasText: '四号谷地' }).locator('[data-sum]')).toHaveText('50');
+  await expect(page.getByRole('checkbox', { name: '启用子项 四号谷地·主矿区' })).not.toBeChecked();
+
+  // 2) 停用子项不在新建订单的价目选择器中显示
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"]')).toBeVisible();
+  await expect(page.locator('.pk-row[data-id="map-mine"]')).toHaveCount(0);
+  await expect(page.locator('.pk-row[data-id="map-factory"]')).toHaveCount(1);
+  await page.locator('.pk-row[data-id="map-factory"] [data-step="1"]').click();
+  await expect(page.locator('#pk-total')).toHaveText('218.00');
+
+  // 3) 停用普通项目「普托」：价目表显示已停用，刷新后保留，订单选择器不显示
+  await open(page, 'price.html');
+  const hostGroup = page.locator('.group', { hasText: '托管养护' });
+  await hostGroup.locator('.group-head').click();
+  const putuoCheck = page.getByRole('checkbox', { name: '启用项目 普托' });
+  await putuoCheck.uncheck();
+  const putuoRow = hostGroup.locator('.price-item', { hasText: '普托' });
+  await expect(putuoRow).toHaveClass(/is-disabled/);
+  await expect(putuoRow).toContainText('已停用');
+  await page.reload();
+  await page.locator('.group', { hasText: '托管养护' }).locator('.group-head').click();
+  await expect(page.getByRole('checkbox', { name: '启用项目 普托' })).not.toBeChecked();
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('.pk-row', { hasText: '普托' })).toHaveCount(0);
+  await expect(page.locator('.pk-row', { hasText: '精托' })).toHaveCount(1);
+  await page.locator('#picker-close').click();
+
+  // 4) 停用组合项「四号谷地」：整个组合项不在选择器中显示；重新启用后恢复
+  await open(page, 'price.html');
+  const sgCheck = page.getByRole('checkbox', { name: '启用组合项 四号谷地' });
+  await sgCheck.uncheck();
+  await expect(page.locator('.group', { hasText: '地图收集' }).locator('.price-item--parent', { hasText: '四号谷地' })).toHaveClass(/is-disabled/);
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"]')).toHaveCount(0);
+  await expect(page.locator('.pk-parent[data-parent-id="wuling"]')).toHaveCount(1);
+  await open(page, 'price.html');
+  await page.getByRole('checkbox', { name: '启用组合项 四号谷地' }).check();
+  await page.goto(base + 'order-new.html');
+  await page.locator('#open-picker').click();
+  await expect(page.locator('.pk-parent[data-parent-id="sihaogudi"]')).toHaveCount(1);
+});

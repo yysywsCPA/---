@@ -548,4 +548,28 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(css).toContain('.daily-toggle');
     expect(css).toContain('.item-days-input');
   });
+
+  it('supports enabling/disabling price items, bundles and sub-items on Android and excludes disabled ones from orders', () => {
+    const priceJs = fs.readFileSync(path.join(WWW, 'android-price.js'), 'utf8');
+    expect(priceJs).toContain('toggleEnabled');
+    expect(priceJs).toContain('price-enable-check');
+    expect(priceJs).toContain('sub-enable-check');
+    expect(priceJs).toContain('toggle-enabled');
+    expect(priceJs).toContain('isEnabled');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-price.js'), 'utf8')).toBe(priceJs);
+
+    const orderJs = fs.readFileSync(path.join(WWW, 'android-order.js'), 'utf8');
+    expect(orderJs).toContain('child.enabled !== false');
+    expect(orderJs).toContain('parent.enabled === false');
+    expect(orderJs).toContain('item.enabled === false');
+
+    const css = fs.readFileSync(path.join(WWW, 'android-extra.css'), 'utf8');
+    expect(css).toContain('.price-enable-check');
+    expect(css).toContain('.sub-enable-check');
+    expect(css).toContain('.price-disabled-badge');
+
+    const homeJs = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
+    expect(homeJs).toContain('mo-progress');
+    expect(homeJs).toContain('订单完成进度');
+  });
 });
