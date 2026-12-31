@@ -378,12 +378,15 @@ export function ItemFormModal({
     target: PriceItem,
     content: { directChildren: PriceItem[]; linkedGroups: LinkedContentGroup[]; leaves: PriceItem[] },
     selectedChildIds: string[],
+    interactive: boolean,
+    includedAll: boolean,
   ) => {
     const renderChildOption = (child: PriceItem, prefixGroup: string | undefined, keyPrefix: string) => (
       <label key={`${keyPrefix}${child.id}`} className="item-link-child-option">
         <input
           type="checkbox"
-          checked={selectedChildIds.includes(child.id)}
+          checked={interactive ? selectedChildIds.includes(child.id) : includedAll}
+          disabled={!interactive}
           aria-label={`关联子项目 ${child.name}`}
           onChange={() => toggleLinkedChild(target.id, child.id)}
         />
@@ -421,7 +424,7 @@ export function ItemFormModal({
       <>
         {content.directChildren.map((child) => renderChildOption(child, undefined, ''))}
         {content.linkedGroups.map((g) => renderGroup(g, 0, ''))}
-        {selectedChildIds.length === 0 && <div className="muted">未选择子项目时按 ¥0.00 计算</div>}
+        {interactive && selectedChildIds.length === 0 && <div className="muted">未选择子项目时按 ¥0.00 计算</div>}
       </>
     );
   };
@@ -633,21 +636,25 @@ export function ItemFormModal({
                   const content = contentForTarget(target);
                   const contentLeaves = content.leaves;
                   const hasSelectable = targetHasSelectableContent(target, items);
-                  const showChildPicker =
-                    checked && !!target.allowLinkedChildSelection && hasSelectable && contentLeaves.length > 0;
-                  const childTargetCollapsed = !!collapsedChildTargets[target.id];
+                  // 有可查看的子项即可展开预览，无需先勾选关联；勾选且允许选择子项时才可勾选子项
+                  const canShowChildren = hasSelectable && contentLeaves.length > 0;
+                  const interactiveChildren = checked && !!target.allowLinkedChildSelection && canShowChildren;
+                  const childTargetCollapsed =
+                    collapsedChildTargets[target.id] ?? !interactiveChildren;
                   const selectedChildIds = linkedChildSelections[target.id] ?? contentLeaves.map((c) => c.id);
                   const selectedChildCount = contentLeaves.filter((c) => selectedChildIds.includes(c.id)).length;
                   return (
                     <div key={target.id} className={`item-link-option ${checked ? 'checked' : ''}`}>
                       <div className="item-link-option-row">
-                        {showChildPicker && (
+                        {canShowChildren && (
                           <button
                             type="button"
                             className="item-link-children-toggle"
                             aria-label={`${childTargetCollapsed ? '展开子项目' : '收起子项目'} ${target.name}`}
                             aria-expanded={!childTargetCollapsed}
-                            onClick={() => toggleChildTargetCollapsed(target.id)}
+                            onClick={() =>
+                              setCollapsedChildTargets((prev) => ({ ...prev, [target.id]: !childTargetCollapsed }))
+                            }
                           >
                             <Icon name={childTargetCollapsed ? 'chevronRight' : 'down'} size={14} />
                           </button>
@@ -688,12 +695,16 @@ export function ItemFormModal({
                           </label>
                         )}
                       </div>
-                      {showChildPicker && !childTargetCollapsed && (
+                      {canShowChildren && !childTargetCollapsed && (
                         <div className="item-link-children" data-testid={`item-link-children-${target.id}`}>
                           <div className="item-link-children-head">
-                            选择要包含的子项目（已选 {selectedChildCount}/{contentLeaves.length}）
+                            {interactiveChildren
+                              ? `选择要包含的子项目（已选 ${selectedChildCount}/${contentLeaves.length}）`
+                              : checked
+                                ? `包含全部启用子项目（共 ${contentLeaves.length} 个）`
+                                : `子项目预览（共 ${contentLeaves.length} 个，勾选左侧复选框后可选择要包含的子项目）`}
                           </div>
-                          {renderTargetChildren(target, content, selectedChildIds)}
+                          {renderTargetChildren(target, content, selectedChildIds, interactiveChildren, checked)}
                         </div>
                       )}
                     </div>
@@ -744,7 +755,7 @@ export function ItemFormModal({
                           {target.name}：选择要包含的子项目（已选 {selectedCount}/{content.leaves.length}）
                         </span>
                       </div>
-                      {!childTargetCollapsed && renderTargetChildren(target, content, selectedChildIds)}
+                      {!childTargetCollapsed && renderTargetChildren(target, content, selectedChildIds, true, false)}
                     </div>
                   );
                 })

@@ -60,10 +60,16 @@ test('price list: linked targets with allowLinkedChildSelection let the linking 
   await expect(hint).toContainText('四号谷地（已选 2/6 子项）');
   await expect(hint).toContainText('¥160.00');
 
-  // 武陵 has the switch off, so it shows no sub-item picker and link price stays full
+  // 武陵 has the switch off: children can still be expanded to view (read-only, all included), link price stays full
   const wlOption = linkOptions.locator('.item-link-option', { hasText: '地图收集 · 武陵' });
   await wlOption.locator('.item-link-option-main input[type=checkbox]').check();
   await expect(wlOption.locator('.item-link-children')).toHaveCount(0);
+  await wlOption.getByRole('button', { name: '展开子项目 武陵' }).click();
+  const wlChildren = wlOption.locator('.item-link-children');
+  await expect(wlChildren).toContainText('包含全部启用子项目（共 12 个）');
+  await expect(wlChildren.locator('.item-link-child-option')).toHaveCount(12);
+  await expect(wlChildren.locator('.item-link-child-option input[type=checkbox]').first()).toBeChecked();
+  await expect(wlChildren.locator('.item-link-child-option input[type=checkbox]').first()).toBeDisabled();
   await expect(hint).toContainText('¥525.00');
   await wlOption.locator('.item-link-option-main input[type=checkbox]').uncheck();
   await expect(hint).toContainText('¥160.00');
