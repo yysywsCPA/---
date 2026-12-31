@@ -345,6 +345,9 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', clo
     const t = setTimeout(() => {
       const body = panelRef.current?.querySelector('.modal-body');
       if (!body) return;
+      // 用户已经在弹窗内开始输入 / 操作时不再抢焦点，避免把正在输入的内容带偏
+      const active = document.activeElement;
+      if (active && body.contains(active)) return;
       // 优先聚焦显式标记 data-autofocus 的控件，避免被前面出现的下拉框 / 按钮抢走焦点
       const target =
         body.querySelector<HTMLElement>('[data-autofocus]') ??
