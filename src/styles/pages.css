@@ -4345,3 +4345,138 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* 首页待完成任务：展开后直接勾选代肝项目与每日托管完成情况 */
+.home-task-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-task-toggle {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.home-task-toggle:hover {
+  color: var(--text, #1e2d50);
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.home-task-expand {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+}
+
+.home-expand-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-expand-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.home-expand-title .muted {
+  font-weight: 500;
+}
+
+.home-expand-empty {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.home-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.home-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(30, 45, 80, 0.08);
+  background: rgba(255, 255, 255, 0.62);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-check-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.home-check-item.is-done {
+  background: rgba(98, 182, 168, 0.14);
+  border-color: rgba(98, 182, 168, 0.35);
+}
+
+.home-check-item.is-today {
+  border-color: rgba(63, 107, 240, 0.4);
+}
+
+.home-check-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.home-check-box {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(30, 45, 80, 0.25);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.home-check-item.is-done .home-check-box {
+  background: #3f6bf0;
+  border-color: #3f6bf0;
+}
+
+.home-check-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-check-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-check-meta {
+  font-size: 11px;
+  color: var(--muted);
+}

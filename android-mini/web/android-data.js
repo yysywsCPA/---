@@ -804,6 +804,53 @@
     return list;
   }
 
+  /** 列出托管订单的每一天（第 1 天从托管开始日期起，共 hostingDays 天），标记确认状态 / 今天 / 未来日期。 */
+  function hostingDayEntries(order, nowDate) {
+    if (!order) return [];
+    var logs = getHostingLogs(order);
+    var logMap = {};
+    logs.forEach(function (l) {
+      if (l && l.date) logMap[l.date] = l;
+    });
+    var now = nowDate || new Date();
+    var todayKey = dayKey(now);
+    var entries = [];
+    var seen = {};
+    var makeEntry = function (date, dayNumber) {
+      var log = logMap[date];
+      return {
+        date: date,
+        dayNumber: dayNumber,
+        confirmed: !!log,
+        confirmedAt: log ? (log.confirmedAt || null) : null,
+        imageCount: log && Array.isArray(log.images) ? log.images.length : 0,
+        isToday: date === todayKey,
+        isFuture: date > todayKey
+      };
+    };
+    var days = order.hostingDays;
+    var start = order.hostingStartAt ? new Date(order.hostingStartAt) : null;
+    var end = order.hostingEndAt ? new Date(order.hostingEndAt) : null;
+    if (typeof days === 'number' && isFinite(days) && days >= 1 && start && end && !isNaN(start.getTime()) && !isNaN(end.getTime())) {
+      days = Math.round(days);
+      var cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+      for (var i = 0; i < days; i++) {
+        var date = dateInputFromDate(cursor);
+        entries.push(makeEntry(date, i + 1));
+        seen[date] = true;
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+    logs.forEach(function (l) {
+      if (!l || !l.date || seen[l.date]) return;
+      entries.push(makeEntry(l.date, entries.length + 1));
+      seen[l.date] = true;
+    });
+    entries.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    entries.forEach(function (e, idx) { e.dayNumber = idx + 1; });
+    return entries;
+  }
+
   function dateInputFromDate(nowDate) {
     var d = nowDate || new Date();
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
@@ -1240,6 +1287,7 @@
     isHostingOrder: isHostingOrder,
     hostingProgress: hostingProgress,
     todayHostingReminders: todayHostingReminders,
+    hostingDayEntries: hostingDayEntries,
     dateInputFromDate: dateInputFromDate,
     dateInputFromIso: dateInputFromIso,
     dateInputToIso: dateInputToIso,

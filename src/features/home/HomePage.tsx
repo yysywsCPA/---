@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Order } from '@/data/types';
 import { useAppStore } from '@/store/appStore';
@@ -8,7 +8,7 @@ import { Icon } from '@/components/icons';
 import { getOrderItemProgress, getPendingOrders, ordersExcerpt } from '@/domain/selectors';
 import { formatCents } from '@/domain/money';
 import { formatDateTime } from '@/lib/date';
-import { getTodayHostingReminders } from '@/domain/hosting';
+import { getHostingDayEntries, getHostingProgress, getTodayHostingReminders } from '@/domain/hosting';
 import { HomeRevenue } from './HomeRevenue';
 
 const MAX_HOME_ORDERS = 200;
@@ -17,8 +17,13 @@ function HomeTasks() {
   const navigate = useNavigate();
   const orders = useAppStore((s) => s.orders);
   const completeOrder = useAppStore((s) => s.completeOrder);
+  const setOrderItemCompleted = useAppStore((s) => s.setOrderItemCompleted);
+  const confirmHostingDay = useAppStore((s) => s.confirmHostingDay);
+  const removeHostingDayConfirmation = useAppStore((s) => s.removeHostingDayConfirmation);
   const pending = useMemo(() => getPendingOrders(orders), [orders]);
   const shown = pending.slice(0, MAX_HOME_ORDERS);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const toggleExpanded = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
   const handleComplete = async (o: Order) => {
     const ok = await confirmDialog({
@@ -62,8 +67,23 @@ function HomeTasks() {
             {shown.map((o) => {
               const progress = getOrderItemProgress(o);
               const account = (o.account ?? '').trim();
+              const isOpen = !!expanded[o.id];
+              const hostingProgress = getHostingProgress(o);
+              const hostingLogs = o.hostingLogs ?? [];
+              const hostingDays = isOpen && hostingProgress ? getHostingDayEntries(o) : [];
               return (
-              <div key={o.id} className="home-task-row">
+              <div key={o.id} className="home-task-item" data-testid={`home-task-item-${o.id}`}>
+              <div className="home-task-row">
+                <button
+                  type="button"
+                  className="home-task-toggle"
+                  aria-expanded={isOpen}
+                  aria-label={`${isOpen ? '收起' : '展开'}确认 ${o.customerName}`}
+                  title={isOpen ? '收起确认' : '展开确认'}
+                  onClick={() => toggleExpanded(o.id)}
+                >
+                  <Icon name={isOpen ? 'down' : 'chevronRight'} size={16} />
+                </button>
                 <button type="button" className="home-row-main" onClick={() => navigate(`/orders/${o.id}`)}>
                   <div className="home-task-top">
                     <span className="home-task-customer">{o.customerName}</span>
@@ -107,6 +127,103 @@ function HomeTasks() {
                     标记完成
                   </Button>
                 </div>
+              </div>
+              {isOpen && (
+                <div className="home-task-expand" data-testid={`home-task-expand-${o.id}`}>
+                  <div className="home-expand-section">
+                    <div className="home-expand-title">
+                      <span>代肝项目情况</span>
+                      <span className="muted">已完成 {progress.done}/{progress.total} 项</span>
+                    </div>
+                    {o.items.length === 0 ? (
+                      <div className="home-expand-empty">订单没有可确认的项目</div>
+                    ) : (
+                      <div className="home-check-list" data-testid="home-item-check-list">
+                        {o.items.map((it) => {
+                          const proofCount = it.proofImages?.length ?? 0;
+                          return (
+                            <button
+                              key={it.id}
+                              type="button"
+                              role="checkbox"
+                              aria-checked={!!it.completed}
+                              aria-label={`确认完成 ${it.name}`}
+                              className={`home-check-item ${it.completed ? 'is-done' : ''}`}
+                              data-testid={`home-check-item-${it.id}`}
+                              onClick={() => setOrderItemCompleted(o.id, it.id, !it.completed)}
+                            >
+                              <span className="home-check-box" aria-hidden="true">
+                                {it.completed && <Icon name="check" size={12} />}
+                              </span>
+                              <span className="home-check-main">
+                                <span className="home-check-name">{it.name}</span>
+                                <span className="home-check-meta">
+                                  {it.groupName || '项目'} · {it.completed ? '已完成' : '待确认'}
+                                  {proofCount > 0 ? ` · 凭证 ${proofCount} 张` : ''}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {hostingProgress && (
+                    <div className="home-expand-section">
+                      <div className="home-expand-title">
+                        <span>每日托管确认</span>
+                        <span className="muted">
+                          已确认 {hostingLogs.length}/{hostingProgress.totalDays} 天
+                        </span>
+                      </div>
+                      <div className="home-check-list home-hosting-day-list" data-testid="home-hosting-check-list">
+                        {hostingDays.map((day) => {
+                          const disabled = day.isFuture && !day.confirmed;
+                          return (
+                            <button
+                              key={day.date}
+                              type="button"
+                              role="checkbox"
+                              aria-checked={day.confirmed}
+                              aria-label={`确认托管第 ${day.dayNumber} 天 ${day.date}`}
+                              className={`home-check-item home-check-day ${day.confirmed ? 'is-done' : ''} ${day.isToday ? 'is-today' : ''}`}
+                              disabled={disabled}
+                              data-testid={`home-hosting-check-${day.date}`}
+                              onClick={() => {
+                                if (day.confirmed) {
+                                  removeHostingDayConfirmation(o.id, day.date);
+                                  toast.success(`已取消 ${day.date} 的托管确认`);
+                                } else {
+                                  const res = confirmHostingDay(o.id, day.date);
+                                  if (res.ok) toast.success(`已确认第 ${day.dayNumber} 天托管完成`);
+                                  else toast.error(res.error);
+                                }
+                              }}
+                            >
+                              <span className="home-check-box" aria-hidden="true">
+                                {day.confirmed && <Icon name="check" size={12} />}
+                              </span>
+                              <span className="home-check-main">
+                                <span className="home-check-name">
+                                  第 {day.dayNumber} 天 · {day.date}
+                                  {day.isToday ? ' · 今日' : ''}
+                                </span>
+                                <span className="home-check-meta">
+                                  {day.confirmed
+                                    ? `已确认${day.confirmedAt ? ` · ${formatDateTime(day.confirmedAt)}` : ''}${day.imageCount > 0 ? ` · 凭证 ${day.imageCount} 张` : ''}`
+                                    : disabled
+                                      ? '未到日期'
+                                      : '待确认'}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               </div>
               );
             })}

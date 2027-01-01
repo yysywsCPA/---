@@ -2558,3 +2558,79 @@ test('android mini: home pending orders show the customer account for quick logi
   await expect(page.locator('.mini-order', { hasText: '无账号安卓' }).locator('.mo-account')).toHaveCount(0);
   await expect(page.locator('.mini-order', { hasText: '登号安卓' }).locator('.mo-account')).toHaveText('账号：acc_android_7788');
 });
+
+test('android mini: home pending orders expand to confirm each item and each hosting day directly', async ({ page }) => {
+  await open(page, 'home.html');
+  const mini = page.locator('.mini-order[data-order-id="wf"]');
+  await expect(mini).toBeVisible();
+  const expandBtn = mini.locator('[data-home-expand="wf"]');
+  await expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+  await expect(mini.locator('.mo-expand-panel')).toHaveCount(0);
+
+  // 下拉展开确认面板
+  await expandBtn.click();
+  await expect(mini.locator('.mo-expand-panel')).toBeVisible();
+  await expect(mini.locator('[data-home-expand="wf"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(mini.locator('.mo-expand-panel')).toContainText('代肝项目情况');
+  await expect(mini.locator('.mo-expand-panel')).toContainText('每日托管确认');
+
+  // 1) 直接勾选代肝项目，进度条实时更新
+  const jingtuo = () => mini.getByRole('checkbox', { name: '确认完成 精托' });
+  const mainTask = () => mini.getByRole('checkbox', { name: '确认完成 主线任务' });
+  await expect(jingtuo()).toHaveAttribute('aria-checked', 'false');
+  await expect(mainTask()).toHaveAttribute('aria-checked', 'false');
+  await jingtuo().click();
+  await expect(page.locator('.toast')).toContainText('已确认完成「精托」');
+  await expect(jingtuo()).toHaveAttribute('aria-checked', 'true');
+  await expect(mini.locator('.mo-progress-text')).toHaveText('已完成 1/2 项 · 50%');
+  await mainTask().click();
+  await expect(mini.locator('.mo-progress-text')).toHaveText('已完成 2/2 项 · 100%');
+  await mainTask().click();
+  await expect(page.locator('.toast')).toContainText('已取消完成「主线任务」');
+  await expect(mini.locator('.mo-progress-text')).toHaveText('已完成 1/2 项 · 50%');
+
+  // 2) 每日托管：列出 30 天，今天（第 1 天）可勾选，未来日期禁用
+  const today = await page.evaluate(() => (window as any).DaiganData.todayKey());
+  const tomorrow = await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  });
+  const dayList = () => mini.getByTestId('home-hosting-check-list');
+  await expect(dayList().locator('.mo-check-day')).toHaveCount(30);
+  await expect(mini.locator('.mo-expand-panel')).toContainText('已确认 0/30 天');
+  await expect(dayList().locator(`[data-date="${today}"]`)).toContainText('今日');
+  await expect(dayList().locator(`[data-date="${tomorrow}"]`)).toBeDisabled();
+  await expect(dayList().locator(`[data-date="${tomorrow}"]`)).toContainText('未到日期');
+  await dayList().locator(`[data-date="${today}"]`).click();
+  await expect(page.locator('.toast')).toContainText('托管已完成确认');
+  await expect(dayList().locator(`[data-date="${today}"]`)).toHaveAttribute('aria-checked', 'true');
+  await expect(mini.locator('.mo-expand-panel')).toContainText('已确认 1/30 天');
+
+  // 3) 刷新后确认状态保留，再次展开可看到；取消并重新确认托管日
+  await page.reload();
+  const miniAfter = page.locator('.mini-order[data-order-id="wf"]');
+  await expect(miniAfter.locator('.mo-expand-panel')).toHaveCount(0);
+  await miniAfter.locator('[data-home-expand="wf"]').click();
+  await expect(miniAfter.getByRole('checkbox', { name: '确认完成 精托' })).toHaveAttribute('aria-checked', 'true');
+  await expect(miniAfter.getByTestId('home-hosting-check-list').locator(`[data-date="${today}"]`)).toHaveAttribute('aria-checked', 'true');
+  await miniAfter.getByTestId('home-hosting-check-list').locator(`[data-date="${today}"]`).click();
+  await expect(page.locator('.toast')).toContainText('已取消');
+  await expect(miniAfter.getByTestId('home-hosting-check-list').locator(`[data-date="${today}"]`)).toHaveAttribute('aria-checked', 'false');
+  await expect(miniAfter.locator('.mo-expand-panel')).toContainText('已确认 0/30 天');
+  await miniAfter.getByTestId('home-hosting-check-list').locator(`[data-date="${today}"]`).click();
+  await expect(miniAfter.getByTestId('home-hosting-check-list').locator(`[data-date="${today}"]`)).toHaveAttribute('aria-checked', 'true');
+
+  // 4) 收起面板
+  await miniAfter.locator('[data-home-expand="wf"]').click();
+  await expect(miniAfter.locator('.mo-expand-panel')).toHaveCount(0);
+  await expect(miniAfter.locator('[data-home-expand="wf"]')).toHaveAttribute('aria-expanded', 'false');
+
+  // 5) 订单详情页同步显示首页里的确认结果
+  await page.goto(base + 'order-detail.html?id=wf');
+  await expect(page.locator('[data-testid="order-progress"]')).toContainText('已完成 1 / 2 项');
+  await expect(page.getByRole('checkbox', { name: '确认完成 精托' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-testid="hosting-daily"]')).toContainText('已确认 1 天');
+  await expect(page.locator('[data-testid="hosting-today"]')).toContainText('已确认完成');
+});

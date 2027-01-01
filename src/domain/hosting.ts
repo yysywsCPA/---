@@ -85,3 +85,75 @@ export function getTodayHostingReminders(orders: Order[], now: Date = new Date()
   }
   return result;
 }
+
+export interface HostingDayEntry {
+  /** 本地日期 YYYY-MM-DD */
+  date: string;
+  /** 托管第几天（从 1 开始） */
+  dayNumber: number;
+  confirmed: boolean;
+  confirmedAt: string | null;
+  imageCount: number;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+function localDateKey(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/**
+ * 列出托管订单的每一天（第 1 天从托管开始日期起，共 hostingDays 天），并标记是否已确认、
+ * 是否今天、是否未来日期；托管期外的已确认记录也会一并列出。
+ */
+export function getHostingDayEntries(
+  order: Pick<Order, 'hostingDays' | 'hostingStartAt' | 'hostingEndAt' | 'hostingLogs'>,
+  now: Date = new Date(),
+): HostingDayEntry[] {
+  const logs = Array.isArray(order.hostingLogs) ? order.hostingLogs : [];
+  const logByDate = new Map(logs.map((l) => [l.date, l]));
+  const todayKey = localDateKey(now);
+  const toEntry = (date: string, isFuture: boolean, dayNumber: number): HostingDayEntry => {
+    const log = logByDate.get(date);
+    return {
+      date,
+      dayNumber,
+      confirmed: !!log,
+      confirmedAt: log?.confirmedAt ?? null,
+      imageCount: Array.isArray(log?.images) ? log!.images.length : 0,
+      isToday: date === todayKey,
+      isFuture,
+    };
+  };
+
+  const days = order.hostingDays;
+  const start = order.hostingStartAt ? new Date(order.hostingStartAt) : null;
+  const end = order.hostingEndAt ? new Date(order.hostingEndAt) : null;
+  const entries: HostingDayEntry[] = [];
+  const seen = new Set<string>();
+  if (
+    typeof days === 'number' &&
+    Number.isInteger(days) &&
+    days >= 1 &&
+    start &&
+    end &&
+    !Number.isNaN(start.getTime()) &&
+    !Number.isNaN(end.getTime())
+  ) {
+    const cursor = startOfDay(start);
+    for (let i = 0; i < days; i += 1) {
+      const date = localDateKey(cursor);
+      entries.push(toEntry(date, date > todayKey, i + 1));
+      seen.add(date);
+      cursor.setDate(cursor.getDate() + 1);
+    }
+  }
+  for (const log of logs) {
+    if (seen.has(log.date)) continue;
+    entries.push(toEntry(log.date, log.date > todayKey, entries.length + 1));
+    seen.add(log.date);
+  }
+  entries.sort((a, b) => a.date.localeCompare(b.date));
+  return entries.map((e, i) => ({ ...e, dayNumber: i + 1 }));
+}

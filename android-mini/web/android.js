@@ -62,6 +62,8 @@
   }
 
   var ordersView = { game: 'all', status: 'all' };
+  // 首页待完成订单展开确认面板状态（订单 id -> 是否展开）
+  var homeExpand = {};
 
   /* ==================== 个人设置：用户名 ==================== */
   function currentUsername() {
@@ -281,6 +283,40 @@
           var oTotal = oItems.length;
           var oPct = oTotal > 0 ? Math.round((oDone / oTotal) * 100) : 0;
           var oAccount = String(o.account || '').trim();
+          var oOpen = !!homeExpand[o.id];
+          var oHp = data.hostingProgress ? data.hostingProgress(o) : null;
+          var oPanel = '';
+          if (oOpen) {
+            var checkSvg = '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>';
+            var oDayEntries = oHp && data.hostingDayEntries ? data.hostingDayEntries(o) : [];
+            var oLogs = Array.isArray(o.hostingLogs) ? o.hostingLogs : [];
+            var itemChecks = oItems.length
+              ? '<div class="mo-check-list" data-testid="home-item-check-list">' + oItems.map(function (it, i) {
+                  var proofCount = it && Array.isArray(it.proofImages) ? it.proofImages.length : 0;
+                  return '<button class="mo-check-item' + (it.completed ? ' is-done' : '') + '" type="button" role="checkbox" aria-checked="' + (it.completed ? 'true' : 'false') + '" aria-label="确认完成 ' + data.esc(it.name) + '" data-home-item="' + data.esc(o.id) + '" data-item-index="' + i + '">' +
+                    '<span class="mo-check-box" aria-hidden="true">' + (it.completed ? checkSvg : '') + '</span>' +
+                    '<span class="mo-check-main"><span class="mo-check-name">' + data.esc(it.name) + '</span>' +
+                    '<span class="mo-check-meta">' + data.esc(it.groupName || '项目') + ' · ' + (it.completed ? '已完成' : '待确认') + (proofCount ? ' · 凭证 ' + proofCount + ' 张' : '') + '</span></span>' +
+                    '</button>';
+                }).join('') + '</div>'
+              : '<div class="mo-check-meta">订单没有可确认的项目</div>';
+            var dayChecks = '';
+            if (oHp) {
+              dayChecks = '<div class="mo-expand-title"><span>每日托管确认</span><span class="mo-expand-sub">已确认 ' + oLogs.length + '/' + oHp.totalDays + ' 天</span></div>' +
+                '<div class="mo-check-list mo-day-list" data-testid="home-hosting-check-list">' + oDayEntries.map(function (d) {
+                  var disabled = d.isFuture && !d.confirmed;
+                  return '<button class="mo-check-item mo-check-day' + (d.confirmed ? ' is-done' : '') + (d.isToday ? ' is-today' : '') + '" type="button" role="checkbox" aria-checked="' + (d.confirmed ? 'true' : 'false') + '" aria-label="确认托管第 ' + d.dayNumber + ' 天 ' + d.date + '" data-home-day="' + data.esc(o.id) + '" data-date="' + data.esc(d.date) + '"' + (disabled ? ' disabled' : '') + '>' +
+                    '<span class="mo-check-box" aria-hidden="true">' + (d.confirmed ? checkSvg : '') + '</span>' +
+                    '<span class="mo-check-main"><span class="mo-check-name">第 ' + d.dayNumber + ' 天 · ' + data.esc(d.date) + (d.isToday ? ' · 今日' : '') + '</span>' +
+                    '<span class="mo-check-meta">' + (d.confirmed ? '已确认' + (d.confirmedAt ? ' · ' + data.esc(data.formatDetailTime ? data.formatDetailTime(d.confirmedAt) : d.confirmedAt) : '') + (d.imageCount > 0 ? ' · 凭证 ' + d.imageCount + ' 张' : '') : disabled ? '未到日期' : '待确认') + '</span></span>' +
+                    '</button>';
+                }).join('') + '</div>';
+            }
+            oPanel = '<div class="mo-expand-panel" data-testid="home-order-expand">' +
+              '<div class="mo-expand-title"><span>代肝项目情况</span><span class="mo-expand-sub">已完成 ' + oDone + '/' + oTotal + ' 项</span></div>' +
+              itemChecks + dayChecks +
+              '</div>';
+          }
           return '<div class="mini-order' + (idx === 0 ? ' mini-order--first' : '') + '" data-order-id="' + data.esc(o.id) + '">' +
             '<a class="mini-link" href="order-detail.html?id=' + encodeURIComponent(o.id) + '">' +
             '<span class="avatar avatar--' + data.esc(o.avatarTone || 'lime') + '">' + data.esc(o.avatar || o.customer.charAt(0)) + '</span>' +
@@ -297,9 +333,11 @@
             '</span>' +
             '<span class="mo-side"><div class="mo-price"><span class="yen">¥</span>' + data.moneyPlain(o.total) + '</div></span>' +
             '</a>' +
+            '<button class="mo-expand" type="button" data-home-expand="' + data.esc(o.id) + '" aria-expanded="' + (oOpen ? 'true' : 'false') + '" aria-label="' + (oOpen ? '收起' : '展开') + '确认 ' + data.esc(o.customer) + '"><svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-' + (oOpen ? 'up' : 'down') + '-outline"></use></svg></button>' +
             '<button class="mo-check" type="button" aria-label="标记' + data.esc(o.customer) + '的订单完成" data-complete="' + data.esc(o.id) + '">' +
             '<svg class="ic" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>' +
             '</button>' +
+            oPanel +
             '</div>';
         }).join('');
       }
@@ -346,6 +384,50 @@
     if (pageName() !== 'home.html' || !window.DaiganData) return;
     renderHome();
     document.addEventListener('click', function (e) {
+      var expandBtn = e.target && e.target.closest ? e.target.closest('[data-home-expand]') : null;
+      if (expandBtn) {
+        var eid = expandBtn.getAttribute('data-home-expand');
+        homeExpand[eid] = !homeExpand[eid];
+        renderHome();
+        return;
+      }
+      var homeItemBtn = e.target && e.target.closest ? e.target.closest('[data-home-item]') : null;
+      if (homeItemBtn) {
+        var hiId = homeItemBtn.getAttribute('data-home-item');
+        var hiIdx = parseInt(homeItemBtn.getAttribute('data-item-index'), 10);
+        var hiOrder = window.DaiganData.findOrder(window.DaiganData.getOrders(window.DaiganData.loadStore()), hiId);
+        var hiItem = hiOrder && hiOrder.items ? hiOrder.items[hiIdx] : null;
+        if (!hiItem) return;
+        var hiNext = !hiItem.completed;
+        window.DaiganData.updateStore(function (store) {
+          window.DaiganData.setItemCompleted(store, hiId, hiIdx, hiNext);
+        });
+        renderHome();
+        showToast(hiNext ? '已确认完成「' + hiItem.name + '」' : '已取消完成「' + hiItem.name + '」');
+        return;
+      }
+      var homeDayBtn = e.target && e.target.closest ? e.target.closest('[data-home-day]') : null;
+      if (homeDayBtn) {
+        var hdId = homeDayBtn.getAttribute('data-home-day');
+        var hdDate = homeDayBtn.getAttribute('data-date') || '';
+        var hdConfirmed = homeDayBtn.getAttribute('aria-checked') === 'true';
+        var hdRes = null;
+        window.DaiganData.updateStore(function (store) {
+          if (hdConfirmed) {
+            window.DaiganData.removeHostingDayConfirmation(store, hdId, hdDate);
+            hdRes = { ok: true, removed: true };
+          } else {
+            hdRes = window.DaiganData.confirmHostingDay(store, hdId, hdDate);
+          }
+        });
+        if (hdRes && hdRes.ok) {
+          renderHome();
+          showToast(hdRes.removed ? '已取消 ' + hdDate + ' 的托管确认' : hdDate + ' 托管已完成确认');
+        } else {
+          showToast((hdRes && hdRes.error) || '确认失败');
+        }
+        return;
+      }
       var btn = e.target && e.target.closest ? e.target.closest('.mo-check[data-complete]') : null;
       if (!btn) return;
       var id = btn.getAttribute('data-complete');

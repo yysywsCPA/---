@@ -4,6 +4,7 @@ import {
   addDaysIso,
   DEFAULT_HOSTING_DAYS,
   getHostingProgress,
+  getHostingDayEntries,
   getTodayHostingReminders,
   isHostingOrder,
   startOfDayIso,
@@ -179,5 +180,44 @@ describe('hosting orders (托管天数 / 起止时间 / 每日提醒与进度)',
     expect(parsed.hostingDays).toBeNull();
     expect(parsed.hostingStartAt).toBeNull();
     expect(parsed.hostingEndAt).toBeNull();
+  });
+
+  it('lists every hosting day with confirmation state, today marker and future disabled flags', () => {
+    const now = new Date(2026, 11, 22, 10, 0);
+    const start = new Date(2026, 11, 20, 0, 0, 0, 0).toISOString();
+    const order = makeOrder({
+      items: [makeItem({ groupName: '托管' })],
+      hostingDays: 5,
+      hostingStartAt: start,
+      hostingEndAt: addDaysIso(start, 5),
+      hostingLogs: [
+        { date: '2026-12-20', confirmedAt: new Date(2026, 11, 20, 20, 0).toISOString(), images: ['data:image/png;base64,AAA'] },
+        { date: '2026-12-21', confirmedAt: new Date(2026, 11, 21, 20, 0).toISOString(), images: [] },
+      ],
+    });
+    const entries = getHostingDayEntries(order, now);
+    expect(entries.map((e) => e.date)).toEqual(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']);
+    expect(entries.map((e) => e.dayNumber)).toEqual([1, 2, 3, 4, 5]);
+    expect(entries[0]).toMatchObject({ confirmed: true, imageCount: 1, isToday: false, isFuture: false });
+    expect(entries[1]).toMatchObject({ confirmed: true, imageCount: 0, isToday: false, isFuture: false });
+    expect(entries[2]).toMatchObject({ confirmed: false, confirmedAt: null, isToday: true, isFuture: false });
+    expect(entries[3]).toMatchObject({ confirmed: false, isToday: false, isFuture: true });
+    expect(entries[4]).toMatchObject({ confirmed: false, isToday: false, isFuture: true });
+
+    // 托管期外的已确认记录也会列出，并按日期排序重新编号
+    const withExtra = {
+      ...order,
+      hostingLogs: [...(order.hostingLogs ?? []), { date: '2026-12-30', confirmedAt: now.toISOString(), images: [] }],
+    };
+    const entriesWithExtra = getHostingDayEntries(withExtra, now);
+    expect(entriesWithExtra[entriesWithExtra.length - 1]).toMatchObject({
+      date: '2026-12-30',
+      confirmed: true,
+      isFuture: true,
+    });
+    expect(entriesWithExtra).toHaveLength(6);
+
+    // 没有托管信息时返回空列表（未确认记录也为空）
+    expect(getHostingDayEntries(makeOrder({ items: [], hostingLogs: [] }), now)).toEqual([]);
   });
 });

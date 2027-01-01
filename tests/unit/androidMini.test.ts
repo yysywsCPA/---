@@ -576,6 +576,16 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(homeJs).toContain('home-order-account');
     expect(homeJs).toContain('账号：');
     expect(css).toContain('.mo-account');
+    // 首页待完成订单可下拉勾选代肝项目与每日托管完成情况
+    expect(homeJs).toContain('data-home-expand');
+    expect(homeJs).toContain('mo-expand-panel');
+    expect(homeJs).toContain('data-home-item');
+    expect(homeJs).toContain('data-home-day');
+    expect(css).toContain('.mo-expand-panel');
+    expect(css).toContain('.mo-check-item');
+    const dataJsForHome = fs.readFileSync(path.join(WWW, 'android-data.js'), 'utf8');
+    expect(dataJsForHome).toContain('hostingDayEntries');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-data.js'), 'utf8')).toBe(dataJsForHome);
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android.js'), 'utf8')).toBe(homeJs);
     expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
   });
