@@ -640,6 +640,9 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     expect(priceJs).toContain('link-override-price');
     expect(priceJs).toContain('link-override-unit');
     expect(priceJs).toContain('link-unit-follow');
+    // 编辑弹窗打开时立即聚焦名称输入框，避免延迟抢占焦点把输入内容写到名称框
+    expect(priceJs).toContain('nameInput.focus({ preventScroll: true })');
+    expect(priceJs).not.toContain('setTimeout(function () { nameInput.focus(); }, 30)');
     expect(priceJs).toContain('linkedDisplayUnit');
     expect(priceJs).toContain('linkedItemOverrides');
     expect(orderJs).toContain('linkedOverrideUnit');

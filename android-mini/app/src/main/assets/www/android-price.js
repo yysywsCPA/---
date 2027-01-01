@@ -690,7 +690,10 @@
     if (allowLinkSection) renderLinkSection();
     if (err) err.textContent = '';
     sheet.hidden = false;
-    if (nameInput) setTimeout(function () { nameInput.focus(); }, 30);
+    // 立即聚焦名称输入框：不再延迟 30ms，避免用户（或自动化输入）刚点到其他输入框时焦点被抢走、文字输到名称框
+    if (nameInput) {
+      try { nameInput.focus({ preventScroll: true }); } catch (eFocus) { nameInput.focus(); }
+    }
   }
 
   function closePriceForm() {
