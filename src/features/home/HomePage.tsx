@@ -61,11 +61,21 @@ function HomeTasks() {
           <div className="home-task-list home-list-scroll" data-testid="home-tasks-scroll">
             {shown.map((o) => {
               const progress = getOrderItemProgress(o);
+              const account = (o.account ?? '').trim();
               return (
               <div key={o.id} className="home-task-row">
                 <button type="button" className="home-row-main" onClick={() => navigate(`/orders/${o.id}`)}>
                   <div className="home-task-top">
                     <span className="home-task-customer">{o.customerName}</span>
+                    {account && (
+                      <span
+                        className="home-task-account"
+                        data-testid="home-task-account"
+                        title={`客户账号：${account}`}
+                      >
+                        账号：{account}
+                      </span>
+                    )}
                     <Badge tone="neutral">{o.gameName || '—'}</Badge>
                     {o.totalOverridden && <Badge tone="violet">总价手改</Badge>}
                     <span className="home-task-amount mono-num">{formatCents(o.total)}</span>

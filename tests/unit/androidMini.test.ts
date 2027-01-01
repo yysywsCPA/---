@@ -571,6 +571,13 @@ describe('Android mini app (小程序界面 WebView 包，安卓端已去掉消�
     const homeJs = fs.readFileSync(path.join(WWW, 'android.js'), 'utf8');
     expect(homeJs).toContain('mo-progress');
     expect(homeJs).toContain('订单完成进度');
+    // 首页待完成订单展示客户账号（方便查看登号）
+    expect(homeJs).toContain('mo-account');
+    expect(homeJs).toContain('home-order-account');
+    expect(homeJs).toContain('账号：');
+    expect(css).toContain('.mo-account');
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android.js'), 'utf8')).toBe(homeJs);
+    expect(fs.readFileSync(path.join(ROOT, 'android-mini', 'web', 'android-extra.css'), 'utf8')).toBe(css);
   });
 
   it('supports category tags and timed tags on Android price items with auto expiry, move-down and folding', () => {

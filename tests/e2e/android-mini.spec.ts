@@ -2529,3 +2529,32 @@ test('android mini: linked project custom price / unit / quantity stay local to 
   await expect(putuoReset.locator('.pi-price')).toContainText('月');
   await expect(putuoReset).not.toContainText('自定义');
 });
+test('android mini: home pending orders show the customer account for quick login and hide it when empty', async ({ page }) => {
+  await open(page, 'order-new.html');
+  await page.locator('#customer').fill('登号安卓');
+  await page.locator('#account').fill('acc_android_7788');
+  await page.locator('#password').fill('pwd_android_secret');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已保存为待完成');
+  await page.waitForURL(/orders\.html$/);
+
+  await open(page, 'home.html');
+  const mini = page.locator('.mini-order', { hasText: '登号安卓' });
+  await expect(mini).toBeVisible();
+  const account = mini.locator('.mo-account');
+  await expect(account).toHaveText('账号：acc_android_7788');
+  await expect(mini).not.toContainText('pwd_android_secret');
+
+  // 刷新后仍显示
+  await page.reload();
+  await expect(page.locator('.mini-order', { hasText: '登号安卓' }).locator('.mo-account')).toHaveText('账号：acc_android_7788');
+
+  // 新建不填账号的订单：首页不显示账号标签
+  await open(page, 'order-new.html');
+  await page.locator('#customer').fill('无账号安卓');
+  await page.locator('#save-btn').click();
+  await expect(page.locator('.toast')).toContainText('订单已保存为待完成');
+  await open(page, 'home.html');
+  await expect(page.locator('.mini-order', { hasText: '无账号安卓' }).locator('.mo-account')).toHaveCount(0);
+  await expect(page.locator('.mini-order', { hasText: '登号安卓' }).locator('.mo-account')).toHaveText('账号：acc_android_7788');
+});

@@ -280,12 +280,14 @@
           oItems.forEach(function (it) { if (it && it.completed) oDone += 1; });
           var oTotal = oItems.length;
           var oPct = oTotal > 0 ? Math.round((oDone / oTotal) * 100) : 0;
+          var oAccount = String(o.account || '').trim();
           return '<div class="mini-order' + (idx === 0 ? ' mini-order--first' : '') + '" data-order-id="' + data.esc(o.id) + '">' +
             '<a class="mini-link" href="order-detail.html?id=' + encodeURIComponent(o.id) + '">' +
             '<span class="avatar avatar--' + data.esc(o.avatarTone || 'lime') + '">' + data.esc(o.avatar || o.customer.charAt(0)) + '</span>' +
             '<span class="mo-main">' +
             '<div class="mo-title">' + data.esc(data.orderTitle(o)) + '</div>' +
-            '<div class="mo-sub">' + data.esc(o.gameName || '未分类') + ' · ' + data.esc(data.formatOrderTime(o.orderedAt)) + '</div>' +
+            '<div class="mo-sub">' + data.esc(o.gameName || '未分类') + ' · ' + data.esc(data.formatOrderTime(o.orderedAt)) +
+            (oAccount ? ' · <span class="mo-account" data-testid="home-order-account">账号：' + data.esc(oAccount) + '</span>' : '') + '</div>' +
             '<div class="mo-progress-row">' +
             '<div class="mo-progress" role="progressbar" aria-label="订单完成进度 ' + data.esc(o.customer) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + oPct + '" title="已完成 ' + oDone + '/' + oTotal + ' 项">' +
             '<div class="mo-progress-fill" style="width:' + oPct + '%"></div>' +
